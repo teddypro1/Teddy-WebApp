@@ -1,36 +1,48 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.inlineContent
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontSynthesis
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.foundation.text.InlineTextContent
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
 
 private val IncomingBubble = Color(0xFFFFFFFF)
@@ -77,18 +89,12 @@ private val previewTimeline = listOf(
     ChatTimelineEntry.Message("Johorul mamar onar kobor dico", "7:44 PM", false, reaction = "🙄")
 )
 
-/**
- * Scrollable, UI-only conversation timeline.
- * Preview content is static and will later be replaced by real message data.
- */
 @Composable
-fun ChatMessageArea(
-    modifier: Modifier = Modifier
-) {
+fun ChatMessageArea(modifier: Modifier = Modifier) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp
+            start = 10.dp, end = 10.dp, top = 4.dp, bottom = 12.dp
         ),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -105,87 +111,81 @@ fun ChatMessageArea(
 private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val maximumBubbleWidth = maxWidth * 0.88f
-
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = if (message.outgoing) Alignment.End else Alignment.Start
         ) {
-            Surface(
-                color = if (message.outgoing) OutgoingBubble else IncomingBubble,
-                shape = ChatMessageTailShape(outgoing = message.outgoing),
-                shadowElevation = 0.35.dp,
-                modifier = Modifier.widthIn(max = maximumBubbleWidth)
-            ) {
-                Column(
-                    modifier = Modifier.padding(
-                        start = if (message.outgoing) 9.dp else 10.dp,
-                        end = if (message.outgoing) 10.dp else 9.dp,
-                        top = 5.dp,
-                        bottom = 4.dp
-                    )
+            Box(modifier = Modifier.widthIn(max = maximumBubbleWidth)) {
+                Surface(
+                    color = if (message.outgoing) OutgoingBubble else IncomingBubble,
+                    shape = RoundedCornerShape(
+                        topStart = if (message.outgoing) 8.dp else 4.dp,
+                        topEnd = if (message.outgoing) 4.dp else 8.dp,
+                        bottomStart = 8.dp,
+                        bottomEnd = 8.dp
+                    ),
+                    shadowElevation = 0.35.dp
                 ) {
-                    message.quotedText?.let { quoted ->
-                        Row(
-                            modifier = Modifier
-                                .background(ReplySurface, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 7.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(end = 7.dp)
-                                    .width(3.dp)
-                                    .height(38.dp)
-                                    .background(ReplyAccent, RoundedCornerShape(2.dp))
-                            )
-                            Column {
-                                Text(
-                                    "Tasdit",
-                                    color = ReplyAccent,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    quoted,
-                                    color = MessageMeta,
-                                    fontSize = 13.sp,
-                                    maxLines = 2
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.padding(top = if (message.quotedText == null) 0.dp else 5.dp),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = message.text,
-                            modifier = Modifier.weight(1f, fill = false),
-                            color = MessageText,
-                            fontSize = 16.sp,
-                            lineHeight = 20.sp
+                    Column(
+                        modifier = Modifier.padding(
+                            start = 10.dp, end = 8.dp, top = 5.dp, bottom = 4.dp
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                message.time,
-                                color = MessageMeta,
-                                fontSize = 11.sp,
-                                maxLines = 1
-                            )
-                            if (message.outgoing && message.showDoubleTick) {
-                                Text(
-                                    "✓✓",
-                                    color = MessageTick,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
+                    ) {
+                        message.quotedText?.let { quoted ->
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier
+                                    .background(ReplySurface, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(end = 7.dp)
+                                        .width(3.dp)
+                                        .size(width = 3.dp, height = 38.dp)
+                                        .background(ReplyAccent, RoundedCornerShape(2.dp))
                                 )
+                                Column {
+                                    Text("Tasdit", color = ReplyAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(quoted, color = MessageMeta, fontSize = 13.sp, maxLines = 2)
+                                }
                             }
                         }
+
+                        MessageTextWithMetadata(message)
+                    }
+                }
+
+                // A small curved flap is drawn outside the bubble edge, not cut into its outline.
+                if (message.outgoing) {
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 6.dp, y = 0.dp)
+                            .size(width = 8.dp, height = 12.dp)
+                    ) {
+                        val p = Path().apply {
+                            moveTo(0f, 0f)
+                            cubicTo(size.width * 0.2f, size.height * 0.55f, size.width * 0.55f, size.height * 0.9f, size.width, size.height)
+                            cubicTo(size.width * 0.72f, size.height * 0.48f, size.width * 0.42f, size.height * 0.08f, 0f, 0f)
+                            close()
+                        }
+                        drawPath(p, OutgoingBubble)
+                    }
+                } else {
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = (-6).dp, y = 0.dp)
+                            .size(width = 8.dp, height = 12.dp)
+                    ) {
+                        val p = Path().apply {
+                            moveTo(size.width, 0f)
+                            cubicTo(size.width * 0.8f, size.height * 0.55f, size.width * 0.45f, size.height * 0.9f, 0f, size.height)
+                            cubicTo(size.width * 0.28f, size.height * 0.48f, size.width * 0.58f, size.height * 0.08f, size.width, 0f)
+                            close()
+                        }
+                        drawPath(p, IncomingBubble)
                     }
                 }
             }
@@ -201,57 +201,49 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
                     shape = RoundedCornerShape(14.dp),
                     shadowElevation = 1.dp
                 ) {
-                    Text(
-                        emoji,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        fontSize = 16.sp
-                    )
+                    Text(emoji, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 16.sp)
                 }
             }
         }
     }
 }
 
-/** WhatsApp-inspired top-corner tail, drawn as part of the bubble outline. */
-private class ChatMessageTailShape(
-    private val outgoing: Boolean
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
-        val radius = with(density) { 8.dp.toPx() }
-        val tailWidth = with(density) { 7.dp.toPx() }
-        val tailHeight = with(density) { 10.dp.toPx() }
-        val path = Path()
-
-        if (!outgoing) {
-            path.moveTo(tailWidth + radius, 0f)
-            path.lineTo(size.width - radius, 0f)
-            path.quadraticTo(size.width, 0f, size.width, radius)
-            path.lineTo(size.width, size.height - radius)
-            path.quadraticTo(size.width, size.height, size.width - radius, size.height)
-            path.lineTo(radius, size.height)
-            path.quadraticTo(0f, size.height, 0f, size.height - radius)
-            path.lineTo(0f, tailHeight + radius)
-            path.quadraticTo(0f, tailHeight, tailWidth, tailHeight * 0.72f)
-            path.quadraticTo(tailWidth * 0.55f, tailHeight * 0.35f, tailWidth + radius, 0f)
-        } else {
-            path.moveTo(radius, 0f)
-            path.lineTo(size.width - tailWidth - radius, 0f)
-            path.quadraticTo(size.width - tailWidth, 0f, size.width - tailWidth * 0.55f, tailHeight * 0.35f)
-            path.quadraticTo(size.width, tailHeight, size.width, tailHeight + radius)
-            path.lineTo(size.width, size.height - radius)
-            path.quadraticTo(size.width, size.height, size.width - radius, size.height)
-            path.lineTo(radius, size.height)
-            path.quadraticTo(0f, size.height, 0f, size.height - radius)
-            path.lineTo(0f, radius)
-            path.quadraticTo(0f, 0f, radius, 0f)
+@Composable
+private fun MessageTextWithMetadata(message: ChatTimelineEntry.Message) {
+    val metadataWidth = if (message.outgoing && message.showDoubleTick) 66.sp else 48.sp
+    val inlineContent = mapOf(
+        "message_metadata" to InlineTextContent(
+            placeholder = Placeholder(
+                width = metadataWidth,
+                height = 14.sp,
+                placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom
+            )
+        ) {
+            androidx.compose.foundation.layout.Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(message.time, color = MessageMeta, fontSize = 11.sp, maxLines = 1)
+                if (message.outgoing && message.showDoubleTick) {
+                    Text("✓✓", color = MessageTick, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
-        path.close()
-        return Outline.Generic(path)
+    )
+    val annotated = buildAnnotatedString {
+        append(message.text)
+        append("  ")
+        appendInlineContent("message_metadata", "[time]")
     }
+    BasicText(
+        text = annotated,
+        inlineContent = inlineContent,
+        style = TextStyle(
+            color = MessageText,
+            fontSize = 16.sp,
+            lineHeight = 20.sp
+        )
+    )
 }
 
 @Preview(
