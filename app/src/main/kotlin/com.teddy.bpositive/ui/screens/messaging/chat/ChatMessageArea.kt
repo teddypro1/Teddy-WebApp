@@ -122,9 +122,9 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
                     ) {
                         Box(
                             modifier = Modifier
+                                .padding(end = 7.dp)
                                 .width(3.dp)
                                 .height(38.dp)
-                                .padding(end = 7.dp)
                                 .background(ReplyAccent, RoundedCornerShape(2.dp))
                         )
                         Column {
