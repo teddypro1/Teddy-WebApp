@@ -2281,3 +2281,14 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Kept reply quote, reactions, sample conversation content, wallpaper and date separator UI-only. No backend, repository, Supabase, database, migration, RLS, auth, Realtime, storage, Edge Function or billing changes.
 - Source commit: `35109bc554a5fb6cd353ae9f7361649198d40d1e`.
 - CodeAssist Pull/Build and device visual verification are pending user confirmation. Do not mark the Build successful until the user explicitly confirms.
+
+## 41. ChatMessageArea tail and timestamp second refinement (2026-11-29)
+
+- User confirmed the previous Build but rejected the first custom tail geometry and reported that timestamp placement still did not match the WhatsApp reference.
+- Removed the previous custom outline path that altered the whole bubble silhouette. The bubble now uses a conventional rounded rectangle, with a separate small curved Canvas flap extending from the appropriate upper outer corner: incoming at top-left, outgoing at top-right.
+- Replaced the separate text/time horizontal Row with Compose inline text content. Timestamp and optional double ticks now occupy an inline placeholder appended to the message text, so the metadata follows the final text line and naturally moves to the next line when there is insufficient room, matching WhatsApp's inline/bottom-edge behavior more closely.
+- Retained content-wrapping bubble width and sample timeline. No backend or Supabase changes.
+- Source commits:
+  - `38a4d178b8e3605f62f6126b5fabf4fd43b5bc86` — revised bubble tails and inline metadata.
+  - `c7968bfd52bed58ccce35de1b540b276293220a4` — corrected Compose imports.
+- This source update has not yet been pulled, built or visually confirmed by the user. Do not mark its Build successful until the user confirms.
