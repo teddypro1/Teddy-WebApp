@@ -2244,3 +2244,14 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Source fix commit: `067e75b49f75de772397478370ba1316d99b98a2`.
 - Supabase was checked before the fix and remains `ACTIVE_HEALTHY`; no backend/database changes.
 - The user must Pull the latest `main` and rerun Build. Do not mark the Build successful until user confirmation.
+
+
+## 38. ChatMessageArea structural file added (2026-11-29)
+
+- Added `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chat/ChatMessageArea.kt` to the Chat Screen component directory.
+- This is deliberately a structural placeholder only: it exposes a `ChatMessageArea(modifier)` composable, a basic Preview, and an empty full-size Box. No message bubbles, sample messages, scroll behavior, timestamp/status UI or data handling has been designed or implemented yet.
+- The next step is to review the user's visual reference and then implement the component's UI in a separate change-set. Keep the component UI-only; message data and dynamic states will be connected at the appropriate later stage.
+- The file is not yet integrated into `MessagingChatPreviewScreen` or the live messaging route.
+- Source commit: `cdd6ecfe6cdc89b2801478696c6f3372fb190bdf`.
+- Supabase project `axklmzuepqcbxsbxvtdn` was checked before the source change and reported `ACTIVE_HEALTHY` (PostgreSQL 17.11.0.019). No database, migration, RLS, auth, storage, Realtime, Edge Function or billing changes were made.
+- CodeAssist Pull/Build and visual verification are pending user confirmation. Do not mark the Build successful until the user explicitly confirms.
