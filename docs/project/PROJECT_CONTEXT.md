@@ -2269,3 +2269,15 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
   - `202d388b91117a5c8f33651bf1a62b90b6f32af1` — integrate it into the Chat Screen preview.
   - `dec45f0f5db79f0d5a2d4beb7484e777849d3a44` and `0f3801c2743540580c6c08a6b2525b2eb289df36` — refine reply quote accent layout.
 - CodeAssist Pull/Build and on-device visual verification are pending user confirmation. Do not mark the Build successful until the user explicitly confirms.
+
+## 40. ChatMessageArea WhatsApp bubble geometry refinement (2026-11-29)
+
+- User compared the first app Build with the WhatsApp reference and identified four primary visual issues: bubbles had excessive fixed width/empty trailing space, timestamps and ticks sat too high, short incoming messages had oversized cards, and message tails were missing.
+- Updated `ChatMessageArea.kt` to remove the fixed `fillMaxWidth(0.88f)` bubble sizing. Each bubble now wraps its content naturally while respecting an 88% maximum conversation width, so short messages can remain compact and long messages can wrap.
+- Reworked the message content row so the timestamp and outgoing double ticks align to the text's lower baseline/edge rather than appearing vertically centered too high.
+- Added a custom Compose `Shape` that draws an integrated top-left incoming tail and top-right outgoing tail as part of the bubble outline.
+- Reduced bubble padding and tightened message spacing to bring short-message card dimensions closer to the supplied WhatsApp reference.
+- Added the missing initial `June 23, 2026` date separator visible in the reference screenshot.
+- Kept reply quote, reactions, sample conversation content, wallpaper and date separator UI-only. No backend, repository, Supabase, database, migration, RLS, auth, Realtime, storage, Edge Function or billing changes.
+- Source commit: `35109bc554a5fb6cd353ae9f7361649198d40d1e`.
+- CodeAssist Pull/Build and device visual verification are pending user confirmation. Do not mark the Build successful until the user explicitly confirms.
