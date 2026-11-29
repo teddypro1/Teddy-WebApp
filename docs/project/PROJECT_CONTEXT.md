@@ -2255,3 +2255,17 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Source commit: `cdd6ecfe6cdc89b2801478696c6f3372fb190bdf`.
 - Supabase project `axklmzuepqcbxsbxvtdn` was checked before the source change and reported `ACTIVE_HEALTHY` (PostgreSQL 17.11.0.019). No database, migration, RLS, auth, storage, Realtime, Edge Function or billing changes were made.
 - CodeAssist Pull/Build and visual verification are pending user confirmation. Do not mark the Build successful until the user explicitly confirms.
+
+## 39. ChatMessageArea WhatsApp-style UI implemented and preview-integrated (2026-11-29)
+
+- Implemented the first visual version of `ChatMessageArea.kt` using the user's supplied WhatsApp conversation screenshot as the reference.
+- Added a scrollable sample conversation timeline with incoming white bubbles, outgoing light-green bubbles, centered date separators, compact timestamps, outgoing blue double ticks, a quoted/reply message treatment and sample emoji reactions.
+- Added static sample messages across multiple date groups to make the visual layout reviewable in CodeAssist and the in-app preview. These are UI placeholders only; they are not fetched from Supabase and do not represent real conversation data or live delivery/read states.
+- Integrated `ChatMessageArea` into `MessagingChatPreviewScreen` over the existing `ChatWallpaper`. The earlier standalone static date/encryption notice preview stack was replaced by the message timeline for this reference-matching pass. `ChatEncryptionNotice.kt` remains in the project; this integration does not delete the component.
+- The Message Composer remains a separate upcoming component and is intentionally not part of `ChatMessageArea.kt`.
+- Kept the implementation UI-only: no repository, authentication, Supabase, Realtime, RLS, database schema, migration, storage, Edge Function or billing changes.
+- Source commits:
+  - `3d2ccd941bd952f8fd65cd6d88df3999f76c10aa` — implement ChatMessageArea.
+  - `202d388b91117a5c8f33651bf1a62b90b6f32af1` — integrate it into the Chat Screen preview.
+  - `dec45f0f5db79f0d5a2d4beb7484e777849d3a44` and `0f3801c2743540580c6c08a6b2525b2eb289df36` — refine reply quote accent layout.
+- CodeAssist Pull/Build and on-device visual verification are pending user confirmation. Do not mark the Build successful until the user explicitly confirms.
