@@ -2495,3 +2495,14 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Restored the tail to 8dp × 16dp. Kept start padding at 12dp and preserved all other bubble geometry, straight tail edges, timestamp layout and sample content.
 - Source commit: `46c329027bb695b0bac253df9d21f8dc4a7fb9e4`.
 - CodeAssist Pull, Build and Live Preview review are pending user confirmation. UI-only; no backend/Supabase changes.
+
+
+## 58. Recreate the two-message WhatsApp theme preview (2026-11-30; CodeAssist Build pending)
+
+- User re-uploaded the WhatsApp theme-preview screenshot. It shows a centered "Today" date chip, one incoming light-gray bubble on the left, and one outgoing light-green bubble on the right.
+- Replaced the isolated single sample bubble in `ChatMessageArea.kt` with the two screenshot messages:
+  - Incoming: "Swipe left or right to preview more themes 🎨✨", timestamp "4:34 PM", left/top tail.
+  - Outgoing: "This will replace your existing default chat theme. Only you see your chat themes.", timestamp "4:34 PM", blue double-check marks, right/top tail.
+- Added a centered "Today" chip and separated the two bubbles vertically. Bubble fills use #EDEDED and #D9FDD3; message/time/tick colors are separately defined.
+- Only `ChatMessageArea.kt` is changed for this UI step. Existing `ChatWallpaper.kt`, Chat Screen structure, other UI files, backend, Supabase and database are untouched.
+- Source commit and CodeAssist Build/Live Preview verification are pending. Do not claim the screenshot match is exact until the user reviews the pulled preview.
