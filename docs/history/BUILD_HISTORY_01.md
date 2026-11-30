@@ -713,3 +713,11 @@ Implemented in `NoteDetailScreen.kt`:
 - Increased only the existing tail dimensions from 8dp × 16dp to 10dp × 18dp. Existing cubic Bézier control behavior and all other bubble/UI properties remain unchanged.
 - Commit: `60a846d8a9b9c2c9275b217c7d3deedf0bfabdd3`.
 - CodeAssist Pull, Build and Live Preview confirmation are pending. No backend/Supabase changes.
+
+
+## ChatMessageArea — straighten lower tail edge (2026-11-30; Build/Preview pending)
+
+- User requested a straight lower bend/edge on the incoming message tail rather than a curve.
+- Replaced only the tail's cubic Bézier outer segment with a straight line from the tail/body junction to the top-left tip. Tail remains 10dp × 18dp; all other UI properties remain unchanged.
+- Commit: `c2f4f8f3523d0f0fb3f47bda30a2de1c1c52578b`.
+- CodeAssist Pull, Build and Live Preview confirmation are pending. No backend/Supabase changes.
