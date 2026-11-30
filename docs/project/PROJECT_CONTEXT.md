@@ -2486,3 +2486,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Tail dimensions remain 10dp × 18dp. No other UI properties or files changed.
 - Commit: `9213649455ef60a0c041e46d442c1dfecf5e2e55`.
 - CodeAssist Pull, Build and Live Preview review pending user confirmation.
+
+
+## ChatMessageArea — reduce incoming tail and restore text inset (2026-11-30; CodeAssist Build/Preview pending)
+
+- User reported the incoming message text appeared too close to the bubble's left start after recent tail refinements.
+- Compared the current source with the earlier 8dp × 16dp revision: start padding was unchanged at 12dp, while tail width/height had increased to 10dp × 18dp. This reduced the visible gap between the tail and text.
+- Restored the tail to 8dp × 16dp. Kept start padding at 12dp and preserved all other bubble geometry, straight tail edges, timestamp layout and sample content.
+- Source commit: `46c329027bb695b0bac253df9d21f8dc4a7fb9e4`.
+- CodeAssist Pull, Build and Live Preview review are pending user confirmation. UI-only; no backend/Supabase changes.
