@@ -2515,3 +2515,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Added explicit import aliases `ComposeBox` and `ComposePath`, and updated the affected call sites. This makes the intended Compose UI symbols explicit to the CodeAssist preview resolver without changing the two-bubble UI layout or visuals.
 - Source commit: `3820354aaeeeecd855f1bc923dbac279a93a92f4`.
 - CodeAssist Pull, Build and Live Preview verification are pending. No successful Build is claimed.
+
+
+## 60. Remove Box from ChatMessageArea preview after CodeAssist still rejected alias (2026-11-30; Build pending)
+
+- User reported that CodeAssist still could not interpret `ComposeBox` in the Preview function, despite the import alias.
+- Removed Box usage from `ChatMessageArea.kt` entirely. The date chip now uses `Text` with `background(RoundedCornerShape)`; the preview directly renders `ChatMessageArea` on a white background, avoiding a Box wrapper and wallpaper overlay in this isolated preview.
+- Bubble shape still uses the Compose graphics Path alias for its tails. The message text, bubble colors, alignment, timestamps and tick marks are unchanged.
+- Source commits: `2b4ccabeabdea93ecc471b29235a2a763f513a18` and `150d4dbb2bcc4afe3934950c7a8a38b8b3b2e301`.
+- CodeAssist Pull/Build/Live Preview retest pending. Do not mark Build successful until user confirms.
