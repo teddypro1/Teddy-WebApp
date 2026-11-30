@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,8 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,6 +101,7 @@ fun ChatMessageArea(modifier: Modifier = Modifier) {
 private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val maximumBubbleWidth = maxWidth * 0.88f
+
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = if (message.outgoing) Alignment.End else Alignment.Start
@@ -124,7 +131,7 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
                                 modifier = Modifier
                                     .padding(end = 7.dp)
                                     .width(3.dp)
-                                    .size(width = 3.dp, height = 38.dp)
+                                    .padding(vertical = 0.dp)
                                     .background(ReplyAccent, RoundedCornerShape(2.dp))
                             )
                             Column {
@@ -134,38 +141,7 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
                         }
                     }
 
-                    Text(
-                        text = message.text,
-                        color = MessageText,
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp
-                    )
-
-                    androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = message.time,
-                            color = MessageMeta,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        if (message.outgoing && message.showDoubleTick) {
-                            Text(
-                                "✓✓",
-                                modifier = Modifier.padding(start = 2.dp),
-                                color = MessageTick,
-                                fontSize = 12.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
+                    MessageTextWithMetadata(message)
                 }
             }
 
@@ -187,48 +163,106 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
     }
 }
 
+/**
+ * Metadata is inline with the message text. It stays at the end of a short
+ * message line and naturally drops to the final line when a message wraps.
+ * The placeholder width is calculated from the actual time and tick content,
+ * avoiding both clipping and a full-width metadata row.
+ */
 @Composable
-private fun chatBubbleShape(outgoing: Boolean): Shape {
-    val density = LocalDensity.current
-    val tail = with(density) { 6.dp.toPx() }
-    val radius = with(density) { 8.dp.toPx() }
-    val tailHeight = with(density) { 9.dp.toPx() }
-    val small = with(density) { 1.dp.toPx() }
-    val medium = with(density) { 3.dp.toPx() }
+private fun MessageTextWithMetadata(message: ChatTimelineEntry.Message) {
+    val metadataWidthSp =
+        (message.time.length * 6.1f) +
+            if (message.outgoing && message.showDoubleTick) 17f else 0f
 
-    return androidx.compose.foundation.shape.GenericShape { size, _ ->
-    val path = Path()
+    val inlineContent = mapOf(
+        "message_metadata" to InlineTextContent(
+            placeholder = Placeholder(
+                width = (metadataWidthSp + 4f).sp,
+                height = 14.sp,
+                placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom
+            )
+        ) {
+            androidx.compose.foundation.layout.Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    message.time,
+                    color = MessageMeta,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (message.outgoing && message.showDoubleTick) {
+                    Text(
+                        "✓✓",
+                        color = MessageTick,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    )
 
-    if (!outgoing) {
-        // Incoming: the tail is part of the same silhouette, not a separately
-        // overlaid Canvas path, so it cannot disappear behind the bubble.
-        path.moveTo(tail + radius, 0f)
-        path.lineTo(size.width - radius, 0f)
-        path.quadraticTo(size.width, 0f, size.width, radius)
-        path.lineTo(size.width, size.height - radius)
-        path.quadraticTo(size.width, size.height, size.width - radius, size.height)
-        path.lineTo(tail + radius, size.height)
-        path.quadraticTo(tail, size.height, tail, size.height - radius)
-        path.lineTo(tail, radius + tailHeight)
-        path.quadraticTo(tail, radius + medium, 0f, radius + small)
-        path.quadraticTo(tail - small, radius - small, tail + radius, 0f)
-    } else {
-        // Outgoing: mirrored top-right tail.
-        path.moveTo(radius, 0f)
-        path.lineTo(size.width - tail - radius, 0f)
-        path.quadraticTo(size.width - tail, 0f, size.width - tail, radius)
-        path.quadraticTo(size.width + small, radius - small, size.width, radius + small)
-        path.quadraticTo(size.width - tail, radius + medium, size.width - tail, radius + tailHeight)
-        path.lineTo(size.width - tail, size.height - radius)
-        path.quadraticTo(size.width - tail, size.height, size.width - tail - radius, size.height)
-        path.lineTo(radius, size.height)
-        path.quadraticTo(0f, size.height, 0f, size.height - radius)
-        path.lineTo(0f, radius)
-        path.quadraticTo(0f, 0f, radius, 0f)
+    val annotatedMessage = buildAnnotatedString {
+        append(message.text)
+        append("  ")
+        appendInlineContent("message_metadata", "[metadata]")
     }
-    path.close()
-    }
+
+    BasicText(
+        text = annotatedMessage,
+        inlineContent = inlineContent,
+        style = TextStyle(
+            color = MessageText,
+            fontSize = 16.sp,
+            lineHeight = 20.sp
+        )
+    )
 }
+
+/** One continuous bubble silhouette with a small, curved WhatsApp-style tail. */
+@Composable
+private fun chatBubbleShape(outgoing: Boolean) =
+    GenericShape { size, _ ->
+        val density = this
+        val tailWidth = with(density) { 6.dp.toPx() }
+        val radius = with(density) { 8.dp.toPx() }
+        val tailHeight = with(density) { 9.dp.toPx() }
+        val path = Path()
+
+        if (!outgoing) {
+            // Incoming tail: top-left, curving outward then back into the body.
+            path.moveTo(tailWidth + radius, 0f)
+            path.lineTo(size.width - radius, 0f)
+            path.quadraticTo(size.width, 0f, size.width, radius)
+            path.lineTo(size.width, size.height - radius)
+            path.quadraticTo(size.width, size.height, size.width - radius, size.height)
+            path.lineTo(tailWidth + radius, size.height)
+            path.quadraticTo(tailWidth, size.height, tailWidth, size.height - radius)
+            path.lineTo(tailWidth, radius + tailHeight)
+            path.cubicTo(tailWidth, radius + 2.dp.toPx(), 2.dp.toPx(), radius, 0f, radius + 1.dp.toPx())
+            path.cubicTo(1.dp.toPx(), radius - 2.dp.toPx(), tailWidth / 2f, 1.dp.toPx(), tailWidth + radius, 0f)
+        } else {
+            // Outgoing tail: mirrored at the top-right.
+            path.moveTo(radius, 0f)
+            path.lineTo(size.width - tailWidth - radius, 0f)
+            path.cubicTo(size.width - tailWidth / 2f, 1.dp.toPx(), size.width - 1.dp.toPx(), radius - 2.dp.toPx(), size.width, radius + 1.dp.toPx())
+            path.cubicTo(size.width - 2.dp.toPx(), radius, size.width - tailWidth, radius + 2.dp.toPx(), size.width - tailWidth, radius + tailHeight)
+            path.lineTo(size.width - tailWidth, size.height - radius)
+            path.quadraticTo(size.width - tailWidth, size.height, size.width - tailWidth - radius, size.height)
+            path.lineTo(radius, size.height)
+            path.quadraticTo(0f, size.height, 0f, size.height - radius)
+            path.lineTo(0f, radius)
+            path.quadraticTo(0f, 0f, radius, 0f)
+        }
+        path.close()
+    }
 
 @Preview(
     name = "Chat Message Area - WhatsApp Style",
