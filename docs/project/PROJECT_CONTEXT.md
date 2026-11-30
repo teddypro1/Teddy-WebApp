@@ -2420,3 +2420,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Removed custom bubble tails, inline metadata composition, quote previews, reactions, and custom shape drawing from this diagnostic UI. Kept the existing sample timeline entries, date separator entries, LazyColumn, and scrolling behavior.
 - No other UI files, backend code, Supabase configuration, or database migrations were changed.
 - CodeAssist Pull/Build and on-device visibility verification are pending user confirmation. This is a diagnostic simplification, not a confirmed fix.
+
+
+## 52. Rebuild ChatMessageArea from a single centered WhatsApp-style bubble (2026-11-30)
+
+- User confirmed the simple Material 3 message Cards are now visible in the Chat Screen.
+- Started the message-area UI again from a minimal baseline: removed the sample timeline, all other sample messages, date separators, and the diagnostic Card implementation from ChatMessageArea.kt.
+- ChatMessageArea now centers exactly one incoming-style message bubble in its available area. The bubble is drawn directly with a Compose Path in drawBehind (rounded rectangular body with a top-left tail), with one sample text and timestamp.
+- Kept ChatWallpaper only in the Preview composition as the existing background reference; no other UI file was changed.
+- This is the first isolated custom-bubble rendering step. CodeAssist Pull/Build and on-device visibility verification are pending; do not mark the Build successful until the user explicitly confirms.
