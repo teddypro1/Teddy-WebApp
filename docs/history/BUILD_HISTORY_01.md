@@ -768,3 +768,11 @@ Implemented in `NoteDetailScreen.kt`:
 - Kept the two chat bubbles, text, colors, tail geometry, timestamp positions and outgoing ticks unchanged. Restored the required `drawBehind` import for bubble-tail drawing.
 - Source commits: `2b4ccabeabdea93ecc471b29235a2a763f513a18`, `150d4dbb2bcc4afe3934950c7a8a38b8b3b2e301`.
 - CodeAssist Pull/Build/Preview verification pending user confirmation.
+
+
+## ChatMessageArea — restore pre-latest Preview-fix version
+
+- User confirmed rollback target: commit `2b4ccabeabdea93ecc471b29235a2a763f513a18`, the version immediately before the latest Preview-fix follow-up.
+- Restored the complete `ChatMessageArea.kt` file content from that commit. No unrelated source files changed.
+- Revert commit: `a36bf36137533322b416459408900e047acd897b`.
+- CodeAssist Pull/Build/Live Preview verification pending user confirmation.
