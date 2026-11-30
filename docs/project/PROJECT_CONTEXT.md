@@ -2524,3 +2524,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Bubble shape still uses the Compose graphics Path alias for its tails. The message text, bubble colors, alignment, timestamps and tick marks are unchanged.
 - Source commits: `2b4ccabeabdea93ecc471b29235a2a763f513a18` and `150d4dbb2bcc4afe3934950c7a8a38b8b3b2e301`.
 - CodeAssist Pull/Build/Live Preview retest pending. Do not mark Build successful until user confirms.
+
+
+## 61. Restore ChatMessageArea to the version before the latest Preview fix (2026-11-30)
+
+- User confirmed they wanted to return to the state immediately before the latest Preview fix.
+- Restored `ChatMessageArea.kt` content exactly from commit `2b4ccabeabdea93ecc471b29235a2a763f513a18`.
+- Revert commit on `main`: `a36bf36137533322b416459408900e047acd897b`.
+- This restores the Box-free Preview version as it existed at the selected commit. No other source files were rolled back.
+- CodeAssist Pull and Build/Preview verification pending user confirmation.
