@@ -776,3 +776,11 @@ Implemented in `NoteDetailScreen.kt`:
 - Restored the complete `ChatMessageArea.kt` file content from that commit. No unrelated source files changed.
 - Revert commit: `a36bf36137533322b416459408900e047acd897b`.
 - CodeAssist Pull/Build/Live Preview verification pending user confirmation.
+
+
+## ChatMessageArea — restore missing drawBehind import (Build pending)
+
+- Fixed the missing `drawBehind` import reported after rollback. The remaining `Dp.toPx`, `size`, and `drawPath` diagnostics were downstream of the drawing lambda not being resolved.
+- Only added `import androidx.compose.ui.draw.drawBehind`; no geometry, padding, bubble colors, messages, preview wrapper or layout changed.
+- Source commit: `3b53c4a8fd529b170060db3f40754d2698b3b9f1`.
+- CodeAssist Build and Live Preview retest pending user confirmation.
