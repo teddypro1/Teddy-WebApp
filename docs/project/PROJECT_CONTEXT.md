@@ -2477,3 +2477,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - All other bubble geometry, padding, text, timestamp, colors, alignment, wallpaper and other files remain unchanged.
 - Commit: `c2f4f8f3523d0f0fb3f47bda30a2de1c1c52578b`.
 - CodeAssist Pull, Build and Live Preview review are pending; user confirmation required.
+
+
+## 57. Remove remaining curve at incoming tail base (2026-11-30; CodeAssist Preview pending)
+
+- User reported a visible bend remained after the previous straight-line change.
+- Re-inspected current source and found a remaining `quadraticTo` at the lower tail/body junction. Replaced that curve with a direct `lineTo(tailWidth, size.height)`, followed by the existing straight vertical tail edge and straight diagonal edge to the tip. The tail edges and base junction are now straight; the main bubble's top/right/bottom corner curves remain unchanged.
+- Tail dimensions remain 10dp × 18dp. No other UI properties or files changed.
+- Commit: `9213649455ef60a0c041e46d442c1dfecf5e2e55`.
+- CodeAssist Pull, Build and Live Preview review pending user confirmation.
