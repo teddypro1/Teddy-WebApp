@@ -49,13 +49,7 @@ private fun SingleMessageBubble() {
                         size.width - radius,
                         size.height
                     )
-                    lineTo(tailWidth + radius, size.height)
-                    quadraticTo(
-                        tailWidth,
-                        size.height,
-                        tailWidth,
-                        size.height - radius
-                    )
+                    lineTo(tailWidth, size.height)
                     lineTo(tailWidth, tailHeight)
                     lineTo(0f, 0f)
                     close()
