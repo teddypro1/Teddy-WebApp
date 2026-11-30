@@ -705,3 +705,11 @@ Implemented in `NoteDetailScreen.kt`:
 - Changed only tail width from 6dp to 8dp and height from 13dp to 16dp. The existing cubic Bézier curve and all other bubble/UI properties are unchanged.
 - Commit: `37be519e857970369951d2b9f57919d27e5ccba0`.
 - CodeAssist Pull, Build and Live Preview confirmation are pending. No backend/Supabase changes.
+
+
+## ChatMessageArea — tail enlarged after zoomed reference review (2026-11-30; Build/Preview pending)
+
+- Re-examined the supplied WhatsApp theme-preview screenshot zoomed into the incoming bubble's top-left corner. The reference tail is a compact swept curve, blending into the top and left edges rather than a sharp triangle.
+- Increased only the existing tail dimensions from 8dp × 16dp to 10dp × 18dp. Existing cubic Bézier control behavior and all other bubble/UI properties remain unchanged.
+- Commit: `60a846d8a9b9c2c9275b217c7d3deedf0bfabdd3`.
+- CodeAssist Pull, Build and Live Preview confirmation are pending. No backend/Supabase changes.
