@@ -2468,3 +2468,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Start padding (12dp), bubble body/corners, text, timestamp, width, alignment, wallpaper and all other files remain unchanged.
 - Source commit: `60a846d8a9b9c2c9275b217c7d3deedf0bfabdd3`.
 - CodeAssist Pull, Build and Live Preview review are pending. Do not mark this revision successful until user confirms.
+
+
+## 56. Incoming bubble tail lower edge straightened (2026-11-30; CodeAssist Preview pending)
+
+- User requested that the lower bend/outer edge of the incoming bubble tail be straight instead of curved.
+- In `ChatMessageArea.kt`, replaced the tail's cubic Bézier segment from `(tailWidth, tailHeight)` to `(0, 0)` with a straight `lineTo(0f, 0f)` segment. Tail dimensions remain 10dp × 18dp.
+- All other bubble geometry, padding, text, timestamp, colors, alignment, wallpaper and other files remain unchanged.
+- Commit: `c2f4f8f3523d0f0fb3f47bda30a2de1c1c52578b`.
+- CodeAssist Pull, Build and Live Preview review are pending; user confirmation required.
