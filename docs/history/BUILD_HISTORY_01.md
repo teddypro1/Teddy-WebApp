@@ -748,4 +748,6 @@ Implemented in `NoteDetailScreen.kt`:
   - Outgoing text: "This will replace your existing default chat theme. Only you see your chat themes."; time "4:34 PM"; blue double-check marks.
 - Added mirrored top-corner tail paths for incoming (top-left) and outgoing (top-right) bubbles, separate incoming/outgoing fill colors, and the date chip. Kept the existing preview wallpaper component and did not modify it.
 - UI-only change. No backend, Supabase, database, authentication, messaging transport or unrelated UI changes.
-- CodeAssist Pull, Build and Live Preview inspection are pending user confirmation. This commit is not marked as Build successful.
+- Source commits: `b741c72de140c7b1f945f4415e4b3323c96be0ab` (initial two-bubble implementation), `051d2f2441361b268c405e0840784e3286cb04dd` (simplified left/right layout).
+- Documentation commits: `5f0920d9e96aab2fc8a71d359b56770296179480` (Project Context), `67c5aa3c7e5954381cb6faffbd121d98e6cc6ad1` (Build History).
+- CodeAssist Pull, Build and Live Preview inspection are pending user confirmation. This change is not marked as Build successful.
