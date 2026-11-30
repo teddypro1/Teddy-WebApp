@@ -738,3 +738,14 @@ Implemented in `NoteDetailScreen.kt`:
 - Restored tail dimensions to 8dp × 16dp without changing the 12dp start padding or other UI properties.
 - Source commit: `46c329027bb695b0bac253df9d21f8dc4a7fb9e4`.
 - CodeAssist Pull/Build and Live Preview verification pending user confirmation.
+
+
+## ChatMessageArea — two-bubble WhatsApp theme screenshot recreation (CodeAssist Build pending)
+
+- User re-uploaded the reference theme-preview screenshot (720 × 1600). The visible message area contains a centered "Today" chip, a left-aligned incoming gray bubble and a right-aligned outgoing pale-green bubble.
+- Updated `ChatMessageArea.kt` from the single centered sample bubble to the two reference messages:
+  - Incoming text: "Swipe left or right to preview more themes 🎨✨"; time "4:34 PM".
+  - Outgoing text: "This will replace your existing default chat theme. Only you see your chat themes."; time "4:34 PM"; blue double-check marks.
+- Added mirrored top-corner tail paths for incoming (top-left) and outgoing (top-right) bubbles, separate incoming/outgoing fill colors, and the date chip. Kept the existing preview wallpaper component and did not modify it.
+- UI-only change. No backend, Supabase, database, authentication, messaging transport or unrelated UI changes.
+- CodeAssist Pull, Build and Live Preview inspection are pending user confirmation. This commit is not marked as Build successful.
