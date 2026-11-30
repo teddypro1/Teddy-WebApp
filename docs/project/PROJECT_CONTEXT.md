@@ -2381,3 +2381,13 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Made the message list explicitly render above the wallpaper using `zIndex(1f)` and made the wallpaper use `matchParentSize()` in the parent Box, removing any ambiguity in overlay sizing/layering.
 - Removed duplicate `LocalDensity` import and corrected the stale preview-route comment.
 - No backend, Supabase, database, or messaging logic changed. Build status remains pending user confirmation.
+
+
+## 48. Sample Chat Preview timeline rendering isolation (2026-11-30)
+
+- User confirmed the sample Chat Screen displays its Chat Header and wallpaper, but no date separator or message bubbles appear in the message area.
+- Re-checked the latest main source: the static previewTimeline contains multiple date and message entries, MessagingChatPreviewScreen calls ChatMessageArea in a weighted Box, and the wallpaper is drawn before the message area.
+- Since the whole timeline (including the first date separator) was invisible, changed only the UI-only preview list container in ChatMessageArea.kt from LazyColumn to a regular vertically scrollable Column. The sample timeline is small and static, so lazy composition is unnecessary here; this isolates the issue from LazyColumn item composition while retaining scrolling and the same entry order/spacing.
+- No message data, bubble visuals, backend chat screen, Supabase, database, or messaging behavior was changed.
+- Source commit: 4f34c3e2eed673e84024cab0ab18848f471f6c31.
+- CodeAssist Pull/Build and on-device visibility verification are pending. Do not mark the Build successful until the user explicitly confirms.
