@@ -1,7 +1,7 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Box as ComposeBox
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Path as ComposePath
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,8 +36,8 @@ fun ChatMessageArea(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .padding(start = 4.dp, end = 4.dp, top = 8.dp)
     ) {
-        Box(
-            modifier = Modifier.align(Alignment.CenterHorizontally),
+        ComposeBox(
+            modifier = Modifier.align(Alignment.CenterHorizontally)
         ) {
             Text(
                 text = "Today",
@@ -92,7 +92,7 @@ private fun MessageBubble(
                 val tailWidth = 8.dp.toPx()
                 val tailHeight = 10.dp.toPx()
                 val radius = 9.dp.toPx()
-                val path = Path().apply {
+                val path = ComposePath().apply {
                     if (outgoing) {
                         moveTo(0f, 0f)
                         lineTo(size.width - tailWidth, 0f)
@@ -176,7 +176,7 @@ private fun MessageBubble(
 @Composable
 private fun ChatMessageAreaPreview() {
     TeddyAppTheme(darkMode = false) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        ComposeBox(modifier = Modifier.fillMaxSize()) {
             ChatWallpaper(modifier = Modifier.fillMaxSize())
             ChatMessageArea()
         }
