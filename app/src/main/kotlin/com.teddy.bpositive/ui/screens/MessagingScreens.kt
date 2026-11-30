@@ -364,8 +364,8 @@ fun MessagingChatScreen(
 
 /**
  * Temporary in-app route for opening the sample Chat List rows.
- * It intentionally shows the first Chat Screen component only; message
- * wallpaper, encryption notice, message area and composer will be added later.
+ * It displays the static sample conversation timeline in ChatMessageArea.
+ * This route remains UI-only and does not load or send backend messages.
  */
 @Composable
 fun MessagingChatPreviewScreen(
@@ -388,7 +388,7 @@ fun MessagingChatPreviewScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            ChatWallpaper(modifier = Modifier.fillMaxSize())
+            ChatWallpaper(modifier = Modifier.matchParentSize())
 
             ChatMessageArea(modifier = Modifier.fillMaxSize())
         }
