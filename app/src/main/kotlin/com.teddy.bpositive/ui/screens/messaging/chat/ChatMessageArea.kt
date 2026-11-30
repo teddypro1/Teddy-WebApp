@@ -193,8 +193,8 @@ private fun chatBubbleShape(outgoing: Boolean): Shape {
     val tail = with(density) { 6.dp.toPx() }
     val radius = with(density) { 8.dp.toPx() }
     val tailHeight = with(density) { 9.dp.toPx() }
-    val small = with(density) { 1.dp.toPx() }
-    val medium = with(density) { 3.dp.toPx() }
+    val small = with(density) { small }
+    val medium = with(density) { medium }
 
     return androidx.compose.foundation.shape.GenericShape { size, _ ->
     val path = Path()
@@ -217,8 +217,8 @@ private fun chatBubbleShape(outgoing: Boolean): Shape {
         path.moveTo(radius, 0f)
         path.lineTo(size.width - tail - radius, 0f)
         path.quadraticTo(size.width - tail, 0f, size.width - tail, radius)
-        path.quadraticTo(size.width + small, radius - 1.dp.toPx(), size.width, radius + 1.dp.toPx())
-        path.quadraticTo(size.width - tail, radius + 3.dp.toPx(), size.width - tail, radius + tailHeight)
+        path.quadraticTo(size.width + small, radius - small, size.width, radius + small)
+        path.quadraticTo(size.width - tail, radius + medium, size.width - tail, radius + tailHeight)
         path.lineTo(size.width - tail, size.height - radius)
         path.quadraticTo(size.width - tail, size.height, size.width - tail - radius, size.height)
         path.lineTo(radius, size.height)
