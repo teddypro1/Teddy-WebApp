@@ -2450,3 +2450,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Kept start padding (12dp), bubble body/corners, text, timestamp, width, alignment, wallpaper and all other files unchanged.
 - Commit: `7c074d74e7d1262f1b4be02f1f0d81b6832bd50f`.
 - This is a new source revision. CodeAssist Pull, Build and Live Preview review are pending; do not mark this revision successful until user confirms.
+
+
+## 55. Incoming bubble tail enlarged again (2026-11-30; CodeAssist Preview pending)
+
+- User requested another small increase after reviewing the 6dp × 13dp tail.
+- Changed only the incoming tail dimensions in `ChatMessageArea.kt`: width 6dp → 8dp; height 13dp → 16dp. Existing cubic Bézier shape and smooth edge transitions remain unchanged.
+- Start padding (12dp), bubble body/corners, text, timestamp, width, alignment, wallpaper and all other files remain unchanged.
+- Commit: `37be519e857970369951d2b9f57919d27e5ccba0`.
+- CodeAssist Pull, Build and Live Preview review are pending. Do not mark this revision successful until the user confirms.
