@@ -39,8 +39,8 @@ import com.teddy.bpositive.ui.theme.TeddyAppTheme
 
 private val IncomingBubble = Color(0xFFFFFFFF)
 private val OutgoingBubble = Color(0xFFD9FDD3)
-private val MessageText = Color(0xFF111B21)
-private val MessageMeta = Color(0xFF667781)
+private val MessageText = Color(0xFF111111)
+private val MessageMeta = Color(0xFF777777)
 private val MessageTick = Color(0xFF53BDEB)
 private val ReplyAccent = Color(0xFF6B55C7)
 private val ReplySurface = Color(0xFFEAF0F2)
@@ -58,27 +58,8 @@ private sealed class ChatTimelineEntry {
 }
 
 private val previewTimeline = listOf(
-    ChatTimelineEntry.Date("June 23, 2026"),
-    ChatTimelineEntry.Message("😂", "12:59 AM", false),
-    ChatTimelineEntry.Message("Hat​​ric ta Holo na", "1:03 AM", false),
-    ChatTimelineEntry.Message("Hmm", "1:04 AM", true, quotedText = "Hat​​ric ta Holo na", showDoubleTick = true),
-    ChatTimelineEntry.Message("Ki Koy re", "3:23 PM", false),
-    ChatTimelineEntry.Message("Koi", "6:50 PM", false),
-    ChatTimelineEntry.Message("Ronaldo je kheltece", "11:52 PM", false),
-    ChatTimelineEntry.Date("June 24, 2026"),
-    ChatTimelineEntry.Message(
-        "Kalke shuhdu 5 minutes e 1st goal ta dekhte paichi tarpor current chole geche tai ar dekha hoy nai, kintu ektu age highlights dekhlam! Ronaldo'r Hat-Tric ta holo na. Tobe whole team onek valo khelche.",
-        "10:31 AM", true, showDoubleTick = true, reaction = "😮"
-    ),
-    ChatTimelineEntry.Date("June 25, 2026"),
-    ChatTimelineEntry.Message("Ei business korbo", "5:27 PM", false),
-    ChatTimelineEntry.Date("June 27, 2026"),
-    ChatTimelineEntry.Message("France vs Norway  ⚡😬😱", "12:03 AM", false),
-    ChatTimelineEntry.Date("July 3, 2026"),
-    ChatTimelineEntry.Message("Argentina 🇦🇷  🕒", "8:30 PM", true, showDoubleTick = true, reaction = "😮"),
-    ChatTimelineEntry.Date("July 4, 2026"),
-    ChatTimelineEntry.Message("Jitla vlo hoto eta fir ki,,,Ami to khelai Dekhi arg er jonne", "7:44 PM", false),
-    ChatTimelineEntry.Message("Johorul mamar onar kobor dico", "7:44 PM", false, reaction = "🙄")
+    // Keep the preview focused on one incoming bubble while its geometry is being refined.
+    ChatTimelineEntry.Message("Hatric ta Holo na", "1:03 AM", false)
 )
 
 @Composable
@@ -86,7 +67,7 @@ fun ChatMessageArea(modifier: Modifier = Modifier) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 10.dp, end = 10.dp, top = 4.dp, bottom = 12.dp
+            start = 13.dp, end = 10.dp, top = 4.dp, bottom = 12.dp
         ),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -111,16 +92,16 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
                 Surface(
                     color = if (message.outgoing) OutgoingBubble else IncomingBubble,
                     shape = RoundedCornerShape(
-                        topStart = if (message.outgoing) 8.dp else 4.dp,
-                        topEnd = if (message.outgoing) 4.dp else 8.dp,
+                        topStart = 8.dp,
+                        topEnd = 8.dp,
                         bottomStart = 8.dp,
                         bottomEnd = 8.dp
                     ),
-                    shadowElevation = 0.35.dp
+                    shadowElevation = 0.dp
                 ) {
                     Column(
                         modifier = Modifier.padding(
-                            start = 10.dp, end = 8.dp, top = 5.dp, bottom = 4.dp
+                            start = 8.dp, end = 8.dp, top = 5.dp, bottom = 4.dp
                         )
                     ) {
                         message.quotedText?.let { quoted ->
