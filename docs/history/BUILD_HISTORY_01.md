@@ -721,3 +721,11 @@ Implemented in `NoteDetailScreen.kt`:
 - Replaced only the tail's cubic Bézier outer segment with a straight line from the tail/body junction to the top-left tip. Tail remains 10dp × 18dp; all other UI properties remain unchanged.
 - Commit: `c2f4f8f3523d0f0fb3f47bda30a2de1c1c52578b`.
 - CodeAssist Pull, Build and Live Preview confirmation are pending. No backend/Supabase changes.
+
+
+## ChatMessageArea — remove remaining tail-base curve (2026-11-30; Build/Preview pending)
+
+- User reported that a bend remained in the tail after the previous straight-line edit.
+- Removed the remaining `quadraticTo` at the lower tail/body junction, replacing it with a straight line. The vertical and diagonal tail edges are straight; the main bubble corner curves remain unchanged. Tail remains 10dp × 18dp.
+- Commit: `9213649455ef60a0c041e46d442c1dfecf5e2e55`.
+- CodeAssist Pull, Build and Live Preview confirmation pending. No backend changes.
