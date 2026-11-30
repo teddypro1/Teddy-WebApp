@@ -2391,3 +2391,14 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - No message data, bubble visuals, backend chat screen, Supabase, database, or messaging behavior was changed.
 - Source commit: 4f34c3e2eed673e84024cab0ab18848f471f6c31.
 - CodeAssist Pull/Build and on-device visibility verification are pending. Do not mark the Build successful until the user explicitly confirms.
+
+## 49. Restore ChatMessageArea to last confirmed Build 46 list implementation (2026-11-30)
+
+- User reported that the sample Chat Screen still showed the header and wallpaper but no message bubbles after the scrollable Column experiment.
+- Restored the sample timeline container in ChatMessageArea.kt from a regular vertically scrollable Column to the LazyColumn/items implementation present at the last user-confirmed Build 46 checkpoint (commit e4b6452b891474c6548b8999c64e93523cd6bd32).
+- Kept the later duplicate-import cleanup and the message-area zIndex(1f) layering adjustment; did not roll back unrelated Chat Screen, Chat List, or project files.
+- Kept the same previewTimeline data, date separators, bubble composables, spacing, padding, and scroll behavior.
+- Source commit: 8a00671aa7746aa9280b084ee7ed7354b1572938.
+- No Supabase, backend, database, or unrelated UI changes.
+- CodeAssist Pull/Build and on-device verification are pending user confirmation. This is a rollback of the unsuccessful list-container experiment, not a claim that the missing-bubble issue is fixed.
+
