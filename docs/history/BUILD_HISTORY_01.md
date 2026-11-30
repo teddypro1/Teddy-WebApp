@@ -729,3 +729,12 @@ Implemented in `NoteDetailScreen.kt`:
 - Removed the remaining `quadraticTo` at the lower tail/body junction, replacing it with a straight line. The vertical and diagonal tail edges are straight; the main bubble corner curves remain unchanged. Tail remains 10dp × 18dp.
 - Commit: `9213649455ef60a0c041e46d442c1dfecf5e2e55`.
 - CodeAssist Pull, Build and Live Preview confirmation pending. No backend changes.
+
+
+## ChatMessageArea — reduce incoming tail to restore text spacing (CodeAssist Build/Preview pending)
+
+- Compared current and earlier source after the user reported that message text looked too close to the bubble's left edge.
+- The start padding remained 12dp; the recent tail enlargement from 8dp × 16dp to 10dp × 18dp had reduced the visual gap beside the text.
+- Restored tail dimensions to 8dp × 16dp without changing the 12dp start padding or other UI properties.
+- Source commit: `46c329027bb695b0bac253df9d21f8dc4a7fb9e4`.
+- CodeAssist Pull/Build and Live Preview verification pending user confirmation.
