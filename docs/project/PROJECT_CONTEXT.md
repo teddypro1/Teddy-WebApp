@@ -2402,3 +2402,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - No Supabase, backend, database, or unrelated UI changes.
 - CodeAssist Pull/Build and on-device verification are pending user confirmation. This is a rollback of the unsuccessful list-container experiment, not a claim that the missing-bubble issue is fixed.
 
+
+## 50. Restore sample Chat Screen rendering layout to Build 46 baseline (2026-11-30)
+
+- User requested continuing from the current main commit and restoring the sample chat messages' previous visible layout.
+- Restored only the two sample Chat Screen UI files to their exact Build 46 versions: ChatMessageArea.kt and MessagingScreens.kt.
+- This removes the later zIndex layering change and restores the wallpaper's original fillMaxSize sizing; the LazyColumn timeline, sample messages, bubble styling, and date separators remain as they were at the Build 46 checkpoint.
+- No other UI files, backend code, Supabase configuration, or database migrations were changed.
+- Source baseline: e4b6452b891474c6548b8999c64e93523cd6bd32.
+- CodeAssist Pull and Build plus on-device visibility verification are pending. This commit is not marked as a successful Build until the user confirms.
