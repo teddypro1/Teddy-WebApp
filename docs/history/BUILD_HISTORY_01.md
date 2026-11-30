@@ -697,3 +697,11 @@ Implemented in `NoteDetailScreen.kt`:
 - Changed only tail width from 4dp to 6dp and height from 9dp to 13dp. Existing cubic Bézier geometry and all other bubble/UI properties remain unchanged.
 - Commit: `7c074d74e7d1262f1b4be02f1f0d81b6832bd50f`.
 - CodeAssist Pull, Build and Live Preview confirmation for this new revision are pending. No backend/Supabase changes.
+
+
+## ChatMessageArea — incoming tail enlarged again (2026-11-30; Build/Preview pending)
+
+- User requested the tail be made a little larger again after the 6dp × 13dp version.
+- Changed only tail width from 6dp to 8dp and height from 13dp to 16dp. The existing cubic Bézier curve and all other bubble/UI properties are unchanged.
+- Commit: `37be519e857970369951d2b9f57919d27e5ccba0`.
+- CodeAssist Pull, Build and Live Preview confirmation are pending. No backend/Supabase changes.
