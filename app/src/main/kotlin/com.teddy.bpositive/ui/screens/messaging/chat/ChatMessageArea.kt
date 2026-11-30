@@ -1,7 +1,7 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box as ComposeBox
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Path as ComposePath
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -36,25 +36,18 @@ fun ChatMessageArea(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .padding(start = 4.dp, end = 4.dp, top = 8.dp)
     ) {
-        ComposeBox(
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            Text(
-                text = "Today",
-                modifier = Modifier
-                    .drawBehind {
-                        drawRoundRect(
-                            color = Color(0xFFF5F5F5),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                                8.dp.toPx()
-                            )
-                        )
-                    }
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                color = MessageTimeColor,
-                fontSize = 12.sp
-            )
-        }
+        Text(
+            text = "Today",
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .background(
+                    color = Color(0xFFF5F5F5),
+                    shape = RoundedCornerShape(8.dp)
+                )
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            color = MessageTimeColor,
+            fontSize = 12.sp
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -176,9 +169,10 @@ private fun MessageBubble(
 @Composable
 private fun ChatMessageAreaPreview() {
     TeddyAppTheme(darkMode = false) {
-        ComposeBox(modifier = Modifier.fillMaxSize()) {
-            ChatWallpaper(modifier = Modifier.fillMaxSize())
-            ChatMessageArea()
-        }
+        ChatMessageArea(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White)
+        )
     }
 }
