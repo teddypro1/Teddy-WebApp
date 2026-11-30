@@ -35,11 +35,11 @@ private fun SingleMessageBubble() {
         modifier = Modifier
             .widthIn(max = 300.dp)
             .drawBehind {
-                val tail = 11.dp.toPx()
+                val tailWidth = 4.dp.toPx()
+                val tailHeight = 9.dp.toPx()
                 val radius = 9.dp.toPx()
-                val tailHeight = 21.dp.toPx()
                 val path = Path().apply {
-                    moveTo(tail + radius, 0f)
+                    moveTo(0f, 0f)
                     lineTo(size.width - radius, 0f)
                     quadraticTo(size.width, 0f, size.width, radius)
                     lineTo(size.width, size.height - radius)
@@ -49,18 +49,27 @@ private fun SingleMessageBubble() {
                         size.width - radius,
                         size.height
                     )
-                    lineTo(tail + radius, size.height)
-                    quadraticTo(tail, size.height, tail, size.height - radius)
-                    lineTo(tail, tailHeight)
-                    quadraticTo(tail, 11.dp.toPx(), 0f, 0f)
-                    quadraticTo(7.dp.toPx(), 1.dp.toPx(), tail + 8.dp.toPx(), 8.dp.toPx())
-                    lineTo(tail, radius)
-                    quadraticTo(tail, 0f, tail + radius, 0f)
+                    lineTo(tailWidth + radius, size.height)
+                    quadraticTo(
+                        tailWidth,
+                        size.height,
+                        tailWidth,
+                        size.height - radius
+                    )
+                    lineTo(tailWidth, tailHeight)
+                    cubicTo(
+                        tailWidth,
+                        tailHeight * 0.58f,
+                        tailWidth * 0.5f,
+                        0f,
+                        0f,
+                        0f
+                    )
                     close()
                 }
                 drawPath(path = path, color = Color.White)
             }
-            .padding(start = 23.dp, end = 12.dp, top = 9.dp, bottom = 7.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 7.dp)
     ) {
         Text(
             text = "Hello! How are you?",
