@@ -2328,3 +2328,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
   - `8bc51232234d83abb6c1182a33c238f8af2e4229` — completed path coordinate conversion.
   - `e825c3560e0ca527dbae1d6b66e06284a39fcf52` — corrected precomputed dp-to-pixel constants.
 - Build has not yet been rerun by the user; compilation and visual verification remain pending.
+
+
+## 45. Chat bubble shape syntax fix (2026-11-30; CodeAssist Build pending)
+
+- User reported a Kotlin syntax error at `ChatMessageAreaPreview`: `private` was interpreted as being inside a local function and the parser expected a closing brace.
+- Root cause: the `GenericShape { ... }` lambda had its closing brace, but the enclosing `chatBubbleShape` function did not. Added the missing function-closing brace, keeping the path builder closure distinct.
+- File: `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chat/ChatMessageArea.kt`.
+- Commit: `bd34a0fbe40678d2d4435d24d650c9d550bbbbb2`.
+- No other code or behavior changed. Build must be rerun; compilation is not yet verified.
