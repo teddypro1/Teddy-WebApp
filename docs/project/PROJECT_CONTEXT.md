@@ -2505,4 +2505,5 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
   - Outgoing: "This will replace your existing default chat theme. Only you see your chat themes.", timestamp "4:34 PM", blue double-check marks, right/top tail.
 - Added a centered "Today" chip and separated the two bubbles vertically. Bubble fills use #EDEDED and #D9FDD3; message/time/tick colors are separately defined.
 - Only `ChatMessageArea.kt` is changed for this UI step. Existing `ChatWallpaper.kt`, Chat Screen structure, other UI files, backend, Supabase and database are untouched.
-- Source commit and CodeAssist Build/Live Preview verification are pending. Do not claim the screenshot match is exact until the user reviews the pulled preview.
+- Source commits: `b741c72de140c7b1f945f4415e4b3323c96be0ab` (initial two-bubble implementation), `051d2f2441361b268c405e0840784e3286cb04dd` (simplified left/right layout).
+- Documentation commits are recorded in the project history. CodeAssist Pull/Build and Live Preview verification are pending. Do not claim the screenshot match is exact until the user reviews the pulled preview.
