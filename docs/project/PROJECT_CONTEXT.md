@@ -2316,3 +2316,15 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
   - `2658cfe91ace44389ed775f105148a9c8148d444` — cleaned remaining obsolete imports.
 - UI-only change. No backend, Supabase, database, schema, authentication, storage or Realtime changes.
 - The user has not yet pulled or built these commits. Build and device visual verification are pending; do not claim compile success or pixel-perfect match until confirmed.
+
+
+## 44. Chat bubble shape density compile fix (2026-11-30; CodeAssist Build pending)
+
+- User reported a Kotlin compilation failure in `ChatMessageArea.kt`: `Dp.toPx()` was called where no Compose `Density` receiver was available inside the `GenericShape` path builder.
+- Fixed by reading `LocalDensity.current` in the composable shape factory and converting all dp dimensions to pixel floats inside `with(density) { ... }` before entering the path-builder lambda. The path now uses only those precomputed pixel values.
+- Added the required `Shape` and `LocalDensity` imports. No unrelated UI, data, backend or project structure changes.
+- Commits:
+  - `220c225def75636caa190bb11d1600778d14ea0a` — initial Density-aware conversion.
+  - `8bc51232234d83abb6c1182a33c238f8af2e4229` — completed path coordinate conversion.
+  - `e825c3560e0ca527dbae1d6b66e06284a39fcf52` — corrected precomputed dp-to-pixel constants.
+- Build has not yet been rerun by the user; compilation and visual verification remain pending.
