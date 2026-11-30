@@ -148,37 +148,26 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
                     }
                 }
 
-                // A small curved flap is drawn outside the bubble edge, not cut into its outline.
-                if (message.outgoing) {
-                    Canvas(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 6.dp, y = 0.dp)
-                            .size(width = 8.dp, height = 12.dp)
-                    ) {
-                        val p = Path().apply {
+                // Draw a compact tail that overlaps the bubble edge so there is no visible seam.
+                Canvas(
+                    modifier = Modifier
+                        .align(if (message.outgoing) Alignment.TopEnd else Alignment.TopStart)
+                        .offset(x = if (message.outgoing) 4.dp else (-4).dp, y = 0.dp)
+                        .size(width = 7.dp, height = 9.dp)
+                ) {
+                    val p = Path().apply {
+                        if (message.outgoing) {
                             moveTo(0f, 0f)
-                            cubicTo(size.width * 0.2f, size.height * 0.55f, size.width * 0.55f, size.height * 0.9f, size.width, size.height)
-                            cubicTo(size.width * 0.72f, size.height * 0.48f, size.width * 0.42f, size.height * 0.08f, 0f, 0f)
-                            close()
-                        }
-                        drawPath(p, OutgoingBubble)
-                    }
-                } else {
-                    Canvas(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .offset(x = (-6).dp, y = 0.dp)
-                            .size(width = 8.dp, height = 12.dp)
-                    ) {
-                        val p = Path().apply {
+                            cubicTo(size.width * 0.35f, size.height * 0.15f, size.width * 0.62f, size.height * 0.72f, size.width, size.height)
+                            cubicTo(size.width * 0.72f, size.height * 0.78f, size.width * 0.28f, size.height * 0.52f, 0f, 0f)
+                        } else {
                             moveTo(size.width, 0f)
-                            cubicTo(size.width * 0.8f, size.height * 0.55f, size.width * 0.45f, size.height * 0.9f, 0f, size.height)
-                            cubicTo(size.width * 0.28f, size.height * 0.48f, size.width * 0.58f, size.height * 0.08f, size.width, 0f)
-                            close()
+                            cubicTo(size.width * 0.65f, size.height * 0.15f, size.width * 0.38f, size.height * 0.72f, 0f, size.height)
+                            cubicTo(size.width * 0.28f, size.height * 0.78f, size.width * 0.72f, size.height * 0.52f, size.width, 0f)
                         }
-                        drawPath(p, IncomingBubble)
+                        close()
                     }
+                    drawPath(p, if (message.outgoing) OutgoingBubble else IncomingBubble)
                 }
             }
 
@@ -202,29 +191,38 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
 
 @Composable
 private fun MessageTextWithMetadata(message: ChatTimelineEntry.Message) {
-    val metadataWidth = if (message.outgoing && message.showDoubleTick) 66.sp else 48.sp
+    // Size the inline slot to the actual time string instead of reserving a fixed,
+    // oversized width that can push text or metadata into an unintended line.
+    val metadataWidth = (message.time.length * 6.2f +
+        if (message.outgoing && message.showDoubleTick) 15f else 3f).sp
     val inlineContent = mapOf(
         "message_metadata" to InlineTextContent(
             placeholder = Placeholder(
                 width = metadataWidth,
-                height = 14.sp,
+                height = 16.sp,
                 placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom
             )
         ) {
             androidx.compose.foundation.layout.Row(
-                verticalAlignment = Alignment.Bottom,
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(message.time, color = MessageMeta, fontSize = 11.sp, maxLines = 1)
+                Text(
+                    message.time,
+                    color = MessageMeta,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
                 if (message.outgoing && message.showDoubleTick) {
-                    Text("✓✓", color = MessageTick, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("✓✓", color = MessageTick, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
     )
     val annotated = buildAnnotatedString {
         append(message.text)
-        append("  ")
+        append(" ")
         appendInlineContent("message_metadata", "[time]")
     }
     BasicText(
