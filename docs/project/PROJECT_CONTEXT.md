@@ -2507,3 +2507,11 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Only `ChatMessageArea.kt` is changed for this UI step. Existing `ChatWallpaper.kt`, Chat Screen structure, other UI files, backend, Supabase and database are untouched.
 - Source commits: `b741c72de140c7b1f945f4415e4b3323c96be0ab` (initial two-bubble implementation), `051d2f2441361b268c405e0840784e3286cb04dd` (simplified left/right layout).
 - Documentation commits are recorded in the project history. CodeAssist Pull/Build and Live Preview verification are pending. Do not claim the screenshot match is exact until the user reviews the pulled preview.
+
+
+## 59. Fix CodeAssist Live Preview symbol resolution (2026-11-30; Build pending)
+
+- User reported Live Preview could not interpret `ChatMessageArea.kt`: `Box` was reported as ambiguous and `Path()` as missing the required `path` argument.
+- Added explicit import aliases `ComposeBox` and `ComposePath`, and updated the affected call sites. This makes the intended Compose UI symbols explicit to the CodeAssist preview resolver without changing the two-bubble UI layout or visuals.
+- Source commit: `3820354aaeeeecd855f1bc923dbac279a93a92f4`.
+- CodeAssist Pull, Build and Live Preview verification are pending. No successful Build is claimed.
