@@ -759,3 +759,12 @@ Implemented in `NoteDetailScreen.kt`:
 - Kept the two-message text, colors, tails, timestamp/ticks, spacing and all other UI unchanged.
 - Source commit: `3820354aaeeeecd855f1bc923dbac279a93a92f4`.
 - CodeAssist Pull/Build/Live Preview retest pending user confirmation. No successful Build is claimed.
+
+
+## ChatMessageArea — remove Box from preview after alias resolution failed (Build pending)
+
+- CodeAssist still reported `ComposeBox` as unresolved in the Preview function after the earlier import-alias attempt.
+- Removed Box references from this file. Replaced the date-chip wrapper with a rounded Text background and simplified Preview to render ChatMessageArea directly on a white background. The isolated Preview no longer draws ChatWallpaper.
+- Kept the two chat bubbles, text, colors, tail geometry, timestamp positions and outgoing ticks unchanged. Restored the required `drawBehind` import for bubble-tail drawing.
+- Source commits: `2b4ccabeabdea93ecc471b29235a2a763f513a18`, `150d4dbb2bcc4afe3934950c7a8a38b8b3b2e301`.
+- CodeAssist Pull/Build/Preview verification pending user confirmation.
