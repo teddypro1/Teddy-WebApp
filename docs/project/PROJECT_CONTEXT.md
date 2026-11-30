@@ -2350,3 +2350,16 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
   - cfd507432c42baf2ef4a0f6e53068f80737e4be6 — content-sized inline metadata and bubble-width correction.
   - 53335b28815695c33063247524b2032ee956b52b — shape density and reply accent sizing correction.
 - CodeAssist Pull/Build and device Preview verification are pending. Do not mark the Build successful until the user explicitly confirms.
+
+## 46. ChatMessageArea bubble width and timestamp layout correction (2026-11-30; CodeAssist Build pending)
+
+- User requested correction of the remaining code-level defects before opening Preview. Review of current main identified the main width regression: the timestamp row used Modifier.fillMaxWidth(), forcing short message bubbles to expand to the available maximum width.
+- Removed the full-width timestamp row. Replaced it with a content-sized inline metadata placeholder appended to the message text. Placeholder width is calculated from the actual time string and whether outgoing double ticks are shown; it has a fixed 14sp height and TextBottom alignment. This lets short messages keep compact content-based width and lets metadata follow the final text line / wrap when needed without clipping the text.
+- Retained the maximum bubble width constraint (88% of available message area) for long messages.
+- Rebuilt the incoming top-left and outgoing top-right tail as smooth curved sections in the same GenericShape silhouette, rather than separate overlaid graphics. All dp-to-pixel dimensions are captured using LocalDensity.current before constructing the path builder.
+- Restored the reply quote accent bar's 38dp height after review found its height was missing in the current source.
+- Preserved preview message content, date separators, reactions, reply quote, colors, and UI-only architecture. No backend, Supabase, database, auth, RLS, Realtime, storage, Edge Function, migration or billing changes.
+- Source commits:
+  - cfd507432c42baf2ef4a0f6e53068f80737e4be6 — content-sized inline metadata and bubble-width correction.
+  - 53335b28815695c33063247524b2032ee956b52b — shape density and reply accent sizing correction.
+- CodeAssist Pull/Build and device Preview verification are pending. Do not mark the Build successful until the user explicitly confirms.
