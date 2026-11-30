@@ -2372,3 +2372,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - This must be modeled as message-group presentation state (e.g. group boundary / whether the message starts a consecutive sender group), not as a permanent property of every incoming/outgoing bubble. When backend/message data is connected later, grouping should be derived from adjacent message sender identity and relevant grouping boundaries such as direction/sender changes. UI should accept a tail/group-position parameter rather than embed assumptions into message content.
 - Current preview still uses static sample data; this grouping rule is a requirement for the next ChatMessageArea refinement. Do not claim it is implemented yet.
 - No source code or Supabase changes in this documentation-only update.
+
+
+## 43. Sample Chat Preview message visibility fix (2026-11-30)
+
+- User confirmed the empty screen was the UI-only sample Chat Preview opened from a Chat List row, not the backend chat route.
+- Verified `ChatMessageArea.kt` contains a populated static `previewTimeline`; the sample route calls `ChatMessageArea` above `ChatWallpaper`.
+- Made the message list explicitly render above the wallpaper using `zIndex(1f)` and made the wallpaper use `matchParentSize()` in the parent Box, removing any ambiguity in overlay sizing/layering.
+- Removed duplicate `LocalDensity` import and corrected the stale preview-route comment.
+- No backend, Supabase, database, or messaging logic changed. Build status remains pending user confirmation.
