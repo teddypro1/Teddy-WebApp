@@ -671,3 +671,12 @@ Implemented in `NoteDetailScreen.kt`:
 - UI-only change; no backend or Supabase changes.
 - Source commits: cfd507432c42baf2ef4a0f6e53068f80737e4be6, 53335b28815695c33063247524b2032ee956b52b.
 - CodeAssist Pull/Build and device Preview verification pending user confirmation.
+
+## Build 46 — ChatMessageArea bubble width and timestamp correction — SUCCESS
+
+- User confirmed "Successfully Build Completed!" after pulling the latest ChatMessageArea source.
+- Build 46 is confirmed successful.
+- Newly clarified UI requirement for the next refinement: show a curved tail only on the first bubble of each consecutive sender/direction group. Subsequent bubbles in the same group have no tail. Incoming first-bubble tail is top-left; outgoing first-bubble tail is top-right.
+- Group membership must later be derived from adjacent message sender identity and grouping boundaries when backend data is connected; it must not be hardcoded as a property of every bubble.
+- This grouping behavior is recorded as a requirement and is not yet implemented.
+- No backend or Supabase changes.
