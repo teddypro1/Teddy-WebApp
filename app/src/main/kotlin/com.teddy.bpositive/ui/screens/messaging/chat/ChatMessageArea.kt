@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -185,10 +187,16 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
     }
 }
 
-private fun chatBubbleShape(outgoing: Boolean) = androidx.compose.foundation.shape.GenericShape { size, _ ->
-    val tail = 6.dp.toPx()
-    val radius = 8.dp.toPx()
-    val tailHeight = 9.dp.toPx()
+@Composable
+private fun chatBubbleShape(outgoing: Boolean): Shape {
+    val density = LocalDensity.current
+    val tail = with(density) { 6.dp.toPx() }
+    val radius = with(density) { 8.dp.toPx() }
+    val tailHeight = with(density) { 9.dp.toPx() }
+    val small = with(density) { 1.dp.toPx() }
+    val medium = with(density) { 3.dp.toPx() }
+
+    return androidx.compose.foundation.shape.GenericShape { size, _ ->
     val path = Path()
 
     if (!outgoing) {
@@ -202,14 +210,14 @@ private fun chatBubbleShape(outgoing: Boolean) = androidx.compose.foundation.sha
         path.lineTo(tail + radius, size.height)
         path.quadraticTo(tail, size.height, tail, size.height - radius)
         path.lineTo(tail, radius + tailHeight)
-        path.quadraticTo(tail, radius + 3.dp.toPx(), 0f, radius + 1.dp.toPx())
-        path.quadraticTo(tail - 1.dp.toPx(), radius - 1.dp.toPx(), tail + radius, 0f)
+        path.quadraticTo(tail, radius + medium, 0f, radius + small)
+        path.quadraticTo(tail - small, radius - small, tail + radius, 0f)
     } else {
         // Outgoing: mirrored top-right tail.
         path.moveTo(radius, 0f)
         path.lineTo(size.width - tail - radius, 0f)
         path.quadraticTo(size.width - tail, 0f, size.width - tail, radius)
-        path.quadraticTo(size.width + 1.dp.toPx(), radius - 1.dp.toPx(), size.width, radius + 1.dp.toPx())
+        path.quadraticTo(size.width + small, radius - 1.dp.toPx(), size.width, radius + 1.dp.toPx())
         path.quadraticTo(size.width - tail, radius + 3.dp.toPx(), size.width - tail, radius + tailHeight)
         path.lineTo(size.width - tail, size.height - radius)
         path.quadraticTo(size.width - tail, size.height, size.width - tail - radius, size.height)
