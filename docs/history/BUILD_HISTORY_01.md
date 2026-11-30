@@ -643,3 +643,12 @@ Implemented in `NoteDetailScreen.kt`:
 - File: `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chat/ChatMessageArea.kt`.
 - Commits: `7c30608e50ce7b7cae82d7f75955b0c97ee8c454`, `8d5b97dc8dcca3518c206ccee04589b7ad4d2cfd`, `2658cfe91ace44389ed775f105148a9c8148d444`.
 - CodeAssist Pull/Build and on-device screenshot review are pending. Do not treat previous Build success as verification of these new commits.
+
+
+## Build 44 — Chat bubble shape Density compile fix (CodeAssist Build pending)
+
+- Fixed the reported Kotlin compile errors caused by calling `Dp.toPx()` without a `Density` receiver inside the `GenericShape` builder.
+- The composable shape factory now obtains `LocalDensity.current` and precomputes all dp-to-pixel dimensions using `with(density)`; the path builder consumes pixel floats only.
+- No unrelated files or features changed. Build and device verification pending user confirmation.
+- File: `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chat/ChatMessageArea.kt`.
+- Commits: `220c225def75636caa190bb11d1600778d14ea0a`, `8bc51232234d83abb6c1182a33c238f8af2e4229`, `e825c3560e0ca527dbae1d6b66e06284a39fcf52`.
