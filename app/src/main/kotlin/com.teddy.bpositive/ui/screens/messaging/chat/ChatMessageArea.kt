@@ -193,8 +193,8 @@ private fun chatBubbleShape(outgoing: Boolean): Shape {
     val tail = with(density) { 6.dp.toPx() }
     val radius = with(density) { 8.dp.toPx() }
     val tailHeight = with(density) { 9.dp.toPx() }
-    val small = with(density) { small }
-    val medium = with(density) { medium }
+    val small = with(density) { 1.dp.toPx() }
+    val medium = with(density) { 3.dp.toPx() }
 
     return androidx.compose.foundation.shape.GenericShape { size, _ ->
     val path = Path()
