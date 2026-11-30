@@ -689,3 +689,11 @@ Implemented in `NoteDetailScreen.kt`:
 - Adjusted only the start content padding from 23dp to 12dp to preserve a proportionate inset beside the narrower tail. Sample text/time, body color, corner radius, max width, centering, wallpaper and all other source files remain unchanged.
 - Commit: `f65637565f2cb1691cca5f913cf30e5350d221e4`.
 - UI-only change; no backend or Supabase changes. User Pull and CodeAssist Live Preview review are pending. Do not treat this revision as built or visually accepted until the user confirms.
+
+
+## ChatMessageArea — incoming tail slightly enlarged (2026-11-30; Build/Preview pending)
+
+- User confirmed the prior 4dp × 9dp tail revision built successfully and preserved a smooth connection, but requested a slightly larger tail.
+- Changed only tail width from 4dp to 6dp and height from 9dp to 13dp. Existing cubic Bézier geometry and all other bubble/UI properties remain unchanged.
+- Commit: `7c074d74e7d1262f1b4be02f1f0d81b6832bd50f`.
+- CodeAssist Pull, Build and Live Preview confirmation for this new revision are pending. No backend/Supabase changes.
