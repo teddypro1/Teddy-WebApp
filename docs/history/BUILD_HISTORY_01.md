@@ -680,3 +680,12 @@ Implemented in `NoteDetailScreen.kt`:
 - Group membership must later be derived from adjacent message sender identity and grouping boundaries when backend data is connected; it must not be hardcoded as a property of every bubble.
 - This grouping behavior is recorded as a requirement and is not yet implemented.
 - No backend or Supabase changes.
+
+
+## ChatMessageArea — incoming tail calibration (2026-11-30; CodeAssist Preview pending)
+
+- User confirmed the preceding single centered custom bubble is visible in CodeAssist Live Preview and supplied a WhatsApp theme-preview screenshot to refine its Incoming tail.
+- In `ChatMessageArea.kt`, replaced the earlier 11dp × 21dp top-left tail with a compact 4dp × 9dp curve. The new cubic Bézier segment transitions smoothly from the bubble's straight left edge to its top-left tip, approaching vertically at the body edge and horizontally at the top edge.
+- Adjusted only the start content padding from 23dp to 12dp to preserve a proportionate inset beside the narrower tail. Sample text/time, body color, corner radius, max width, centering, wallpaper and all other source files remain unchanged.
+- Commit: `f65637565f2cb1691cca5f913cf30e5350d221e4`.
+- UI-only change; no backend or Supabase changes. User Pull and CodeAssist Live Preview review are pending. Do not treat this revision as built or visually accepted until the user confirms.
