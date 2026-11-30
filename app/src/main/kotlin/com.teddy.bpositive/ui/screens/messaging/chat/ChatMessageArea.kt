@@ -1,11 +1,14 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,66 +22,160 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
 
+private val IncomingBubbleColor = Color(0xFFEDEDED)
+private val OutgoingBubbleColor = Color(0xFFD9FDD3)
+private val MessageTextColor = Color(0xFF111B21)
+private val MessageTimeColor = Color(0xFF667781)
+private val MessageTickColor = Color(0xFF53BDEB)
+
 @Composable
 fun ChatMessageArea(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(start = 4.dp, end = 4.dp, top = 8.dp)
     ) {
-        SingleMessageBubble()
+        Box(
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        ) {
+            Text(
+                text = "Today",
+                modifier = Modifier
+                    .drawBehind {
+                        drawRoundRect(
+                            color = Color(0xFFF5F5F5),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                                8.dp.toPx()
+                            )
+                        )
+                    }
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                color = MessageTimeColor,
+                fontSize = 12.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.Start
+        ) {
+            Column {
+                MessageBubble(
+                    text = "Swipe left or right to preview more themes 🎨✨",
+                    time = "4:34 PM",
+                    outgoing = false
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    MessageBubble(
+                        text = "This will replace your existing default chat theme. Only you see your chat themes.",
+                        time = "4:34 PM",
+                        outgoing = true
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun SingleMessageBubble() {
+private fun MessageBubble(
+    text: String,
+    time: String,
+    outgoing: Boolean
+) {
     Column(
         modifier = Modifier
             .widthIn(max = 300.dp)
             .drawBehind {
                 val tailWidth = 8.dp.toPx()
-                val tailHeight = 16.dp.toPx()
+                val tailHeight = 10.dp.toPx()
                 val radius = 9.dp.toPx()
                 val path = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo(size.width - radius, 0f)
-                    quadraticTo(size.width, 0f, size.width, radius)
-                    lineTo(size.width, size.height - radius)
-                    quadraticTo(
-                        size.width,
-                        size.height,
-                        size.width - radius,
-                        size.height
-                    )
-                    lineTo(tailWidth, size.height)
-                    lineTo(tailWidth, tailHeight)
-                    lineTo(0f, 0f)
+                    if (outgoing) {
+                        moveTo(0f, 0f)
+                        lineTo(size.width - tailWidth, 0f)
+                        lineTo(size.width, tailHeight)
+                        lineTo(size.width, size.height - radius)
+                        quadraticTo(
+                            size.width,
+                            size.height,
+                            size.width - radius,
+                            size.height
+                        )
+                        lineTo(radius, size.height)
+                        quadraticTo(0f, size.height, 0f, size.height - radius)
+                        lineTo(0f, radius)
+                        quadraticTo(0f, 0f, radius, 0f)
+                    } else {
+                        moveTo(tailWidth, 0f)
+                        lineTo(size.width - radius, 0f)
+                        quadraticTo(size.width, 0f, size.width, radius)
+                        lineTo(size.width, size.height - radius)
+                        quadraticTo(
+                            size.width,
+                            size.height,
+                            size.width - radius,
+                            size.height
+                        )
+                        lineTo(radius, size.height)
+                        quadraticTo(0f, size.height, 0f, size.height - radius)
+                        lineTo(0f, tailHeight)
+                        lineTo(tailWidth, 0f)
+                    }
                     close()
                 }
-                drawPath(path = path, color = Color.White)
+                drawPath(
+                    path = path,
+                    color = if (outgoing) OutgoingBubbleColor else IncomingBubbleColor
+                )
             }
-            .padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 7.dp)
+            .padding(
+                start = 11.dp,
+                end = 9.dp,
+                top = 6.dp,
+                bottom = 4.dp
+            )
     ) {
         Text(
-            text = "Hello! How are you?",
-            color = Color(0xFF202020),
+            text = text,
+            color = MessageTextColor,
             fontSize = 16.sp,
             lineHeight = 21.sp
         )
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End
+            modifier = Modifier.align(Alignment.End),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "10:31 AM",
-                color = Color(0xFF7A7A7A),
+                text = time,
+                color = MessageTimeColor,
                 fontSize = 11.sp
             )
+            if (outgoing) {
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = "✓✓",
+                    color = MessageTickColor,
+                    fontSize = 12.sp,
+                    lineHeight = 12.sp
+                )
+            }
         }
     }
 }
 
 @Preview(
-    name = "Single WhatsApp Style Message Bubble",
+    name = "WhatsApp Theme Preview - Two Messages",
     showBackground = true,
     widthDp = 360,
     heightDp = 720
