@@ -2441,3 +2441,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Kept the sample message, timestamp, bubble color, 9dp corner radius, maximum width, centering, wallpaper, and all other screen files unchanged. No backend, Supabase, database, Realtime, auth, storage or billing changes.
 - Source commit: `f65637565f2cb1691cca5f913cf30e5350d221e4`.
 - The updated source was fetched again after commit and verified on `main`. The user must Pull and inspect `ChatMessageAreaPreview` in CodeAssist Live Preview; Build/device verification and visual acceptance of this tail refinement remain pending.
+
+
+## 54. Incoming bubble tail size adjustment (2026-11-30; CodeAssist Preview pending)
+
+- User confirmed the previous compact-tail revision built successfully and looked smooth in CodeAssist Live Preview, but the 4dp × 9dp tail appeared too small.
+- Increased only the existing incoming tail dimensions in `ChatMessageArea.kt`: width 4dp → 6dp; height 9dp → 13dp. The same cubic Bézier shape and smooth top/left tangent transitions are retained.
+- Kept start padding (12dp), bubble body/corners, text, timestamp, width, alignment, wallpaper and all other files unchanged.
+- Commit: `7c074d74e7d1262f1b4be02f1f0d81b6832bd50f`.
+- This is a new source revision. CodeAssist Pull, Build and Live Preview review are pending; do not mark this revision successful until user confirms.
