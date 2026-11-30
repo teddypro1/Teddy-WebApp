@@ -35,8 +35,8 @@ private fun SingleMessageBubble() {
         modifier = Modifier
             .widthIn(max = 300.dp)
             .drawBehind {
-                val tailWidth = 6.dp.toPx()
-                val tailHeight = 13.dp.toPx()
+                val tailWidth = 8.dp.toPx()
+                val tailHeight = 16.dp.toPx()
                 val radius = 9.dp.toPx()
                 val path = Path().apply {
                     moveTo(0f, 0f)
