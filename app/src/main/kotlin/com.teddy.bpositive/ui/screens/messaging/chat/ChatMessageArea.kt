@@ -58,8 +58,27 @@ private sealed class ChatTimelineEntry {
 }
 
 private val previewTimeline = listOf(
-    // Keep the preview focused on one incoming bubble while its geometry is being refined.
-    ChatTimelineEntry.Message("Hatric ta Holo na", "1:03 AM", false)
+    ChatTimelineEntry.Date("June 23, 2026"),
+    ChatTimelineEntry.Message("😂", "12:59 AM", false),
+    ChatTimelineEntry.Message("Hat​​ric ta Holo na", "1:03 AM", false),
+    ChatTimelineEntry.Message("Hmm", "1:04 AM", true, quotedText = "Hat​​ric ta Holo na", showDoubleTick = true),
+    ChatTimelineEntry.Message("Ki Koy re", "3:23 PM", false),
+    ChatTimelineEntry.Message("Koi", "6:50 PM", false),
+    ChatTimelineEntry.Message("Ronaldo je kheltece", "11:52 PM", false),
+    ChatTimelineEntry.Date("June 24, 2026"),
+    ChatTimelineEntry.Message(
+        "Kalke shuhdu 5 minutes e 1st goal ta dekhte paichi tarpor current chole geche tai ar dekha hoy nai, kintu ektu age highlights dekhlam! Ronaldo'r Hat-Tric ta holo na. Tobe whole team onek valo khelche.",
+        "10:31 AM", true, showDoubleTick = true, reaction = "😮"
+    ),
+    ChatTimelineEntry.Date("June 25, 2026"),
+    ChatTimelineEntry.Message("Ei business korbo", "5:27 PM", false),
+    ChatTimelineEntry.Date("June 27, 2026"),
+    ChatTimelineEntry.Message("France vs Norway  ⚡😬😱", "12:03 AM", false),
+    ChatTimelineEntry.Date("July 3, 2026"),
+    ChatTimelineEntry.Message("Argentina 🇦🇷  🕒", "8:30 PM", true, showDoubleTick = true, reaction = "😮"),
+    ChatTimelineEntry.Date("July 4, 2026"),
+    ChatTimelineEntry.Message("Jitla vlo hoto eta fir ki,,,Ami to khelai Dekhi arg er jonne", "7:44 PM", false),
+    ChatTimelineEntry.Message("Johorul mamar onar kobor dico", "7:44 PM", false, reaction = "🙄")
 )
 
 @Composable
