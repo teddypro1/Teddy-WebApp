@@ -751,3 +751,11 @@ Implemented in `NoteDetailScreen.kt`:
 - Source commits: `b741c72de140c7b1f945f4415e4b3323c96be0ab` (initial two-bubble implementation), `051d2f2441361b268c405e0840784e3286cb04dd` (simplified left/right layout).
 - Documentation commits: `5f0920d9e96aab2fc8a71d359b56770296179480` (Project Context), `67c5aa3c7e5954381cb6faffbd121d98e6cc6ad1` (Build History).
 - CodeAssist Pull, Build and Live Preview inspection are pending user confirmation. This change is not marked as Build successful.
+
+
+## ChatMessageArea — CodeAssist Live Preview symbol resolution fix (Build pending)
+
+- Fixed the reported preview interpretation errors by aliasing Compose layout `Box` as `ComposeBox` and graphics `Path` as `ComposePath`, then using those aliases at the date-chip and preview container call sites and for bubble path creation.
+- Kept the two-message text, colors, tails, timestamp/ticks, spacing and all other UI unchanged.
+- Source commit: `3820354aaeeeecd855f1bc923dbac279a93a92f4`.
+- CodeAssist Pull/Build/Live Preview retest pending user confirmation. No successful Build is claimed.
