@@ -633,3 +633,13 @@ Implemented in `NoteDetailScreen.kt`:
 - Preserved the full preview conversation and existing component architecture. UI-only change; no backend or Supabase changes.
 - Commit: `f766e8586394c41a9e1222f78f11819dc4e64496`.
 - CodeAssist Pull/Build and on-device visual verification are pending. The user's successful Build report refers to the previous revision, not this commit.
+
+
+## Build 43 — ChatMessageArea bottom-right timestamp and integrated tail (CodeAssist Build pending)
+
+- Replaced the inline timestamp appended after message text with a dedicated metadata row aligned to the bubble's bottom-right. This keeps the timestamp in a stable location for both single-line and multiline messages and avoids overlapping/cropping the message's final line.
+- Rebuilt the bubble outline using one `GenericShape` path per direction, integrating the tail into the same silhouette instead of drawing a separate Canvas flap.
+- Preserved all preview messages, date separators, quote/reaction UI and existing component structure. UI-only; no backend or Supabase changes.
+- File: `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chat/ChatMessageArea.kt`.
+- Commits: `7c30608e50ce7b7cae82d7f75955b0c97ee8c454`, `8d5b97dc8dcca3518c206ccee04589b7ad4d2cfd`, `2658cfe91ace44389ed775f105148a9c8148d444`.
+- CodeAssist Pull/Build and on-device screenshot review are pending. Do not treat previous Build success as verification of these new commits.
