@@ -57,14 +57,7 @@ private fun SingleMessageBubble() {
                         size.height - radius
                     )
                     lineTo(tailWidth, tailHeight)
-                    cubicTo(
-                        tailWidth,
-                        tailHeight * 0.58f,
-                        tailWidth * 0.5f,
-                        0f,
-                        0f,
-                        0f
-                    )
+                    lineTo(0f, 0f)
                     close()
                 }
                 drawPath(path = path, color = Color.White)
