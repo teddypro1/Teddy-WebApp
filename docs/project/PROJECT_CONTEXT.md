@@ -2459,3 +2459,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Start padding (12dp), bubble body/corners, text, timestamp, width, alignment, wallpaper and all other files remain unchanged.
 - Commit: `37be519e857970369951d2b9f57919d27e5ccba0`.
 - CodeAssist Pull, Build and Live Preview review are pending. Do not mark this revision successful until the user confirms.
+
+
+## 56. Incoming bubble tail enlarged after reference zoom review (2026-11-30; CodeAssist Preview pending)
+
+- Re-examined the user's supplied WhatsApp theme-preview screenshot by zooming into the incoming bubble's upper-left corner. The reference shows a compact swept tail that blends into the straight left edge and top edge without a sharp triangular point.
+- User requested another slight enlargement after the 8dp × 16dp iteration. Increased only tail dimensions in `ChatMessageArea.kt`: width 8dp → 10dp; height 16dp → 18dp. Retained the same cubic Bézier transition and curve controls.
+- Start padding (12dp), bubble body/corners, text, timestamp, width, alignment, wallpaper and all other files remain unchanged.
+- Source commit: `60a846d8a9b9c2c9275b217c7d3deedf0bfabdd3`.
+- CodeAssist Pull, Build and Live Preview review are pending. Do not mark this revision successful until user confirms.
