@@ -227,6 +227,7 @@ private fun chatBubbleShape(outgoing: Boolean): Shape {
         path.quadraticTo(0f, 0f, radius, 0f)
     }
     path.close()
+    }
 }
 
 @Preview(
