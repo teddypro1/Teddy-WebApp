@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -131,7 +133,7 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
                                 modifier = Modifier
                                     .padding(end = 7.dp)
                                     .width(3.dp)
-                                    .padding(vertical = 0.dp)
+                                    .height(38.dp)
                                     .background(ReplyAccent, RoundedCornerShape(2.dp))
                             )
                             Column {
@@ -228,12 +230,15 @@ private fun MessageTextWithMetadata(message: ChatTimelineEntry.Message) {
 
 /** One continuous bubble silhouette with a small, curved WhatsApp-style tail. */
 @Composable
-private fun chatBubbleShape(outgoing: Boolean) =
-    GenericShape { size, _ ->
-        val density = this
-        val tailWidth = with(density) { 6.dp.toPx() }
-        val radius = with(density) { 8.dp.toPx() }
-        val tailHeight = with(density) { 9.dp.toPx() }
+private fun chatBubbleShape(outgoing: Boolean): androidx.compose.ui.graphics.Shape {
+    val density = LocalDensity.current
+    val tailWidth = with(density) { 6.dp.toPx() }
+    val radius = with(density) { 8.dp.toPx() }
+    val tailHeight = with(density) { 9.dp.toPx() }
+    val oneDp = with(density) { 1.dp.toPx() }
+    val twoDp = with(density) { 2.dp.toPx() }
+
+    return GenericShape { size, _ ->
         val path = Path()
 
         if (!outgoing) {
@@ -246,14 +251,14 @@ private fun chatBubbleShape(outgoing: Boolean) =
             path.lineTo(tailWidth + radius, size.height)
             path.quadraticTo(tailWidth, size.height, tailWidth, size.height - radius)
             path.lineTo(tailWidth, radius + tailHeight)
-            path.cubicTo(tailWidth, radius + 2.dp.toPx(), 2.dp.toPx(), radius, 0f, radius + 1.dp.toPx())
-            path.cubicTo(1.dp.toPx(), radius - 2.dp.toPx(), tailWidth / 2f, 1.dp.toPx(), tailWidth + radius, 0f)
+            path.cubicTo(tailWidth, radius + twoDp, 0f, radius, 0f, radius + oneDp)
+            path.cubicTo(oneDp, radius - twoDp, tailWidth / 2f, oneDp, tailWidth + radius, 0f)
         } else {
             // Outgoing tail: mirrored at the top-right.
             path.moveTo(radius, 0f)
             path.lineTo(size.width - tailWidth - radius, 0f)
-            path.cubicTo(size.width - tailWidth / 2f, 1.dp.toPx(), size.width - 1.dp.toPx(), radius - 2.dp.toPx(), size.width, radius + 1.dp.toPx())
-            path.cubicTo(size.width - 2.dp.toPx(), radius, size.width - tailWidth, radius + 2.dp.toPx(), size.width - tailWidth, radius + tailHeight)
+            path.cubicTo(size.width - tailWidth / 2f, oneDp, size.width - oneDp, radius - twoDp, size.width, radius + oneDp)
+            path.cubicTo(size.width - twoDp, radius, size.width - tailWidth, radius + twoDp, size.width - tailWidth, radius + tailHeight)
             path.lineTo(size.width - tailWidth, size.height - radius)
             path.quadraticTo(size.width - tailWidth, size.height, size.width - tailWidth - radius, size.height)
             path.lineTo(radius, size.height)
@@ -263,6 +268,7 @@ private fun chatBubbleShape(outgoing: Boolean) =
         }
         path.close()
     }
+}
 
 @Preview(
     name = "Chat Message Area - WhatsApp Style",
