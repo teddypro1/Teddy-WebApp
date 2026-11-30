@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -57,31 +58,23 @@ fun ChatMessageArea(modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        MessageBubble(
+            text = "Swipe left or right to preview more themes 🎨✨",
+            time = "4:34 PM",
+            outgoing = false
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
         Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.Start
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
         ) {
-            Column {
-                MessageBubble(
-                    text = "Swipe left or right to preview more themes 🎨✨",
-                    time = "4:34 PM",
-                    outgoing = false
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    MessageBubble(
-                        text = "This will replace your existing default chat theme. Only you see your chat themes.",
-                        time = "4:34 PM",
-                        outgoing = true
-                    )
-                }
-            }
+            MessageBubble(
+                text = "This will replace your existing default chat theme. Only you see your chat themes.",
+                time = "4:34 PM",
+                outgoing = true
+            )
         }
     }
 }
