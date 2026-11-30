@@ -652,3 +652,11 @@ Implemented in `NoteDetailScreen.kt`:
 - No unrelated files or features changed. Build and device verification pending user confirmation.
 - File: `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chat/ChatMessageArea.kt`.
 - Commits: `220c225def75636caa190bb11d1600778d14ea0a`, `8bc51232234d83abb6c1182a33c238f8af2e4229`, `e825c3560e0ca527dbae1d6b66e06284a39fcf52`.
+
+
+## Build 45 — Chat bubble shape missing brace fix (CodeAssist Build pending)
+
+- Fixed the syntax error where `ChatMessageAreaPreview` was parsed as a local function because the enclosing `chatBubbleShape` function lacked its closing brace.
+- Added the missing brace after the `GenericShape` lambda. No other behavior or files changed.
+- Commit: `bd34a0fbe40678d2d4435d24d650c9d550bbbbb2`.
+- CodeAssist Build and device verification pending.
