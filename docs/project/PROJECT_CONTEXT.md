@@ -2363,3 +2363,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
   - cfd507432c42baf2ef4a0f6e53068f80737e4be6 — content-sized inline metadata and bubble-width correction.
   - 53335b28815695c33063247524b2032ee956b52b — shape density and reply accent sizing correction.
 - CodeAssist Pull/Build and device Preview verification are pending. Do not mark the Build successful until the user explicitly confirms.
+
+## 47. Build 46 confirmed and message-group tail behavior requirement (2026-11-30)
+
+- User explicitly confirmed: "Successfully Build Completed!" for the latest ChatMessageArea bubble-width, inline timestamp and curved-tail source update.
+- Build 46 is therefore marked successful based on user confirmation.
+- User clarified an important future UI/data-driven behavior: tails belong only to the first bubble in a consecutive message group. A single incoming message shows a top-left tail; when the same sender has two or more consecutive messages, only the first bubble has the tail and subsequent bubbles do not. Outgoing groups follow the mirrored rule with the tail at the top-right of the first bubble only.
+- This must be modeled as message-group presentation state (e.g. group boundary / whether the message starts a consecutive sender group), not as a permanent property of every incoming/outgoing bubble. When backend/message data is connected later, grouping should be derived from adjacent message sender identity and relevant grouping boundaries such as direction/sender changes. UI should accept a tail/group-position parameter rather than embed assumptions into message content.
+- Current preview still uses static sample data; this grouping rule is a requirement for the next ChatMessageArea refinement. Do not claim it is implemented yet.
+- No source code or Supabase changes in this documentation-only update.
