@@ -660,3 +660,14 @@ Implemented in `NoteDetailScreen.kt`:
 - Added the missing brace after the `GenericShape` lambda. No other behavior or files changed.
 - Commit: `bd34a0fbe40678d2d4435d24d650c9d550bbbbb2`.
 - CodeAssist Build and device verification pending.
+
+## Build 46 — ChatMessageArea content-sized bubbles and inline timestamp (CodeAssist Build pending)
+
+- Removed the timestamp row's fillMaxWidth(), which was causing short message bubbles to expand unnecessarily.
+- Replaced the separate full-width metadata row with inline timestamp/tick content. Its placeholder width is calculated from the actual timestamp and optional double ticks; message text can wrap and metadata follows the last line without forcing a full-width bubble.
+- Kept the 88% maximum width for long messages.
+- Refined the single-path curved top-corner tails for incoming and outgoing bubbles; all shape dimensions are converted with LocalDensity before entering the path builder.
+- Restored the reply quote accent's 38dp height.
+- UI-only change; no backend or Supabase changes.
+- Source commits: cfd507432c42baf2ef4a0f6e53068f80737e4be6, 53335b28815695c33063247524b2032ee956b52b.
+- CodeAssist Pull/Build and device Preview verification pending user confirmation.
