@@ -1,6 +1,6 @@
 # Teddy-WebApp — Project Context & Progress Log
 
-সর্বশেষ হালনাগাদ: ২০২৬-১১-২৭
+সর্বশেষ হালনাগাদ: ২০২৬-১১-৩০
 Repository: https://github.com/teddypro1/Teddy-WebApp  
 এই নথি AI development assistant-এর জন্য canonical project handoff। কোনো কাজ শুরুর আগে এই নথি পড়বে এবং live GitHub/Supabase state যাচাই করবে। নথির কোনো তথ্য পুরোনো হতে পারে; live state সর্বদা অগ্রাধিকার পাবে।
 
@@ -2301,3 +2301,18 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Preserved the existing preview timeline, all messages/date separators, quote/reaction UI, colors, overall component structure and data behavior. No repository/data/backend/Supabase/schema/auth/Realtime/storage changes.
 - Source commit: `f766e8586394c41a9e1222f78f11819dc4e64496`.
 - User-confirmed successful Build applies to the immediately preceding implementation; this new refinement still requires Pull, Build and fresh device screenshot review. Do not mark this commit's Build as successful until the user confirms.
+
+
+## 43. ChatMessageArea timestamp anchoring and integrated bubble tail (2026-11-30; CodeAssist Build pending)
+
+- User supplied a second device screenshot and identified that the timestamp was incorrectly appended directly after the final message words; the desired position is the bubble's bottom-right for both short and multiline messages. The screenshot also showed the tail remained absent/unclear and metadata clipping/spacing still needed correction.
+- Reworked only `ChatMessageArea.kt`:
+  - Removed the timestamp from the message's inline text content. Message text and timestamp are now separate layout elements; the timestamp row is aligned to the bottom-end of the bubble and no longer consumes or clips the final text line.
+  - Replaced the detached Canvas tail with a single `GenericShape` silhouette that includes the incoming/outgoing tail in the bubble's own outline.
+  - Preserved the preview timeline, date separators, quoted message, reactions, message text, colors and existing screen/component structure.
+- Source commits:
+  - `7c30608e50ce7b7cae82d7f75955b0c97ee8c454` — timestamp anchored to bottom-right and bubble silhouette rebuilt.
+  - `8d5b97dc8dcca3518c206ccee04589b7ad4d2cfd` — removed obsolete inline timestamp/Canvas imports.
+  - `2658cfe91ace44389ed775f105148a9c8148d444` — cleaned remaining obsolete imports.
+- UI-only change. No backend, Supabase, database, schema, authentication, storage or Realtime changes.
+- The user has not yet pulled or built these commits. Build and device visual verification are pending; do not claim compile success or pixel-perfect match until confirmed.
