@@ -107,67 +107,73 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = if (message.outgoing) Alignment.End else Alignment.Start
         ) {
-            Box(modifier = Modifier.widthIn(max = maximumBubbleWidth)) {
-                Surface(
-                    color = if (message.outgoing) OutgoingBubble else IncomingBubble,
-                    shape = RoundedCornerShape(
-                        topStart = 8.dp,
-                        topEnd = 8.dp,
-                        bottomStart = 8.dp,
-                        bottomEnd = 8.dp
-                    ),
-                    shadowElevation = 0.dp
+            Surface(
+                modifier = Modifier.widthIn(max = maximumBubbleWidth),
+                color = if (message.outgoing) OutgoingBubble else IncomingBubble,
+                shape = chatBubbleShape(message.outgoing),
+                shadowElevation = 0.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(
+                        start = if (message.outgoing) 8.dp else 13.dp,
+                        end = if (message.outgoing) 13.dp else 8.dp,
+                        top = 5.dp,
+                        bottom = 4.dp
+                    )
                 ) {
-                    Column(
-                        modifier = Modifier.padding(
-                            start = 8.dp, end = 8.dp, top = 5.dp, bottom = 4.dp
-                        )
-                    ) {
-                        message.quotedText?.let { quoted ->
-                            androidx.compose.foundation.layout.Row(
+                    message.quotedText?.let { quoted ->
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier
+                                .background(ReplySurface, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 7.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .background(ReplySurface, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 7.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(end = 7.dp)
-                                        .width(3.dp)
-                                        .size(width = 3.dp, height = 38.dp)
-                                        .background(ReplyAccent, RoundedCornerShape(2.dp))
-                                )
-                                Column {
-                                    Text("Tasdit", color = ReplyAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(quoted, color = MessageMeta, fontSize = 13.sp, maxLines = 2)
-                                }
+                                    .padding(end = 7.dp)
+                                    .width(3.dp)
+                                    .size(width = 3.dp, height = 38.dp)
+                                    .background(ReplyAccent, RoundedCornerShape(2.dp))
+                            )
+                            Column {
+                                Text("Tasdit", color = ReplyAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(quoted, color = MessageMeta, fontSize = 13.sp, maxLines = 2)
                             }
                         }
-
-                        MessageTextWithMetadata(message)
                     }
-                }
 
-                // Draw a compact tail that overlaps the bubble edge so there is no visible seam.
-                Canvas(
-                    modifier = Modifier
-                        .align(if (message.outgoing) Alignment.TopEnd else Alignment.TopStart)
-                        .offset(x = if (message.outgoing) 4.dp else (-4).dp, y = 0.dp)
-                        .size(width = 7.dp, height = 9.dp)
-                ) {
-                    val p = Path().apply {
-                        if (message.outgoing) {
-                            moveTo(0f, 0f)
-                            cubicTo(size.width * 0.35f, size.height * 0.15f, size.width * 0.62f, size.height * 0.72f, size.width, size.height)
-                            cubicTo(size.width * 0.72f, size.height * 0.78f, size.width * 0.28f, size.height * 0.52f, 0f, 0f)
-                        } else {
-                            moveTo(size.width, 0f)
-                            cubicTo(size.width * 0.65f, size.height * 0.15f, size.width * 0.38f, size.height * 0.72f, 0f, size.height)
-                            cubicTo(size.width * 0.28f, size.height * 0.78f, size.width * 0.72f, size.height * 0.52f, size.width, 0f)
+                    Text(
+                        text = message.text,
+                        color = MessageText,
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp
+                    )
+
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = message.time,
+                            color = MessageMeta,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (message.outgoing && message.showDoubleTick) {
+                            Text(
+                                "✓✓",
+                                modifier = Modifier.padding(start = 2.dp),
+                                color = MessageTick,
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
-                        close()
                     }
-                    drawPath(p, if (message.outgoing) OutgoingBubble else IncomingBubble)
                 }
             }
 
@@ -189,51 +195,40 @@ private fun ChatMessageBubble(message: ChatTimelineEntry.Message) {
     }
 }
 
-@Composable
-private fun MessageTextWithMetadata(message: ChatTimelineEntry.Message) {
-    // Size the inline slot to the actual time string instead of reserving a fixed,
-    // oversized width that can push text or metadata into an unintended line.
-    val metadataWidth = (message.time.length * 6.2f +
-        if (message.outgoing && message.showDoubleTick) 15f else 3f).sp
-    val inlineContent = mapOf(
-        "message_metadata" to InlineTextContent(
-            placeholder = Placeholder(
-                width = metadataWidth,
-                height = 16.sp,
-                placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom
-            )
-        ) {
-            androidx.compose.foundation.layout.Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    message.time,
-                    color = MessageMeta,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                if (message.outgoing && message.showDoubleTick) {
-                    Text("✓✓", color = MessageTick, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
-        }
-    )
-    val annotated = buildAnnotatedString {
-        append(message.text)
-        append(" ")
-        appendInlineContent("message_metadata", "[time]")
+private fun chatBubbleShape(outgoing: Boolean) = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    val tail = 6.dp.toPx()
+    val radius = 8.dp.toPx()
+    val tailHeight = 9.dp.toPx()
+    val path = Path()
+
+    if (!outgoing) {
+        // Incoming: the tail is part of the same silhouette, not a separately
+        // overlaid Canvas path, so it cannot disappear behind the bubble.
+        path.moveTo(tail + radius, 0f)
+        path.lineTo(size.width - radius, 0f)
+        path.quadraticTo(size.width, 0f, size.width, radius)
+        path.lineTo(size.width, size.height - radius)
+        path.quadraticTo(size.width, size.height, size.width - radius, size.height)
+        path.lineTo(tail + radius, size.height)
+        path.quadraticTo(tail, size.height, tail, size.height - radius)
+        path.lineTo(tail, radius + tailHeight)
+        path.quadraticTo(tail, radius + 3.dp.toPx(), 0f, radius + 1.dp.toPx())
+        path.quadraticTo(tail - 1.dp.toPx(), radius - 1.dp.toPx(), tail + radius, 0f)
+    } else {
+        // Outgoing: mirrored top-right tail.
+        path.moveTo(radius, 0f)
+        path.lineTo(size.width - tail - radius, 0f)
+        path.quadraticTo(size.width - tail, 0f, size.width - tail, radius)
+        path.quadraticTo(size.width + 1.dp.toPx(), radius - 1.dp.toPx(), size.width, radius + 1.dp.toPx())
+        path.quadraticTo(size.width - tail, radius + 3.dp.toPx(), size.width - tail, radius + tailHeight)
+        path.lineTo(size.width - tail, size.height - radius)
+        path.quadraticTo(size.width - tail, size.height, size.width - tail - radius, size.height)
+        path.lineTo(radius, size.height)
+        path.quadraticTo(0f, size.height, 0f, size.height - radius)
+        path.lineTo(0f, radius)
+        path.quadraticTo(0f, 0f, radius, 0f)
     }
-    BasicText(
-        text = annotated,
-        inlineContent = inlineContent,
-        style = TextStyle(
-            color = MessageText,
-            fontSize = 16.sp,
-            lineHeight = 20.sp
-        )
-    )
+    path.close()
 }
 
 @Preview(
