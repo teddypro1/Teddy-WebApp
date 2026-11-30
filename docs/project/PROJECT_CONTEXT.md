@@ -2429,3 +2429,15 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - ChatMessageArea now centers exactly one incoming-style message bubble in its available area. The bubble is drawn directly with a Compose Path in drawBehind (rounded rectangular body with a top-left tail), with one sample text and timestamp.
 - Kept ChatWallpaper only in the Preview composition as the existing background reference; no other UI file was changed.
 - This is the first isolated custom-bubble rendering step. CodeAssist Pull/Build and on-device visibility verification are pending; do not mark the Build successful until the user explicitly confirms.
+
+
+## 53. ChatMessageArea incoming tail calibration (2026-11-30; CodeAssist Preview pending)
+
+- User confirmed the preceding single centered custom incoming bubble is visible in CodeAssist Live Preview and supplied a WhatsApp theme-preview screenshot as the new tail reference.
+- Updated only the incoming bubble drawing in `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chat/ChatMessageArea.kt`:
+  - Replaced the previous oversized top-left tail (11dp wide / 21dp high) with a compact 4dp-wide, 9dp-high curve.
+  - Rebuilt the connection as a cubic Bézier transition from the bubble's straight left edge to the top-left tip, with a vertical tangent at the body edge and a horizontal tangent at the top edge.
+  - Reduced the bubble's start padding from 23dp to 12dp so the text inset remains proportionate to the narrower tail/body edge.
+- Kept the sample message, timestamp, bubble color, 9dp corner radius, maximum width, centering, wallpaper, and all other screen files unchanged. No backend, Supabase, database, Realtime, auth, storage or billing changes.
+- Source commit: `f65637565f2cb1691cca5f913cf30e5350d221e4`.
+- The updated source was fetched again after commit and verified on `main`. The user must Pull and inspect `ChatMessageAreaPreview` in CodeAssist Live Preview; Build/device verification and visual acceptance of this tail refinement remain pending.
