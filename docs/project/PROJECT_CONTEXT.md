@@ -2292,3 +2292,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
   - `38a4d178b8e3605f62f6126b5fabf4fd43b5bc86` — revised bubble tails and inline metadata.
   - `c7968bfd52bed58ccce35de1b540b276293220a4` — corrected Compose imports.
 - This source update has not yet been pulled, built or visually confirmed by the user. Do not mark its Build successful until the user confirms.
+
+
+## 42. ChatMessageArea bubble-tail and timestamp refinement (2026-11-30)
+
+- User supplied an on-device screenshot and confirmed the previous CodeAssist Build completed successfully, while identifying remaining visual defects: tail geometry, timestamp alignment/placement, clipped bubble content and other small spacing differences.
+- Refined only `ChatMessageArea.kt`: replaced the oversized detached-looking Canvas flap with a smaller overlapping curved tail at the correct top outer corner; changed inline timestamp placeholder width from fixed values to a width based on the actual time string and optional outgoing ticks; increased the inline slot height and aligned its contents centrally; removed the extra trailing text space before metadata.
+- Preserved the existing preview timeline, all messages/date separators, quote/reaction UI, colors, overall component structure and data behavior. No repository/data/backend/Supabase/schema/auth/Realtime/storage changes.
+- Source commit: `f766e8586394c41a9e1222f78f11819dc4e64496`.
+- User-confirmed successful Build applies to the immediately preceding implementation; this new refinement still requires Pull, Build and fresh device screenshot review. Do not mark this commit's Build as successful until the user confirms.
