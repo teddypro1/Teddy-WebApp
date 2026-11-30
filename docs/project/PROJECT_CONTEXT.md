@@ -2411,3 +2411,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - No other UI files, backend code, Supabase configuration, or database migrations were changed.
 - Source baseline: e4b6452b891474c6548b8999c64e93523cd6bd32.
 - CodeAssist Pull and Build plus on-device visibility verification are pending. This commit is not marked as a successful Build until the user confirms.
+
+
+## 51. Simplify sample chat messages to standard cards for visibility diagnosis (2026-11-30)
+
+- After the Build 50 rollback was successfully built, the user confirmed that the sample messages still did not appear.
+- Replaced only the custom message bubble rendering in ChatMessageArea.kt with basic Material 3 Cards containing the message text and time; incoming and outgoing cards use simple contrasting background colors and start/end alignment.
+- Removed custom bubble tails, inline metadata composition, quote previews, reactions, and custom shape drawing from this diagnostic UI. Kept the existing sample timeline entries, date separator entries, LazyColumn, and scrolling behavior.
+- No other UI files, backend code, Supabase configuration, or database migrations were changed.
+- CodeAssist Pull/Build and on-device visibility verification are pending user confirmation. This is a diagnostic simplification, not a confirmed fix.
