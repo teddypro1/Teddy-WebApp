@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.text.BasicText
@@ -83,18 +83,14 @@ private val previewTimeline = listOf(
 
 @Composable
 fun ChatMessageArea(modifier: Modifier = Modifier) {
-    // The preview timeline is intentionally small and static. Use a regular
-    // scrollable Column to isolate LazyColumn item/layout behavior while
-    // validating that every sample entry is visibly composed.
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .zIndex(1f)
-            .verticalScroll(rememberScrollState())
-            .padding(start = 13.dp, end = 10.dp, top = 4.dp, bottom = 12.dp),
+    LazyColumn(
+        modifier = modifier.fillMaxSize().zIndex(1f),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 13.dp, end = 10.dp, top = 4.dp, bottom = 12.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        previewTimeline.forEach { entry ->
+        items(previewTimeline) { entry ->
             when (entry) {
                 is ChatTimelineEntry.Date -> ChatDateSeparator(date = entry.label)
                 is ChatTimelineEntry.Message -> ChatMessageBubble(entry)
