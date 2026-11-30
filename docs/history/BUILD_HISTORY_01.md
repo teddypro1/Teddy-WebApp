@@ -624,3 +624,12 @@ Implemented in `NoteDetailScreen.kt`:
 - File: `app/src/main/kotlin/com.teddy.bpositive/data/EncryptedNoteSyncQueue.kt`.
 - Commit: `c741818ab6c1551586cbe0b0f651c62c0fe1a8a8`.
 - CodeAssist Build and runtime migration verification pending user confirmation.
+
+
+## Build 42 — ChatMessageArea tail and timestamp refinement (2026-11-30; Build pending)
+
+- User reported that the preceding ChatMessageArea Build completed successfully, but the device screenshot still showed tail geometry, timestamp placement and clipping/spacing defects.
+- Refined the compact Canvas tail to overlap the bubble edge and adjusted its size/curve. Replaced fixed inline metadata placeholder widths with a width derived from the displayed timestamp and optional outgoing ticks; increased placeholder height, centered its contents and reduced the trailing gap before metadata.
+- Preserved the full preview conversation and existing component architecture. UI-only change; no backend or Supabase changes.
+- Commit: `f766e8586394c41a9e1222f78f11819dc4e64496`.
+- CodeAssist Pull/Build and on-device visual verification are pending. The user's successful Build report refers to the previous revision, not this commit.
