@@ -2533,3 +2533,11 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Revert commit on `main`: `a36bf36137533322b416459408900e047acd897b`.
 - This restores the Box-free Preview version as it existed at the selected commit. No other source files were rolled back.
 - CodeAssist Pull and Build/Preview verification pending user confirmation.
+
+
+## 62. Restore missing drawBehind import after rollback (2026-11-30; Build pending)
+
+- User supplied CodeAssist compile errors showing `drawBehind` unresolved in `ChatMessageArea.kt`; the subsequent `toPx`, `size`, and `drawPath` errors were cascading from the unresolved drawing modifier/lambda receiver.
+- Added the missing `import androidx.compose.ui.draw.drawBehind` only. Kept the selected pre-latest-preview-fix source structure and all bubble visuals unchanged.
+- Source commit: `3b53c4a8fd529b170060db3f40754d2698b3b9f1`.
+- CodeAssist Build/Preview verification pending user confirmation.
