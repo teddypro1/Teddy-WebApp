@@ -33,9 +33,25 @@ import com.teddy.bpositive.data.MessageDeliveryStatus
 import com.teddy.bpositive.ui.screens.messaging.chat.MessageStatusIndicator
 import coil.compose.AsyncImage
 
-private val ConversationPrimaryText = Color(0xFF111418)
-private val ConversationSecondaryText = Color(0xFF62686D)
+private val ConversationPrimaryText = Color(0xFF111B21)
+private val ConversationSecondaryText = Color(0xFF667781)
 private val ConversationDraftGreen = Color(0xFF159B58)
+private val ConversationUnreadGreen = Color(0xFF1DAB61)
+private val ConversationAvatarPalette = listOf(
+    Color(0xFFDCE8F5),
+    Color(0xFFF5E4D7),
+    Color(0xFFE4E1F4),
+    Color(0xFFDDEDE4),
+    Color(0xFFF5E5EC),
+    Color(0xFFE8E9D9),
+    Color(0xFFDDEBF0),
+    Color(0xFFF2E3D3)
+)
+
+private fun conversationAvatarBackground(conversationId: String): Color {
+    val index = Math.floorMod(conversationId.hashCode(), ConversationAvatarPalette.size)
+    return ConversationAvatarPalette[index]
+}
 
 /**
  * Reusable WhatsApp-inspired conversation row.
@@ -62,7 +78,7 @@ fun ConversationListItem(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .height(76.dp)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -82,7 +98,9 @@ fun ConversationListItem(
                 Text(
                     text = avatar,
                     fontSize = if (avatar.length == 1) 29.sp else 27.sp,
-                    lineHeight = 30.sp
+                    lineHeight = 30.sp,
+                    color = Color(0xFF334155),
+                    fontWeight = FontWeight.Medium
                 )
             }
             if (isOnline) {
@@ -100,7 +118,7 @@ fun ConversationListItem(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 10.dp),
+                .padding(start = 12.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Row(
@@ -112,9 +130,9 @@ fun ConversationListItem(
                     text = name,
                     modifier = Modifier.weight(1f),
                     color = ConversationPrimaryText,
-                    fontSize = 18.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.5.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.1).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -123,9 +141,9 @@ fun ConversationListItem(
                 Text(
                     text = date,
                     modifier = Modifier.padding(start = 8.dp),
-                    color = if (unreadCount > 0) Color(0xFF25D366) else ConversationSecondaryText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
+                    color = if (unreadCount > 0) ConversationUnreadGreen else ConversationSecondaryText,
+                    fontSize = 11.5.sp,
+                    fontWeight = if (unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
                     letterSpacing = 0.sp,
                     maxLines = 1
                 )
@@ -134,7 +152,7 @@ fun ConversationListItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (isDraft) {
@@ -146,19 +164,19 @@ fun ConversationListItem(
                         maxLines = 1
                     )
                 }
+                if (messageStatus != null) {
+                    MessageStatusIndicator(
+                        status = messageStatus,
+                        modifier = Modifier.padding(end = 4.dp).size(width = 18.dp, height = 15.dp)
+                    )
+                }
                 if (!messagePrefix.isNullOrBlank()) {
                     Text(
                         text = "$messagePrefix ",
                         color = ConversationSecondaryText,
-                        fontSize = 15.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1
-                    )
-                }
-                if (messageStatus != null) {
-                    MessageStatusIndicator(
-                        status = messageStatus,
-                        modifier = Modifier.padding(end = 4.dp).size(width = 15.dp, height = 11.dp)
                     )
                 }
 
@@ -166,8 +184,8 @@ fun ConversationListItem(
                     text = messagePreview,
                     modifier = Modifier.weight(1f),
                     color = ConversationSecondaryText,
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 13.5.sp,
+                    lineHeight = 17.sp,
                     fontWeight = FontWeight.Normal,
                     letterSpacing = 0.sp,
                     maxLines = 1,
@@ -176,11 +194,11 @@ fun ConversationListItem(
                 if (unreadCount > 0) {
                     Box(
                         modifier = Modifier
-                            .padding(start = 8.dp)
+                            .padding(start = 6.dp)
                             .height(20.dp)
                             .widthIn(min = 20.dp)
-                            .background(Color(0xFF25D366), CircleShape)
-                            .padding(horizontal = 5.dp),
+                            .background(ConversationUnreadGreen, CircleShape)
+                            .padding(horizontal = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -240,7 +258,7 @@ fun ConversationList(
                 date = formatConversationDate(conversation.lastMessageAt),
                 messagePreview = conversation.lastMessageBody?.takeIf { it.isNotBlank() } ?: "Say hello",
                 avatar = conversation.displayName.trim().firstOrNull()?.uppercase() ?: "?",
-                avatarBackground = Color(0xFFE8E0DA),
+                avatarBackground = conversationAvatarBackground(conversation.conversationId),
                 unreadCount = conversation.unreadCount,
                 isOnline = conversation.isOnline,
                 avatarUrl = conversation.avatarUrl,
