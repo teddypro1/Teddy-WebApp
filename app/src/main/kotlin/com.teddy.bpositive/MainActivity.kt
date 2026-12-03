@@ -959,7 +959,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         Toast.LENGTH_LONG
                     ).show()
                 }
-                hostActivity?.clearPendingChatNotification(route)
+                hostActivity.clearPendingChatNotification(route)
             }
         }
     }
