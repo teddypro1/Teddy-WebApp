@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -47,6 +49,7 @@ import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeader
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatWallpaper
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatMessageArea
 import com.teddy.bpositive.ui.screens.messaging.chat.IncomingMessageBubble
+import com.teddy.bpositive.ui.screens.messaging.chat.OutgoingMessageBubble
 
 @Composable
 fun MessagingHomeScreen(
@@ -264,45 +267,41 @@ fun MessagingChatScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    items(messages, key = { it.id }) { message ->
+                    itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
                         val mine = message.senderId == session.userId
+                        val showTail = index == 0 ||
+                            messages[index - 1].senderId != message.senderId
+                        val groupTopSpacing = if (showTail) 8.dp else 3.dp
+
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().padding(top = groupTopSpacing),
                             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                         ) {
                             if (mine) {
-                                Column(
+                                // The tail occupies 8dp on the right. Keep following
+                                // bubbles aligned with the first bubble's body edge.
+                                Row(
                                     modifier = Modifier
-                                        .fillMaxWidth(0.84f)
-                                        .background(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                                            RoundedCornerShape(
-                                                topStart = 16.dp, topEnd = 16.dp,
-                                                bottomStart = 16.dp, bottomEnd = 4.dp
-                                            )
-                                        )
-                                        .padding(
-                                            start = 13.dp,
-                                            end = 13.dp,
-                                            top = 9.dp,
-                                            bottom = 9.dp
-                                        )
+                                        .fillMaxWidth()
+                                        .then(if (showTail) Modifier else Modifier.padding(end = 8.dp)),
+                                    horizontalArrangement = Arrangement.End
                                 ) {
-                                    Text(message.body, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                                    Text(
-                                        message.createdAt.replace("T", " ").take(16),
-                                        modifier = Modifier.align(Alignment.End).padding(top = 4.dp),
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    OutgoingMessageBubble(
+                                        message = message.body,
+                                        timestamp = message.createdAt.replace("T", " ").take(16),
+                                        showTail = showTail,
+                                        showStatusTicks = false
                                     )
                                 }
                             } else {
                                 IncomingMessageBubble(
                                     message = message.body,
                                     timestamp = message.createdAt.replace("T", " ").take(16),
-                                    modifier = Modifier
+                                    showTail = showTail,
+                                    modifier = if (showTail) Modifier
+                                        else Modifier.offset(x = 8.dp)
                                 )
                             }
                         }

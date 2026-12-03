@@ -24,7 +24,9 @@ import kotlin.math.ceil
 fun IncomingMessageBubble(
     message: String,
     timestamp: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showTail: Boolean = true,
+    tailWidth: androidx.compose.ui.unit.Dp = 8.dp
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -42,10 +44,10 @@ fun IncomingMessageBubble(
                 .widthIn(max = responsiveMaxWidth)
                 .background(
                     color = colors.surface,
-                    shape = IncomingMessageBubbleShape()
+                    shape = IncomingMessageBubbleShape(tailWidth = tailWidth, hasTail = showTail)
                 )
                 .padding(
-                    start = 15.dp,
+                    start = 7.dp + if (showTail) tailWidth else 0.dp,
                     top = 5.dp,
                     end = 7.dp,
                     bottom = 5.dp
