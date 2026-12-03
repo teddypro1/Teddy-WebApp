@@ -394,38 +394,42 @@ object MessagingRepository {
             clientMessageId = clientMessageId,
             deliveryStatus = MessageDeliveryStatus.PENDING
         )
-        try {
-            MessagingLocalStore.enqueueMessage(
-                context,
-                userId,
-                localMessage,
-                conversationSeed
-            )
-            cacheMessages(
-                context,
-                userId,
-                conversationId,
-                (cachedMessages(context, userId, conversationId).orEmpty() + localMessage)
-            )
-            MessagingOutboxJobScheduler.schedule(context)
-        } catch (error: Exception) {
-            onResult(Result(false, message = "Could not save the message locally: ${error.message ?: "Storage error"}"))
-            return
-        }
-
-        mainHandler.post {
-            onResult(
-                Result(
-                    success = true,
-                    messages = listOf(localMessage),
-                    message = "Message saved. It will send when the connection returns.",
-                    messageId = localMessage.id,
-                    pending = true
+        messagePersistenceExecutor.execute {
+            try {
+                MessagingLocalStore.enqueueMessage(
+                    context.applicationContext,
+                    userId,
+                    localMessage,
+                    conversationSeed
                 )
-            )
-        }
+                val currentMessages = inMemoryCachedMessages(userId, conversationId).orEmpty()
+                cacheMessages(
+                    context.applicationContext,
+                    userId,
+                    conversationId,
+                    currentMessages + localMessage
+                )
+                MessagingOutboxJobScheduler.schedule(context.applicationContext)
+            } catch (error: Exception) {
+                mainHandler.post {
+                    onResult(Result(false, message = "Could not save the message locally: ${error.message ?: "Storage error"}"))
+                }
+                return@execute
+            }
 
-        syncPendingMessages(context, session, conversationId)
+            mainHandler.post {
+                onResult(
+                    Result(
+                        success = true,
+                        messages = listOf(localMessage),
+                        message = "Message saved. It will send when the connection returns.",
+                        messageId = localMessage.id,
+                        pending = true
+                    )
+                )
+            }
+            syncPendingMessages(context.applicationContext, session, conversationId)
+        }
     }
 
     /**
