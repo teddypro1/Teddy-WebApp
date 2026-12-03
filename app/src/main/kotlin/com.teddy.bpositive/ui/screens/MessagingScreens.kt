@@ -59,13 +59,14 @@ import com.teddy.bpositive.ui.screens.messaging.chat.ChatMessageArea
 import com.teddy.bpositive.ui.screens.messaging.chat.IncomingMessageBubble
 import com.teddy.bpositive.ui.screens.messaging.chat.OutgoingMessageBubble
 
+private val messageTimestampFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+    .withZone(ZoneId.systemDefault())
+
 private fun formatMessageTimestamp(rawTimestamp: String): String {
     val instant = runCatching { Instant.parse(rawTimestamp) }.getOrNull()
         ?: runCatching { OffsetDateTime.parse(rawTimestamp).toInstant() }.getOrNull()
         ?: return rawTimestamp
-    return DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
-        .withZone(ZoneId.systemDefault())
-        .format(instant)
+    return messageTimestampFormatter.format(instant)
 }
 
 @Composable
@@ -535,7 +536,13 @@ fun MessagingChatScreen(
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                    itemsIndexed(
+                        items = messages,
+                        key = { _, message -> message.id },
+                        contentType = { _, message ->
+                            if (message.senderId == session.userId) "outgoing-message" else "incoming-message"
+                        }
+                    ) { index, message ->
                         val mine = message.senderId == session.userId
                         val showTail = index == 0 ||
                             messages[index - 1].senderId != message.senderId
