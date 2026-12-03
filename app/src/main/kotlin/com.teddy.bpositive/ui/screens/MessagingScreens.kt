@@ -410,8 +410,9 @@ fun MessagingChatScreen(
     }
 
     androidx.compose.runtime.LaunchedEffect(
-        latestIncomingMessageId, isScreenResumed, conversationId, session.userId
+        latestIncomingMessageId, messages.isNotEmpty(), isScreenResumed, conversationId, session.userId
     ) {
+        if (messages.isEmpty()) return@LaunchedEffect
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) return@LaunchedEffect
         if (isScreenResumed) {
             com.teddy.bpositive.data.MessagingRepository.markConversationMessagesRead(
