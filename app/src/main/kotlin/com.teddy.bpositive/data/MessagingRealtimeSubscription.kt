@@ -2,6 +2,7 @@ package com.teddy.bpositive.data
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -14,8 +15,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Conversation-scoped Postgres Changes listener.
- * The channel is public because the project currently allows public channels;
- * message row visibility is still enforced by messages-table RLS.
+ * Uses an authenticated private channel; conversation membership is enforced by Realtime RLS.
  */
 class MessagingRealtimeSubscription(
     private val session: SupabaseSessionManager.Session,
@@ -61,7 +61,7 @@ class MessagingRealtimeSubscription(
 
     private fun sendTypingFrame(isTyping: Boolean) {
         val userId = currentSession.userId ?: return
-        socket?.send(
+        val sent = socket?.send(
             JSONObject()
                 .put("topic", "realtime:messaging:conversation:$conversationId")
                 .put("event", "broadcast")
@@ -74,7 +74,8 @@ class MessagingRealtimeSubscription(
                 .put("ref", "typing-${System.nanoTime()}")
                 .put("join_ref", "1")
                 .toString()
-        )
+        ) == true
+        if (!sent) Log.w("TeddyMessagingRealtime", "Typing broadcast could not be queued")
     }
 
     fun stop() {
@@ -137,6 +138,7 @@ class MessagingRealtimeSubscription(
                     .put("event", "phx_join")
                     .put("payload", JSONObject().put("config", config).put("access_token", active.accessToken))
                     .put("ref", "1")
+                    .put("join_ref", "1")
                 webSocket.send(join.toString())
                 handler.removeCallbacks(heartbeat)
                 handler.postDelayed(heartbeat, 25_000L)
@@ -166,6 +168,7 @@ class MessagingRealtimeSubscription(
                                 reconnectDelayMs = 2_000L
                                 if (message.optString("ref") == "1") {
                                     channelJoined = true
+                                    Log.i("TeddyMessagingRealtime", "Private conversation channel joined")
                                     pendingTyping?.let { queued ->
                                         pendingTyping = null
                                         sendTypingFrame(queued)
@@ -173,6 +176,7 @@ class MessagingRealtimeSubscription(
                                     handler.post { if (!stopped) onMessagesChanged() }
                                 }
                             } else if (payload?.optString("status") == "error") {
+                                Log.w("TeddyMessagingRealtime", "Private channel join rejected: ${payload}")
                                 webSocket.close(1011, "Realtime join rejected")
                             }
                         }
@@ -195,6 +199,7 @@ class MessagingRealtimeSubscription(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                Log.w("TeddyMessagingRealtime", "Realtime WebSocket failed: HTTP ${response?.code ?: 0}", t)
                 handler.removeCallbacks(heartbeat)
                 channelJoined = false
                 if (socket === webSocket) socket = null

@@ -153,7 +153,7 @@ Deno.serve(async (req: Request) => {
             body: JSON.stringify({
               message: {
                 token: device.fcm_token,
-                notification: { title, body },
+                // Data-only HIGH priority messages invoke onMessageReceived in background.
                 data: {
                   type: "chat_message",
                   title,
@@ -166,7 +166,6 @@ Deno.serve(async (req: Request) => {
                 android: {
                   priority: "HIGH",
                   ttl: "86400s",
-                  notification: { channel_id: "teddy_webapp_general" },
                 },
               },
             }),
@@ -190,21 +189,8 @@ Deno.serve(async (req: Request) => {
           return false;
         }
 
-        // FCM accepted the high-priority notification for this recipient device.
-        // Mark the recipient receipt once; opening the chat will add read_at later.
-        const { error: receiptError } = await admin.from("message_receipts")
-          .update({ delivered_at: new Date().toISOString() })
-          .eq("message_id", message.id)
-          .eq("conversation_id", message.conversation_id)
-          .eq("user_id", device.user_id)
-          .is("delivered_at", null);
-        if (receiptError) {
-          console.error("FCM accepted but delivered receipt update failed:", {
-            user_id: device.user_id,
-            code: receiptError.code,
-            message: receiptError.message,
-          });
-        }
+        // FCM acceptance is not the same as device delivery. Android writes
+        // delivered_at after its FirebaseMessagingService receives this message.
         return true;
       } catch (error) {
         console.error("FCM chat send threw an error:", {

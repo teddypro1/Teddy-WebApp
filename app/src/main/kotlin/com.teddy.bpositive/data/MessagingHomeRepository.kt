@@ -2,6 +2,7 @@ package com.teddy.bpositive.data
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -10,6 +11,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.time.Instant
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /** Authenticated conversation summaries and shared-conversation presence. */
 object MessagingHomeRepository {
@@ -159,35 +162,58 @@ object MessagingHomeRepository {
         }.start()
     }
 
+    private val presenceExecutor = Executors.newSingleThreadExecutor()
+    private val presenceRequestVersion = AtomicLong(0L)
+
+    /**
+     * Serialize presence writes and discard stale retries. Lifecycle callbacks can
+     * issue ON_PAUSE/ON_RESUME updates close together; parallel requests could
+     * otherwise let an older offline write overwrite a newer online heartbeat.
+     */
     fun setPresence(session: SupabaseSessionManager.Session, isOnline: Boolean) {
-        setPresence(session, isOnline, false)
-    }
-
-    private fun setPresence(
-        session: SupabaseSessionManager.Session,
-        isOnline: Boolean,
-        retried: Boolean
-    ) {
-        Thread {
-            val responseCode = try {
-                val payload = JSONObject().put("p_is_online", isOnline).toString().toRequestBody(jsonType)
-                val request = Request.Builder()
-                    .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/set_my_presence")
-                    .addHeader("apikey", SupabaseConfig.API_KEY)
-                    .addHeader("Authorization", "Bearer ${session.accessToken}")
-                    .addHeader("Content-Type", "application/json")
-                    .post(payload).build()
-                client.newCall(request).execute().use { it.code }
-            } catch (_: Exception) { 0 }
-
-            if (responseCode == 401 && !retried) {
+        val requestVersion = presenceRequestVersion.incrementAndGet()
+        presenceExecutor.execute {
+            if (presenceRequestVersion.get() != requestVersion) return@execute
+            val responseCode = setPresenceRequest(session, isOnline)
+            if (responseCode == 401) {
                 SupabaseSessionManager.refreshAfterUnauthorized(session) { refresh ->
-                    if (refresh.success && refresh.session != null) {
-                        setPresence(refresh.session, isOnline, true)
+                    val renewed = refresh.session
+                    if (refresh.success && renewed != null &&
+                        presenceRequestVersion.get() == requestVersion
+                    ) {
+                        presenceExecutor.execute {
+                            if (presenceRequestVersion.get() == requestVersion) {
+                                val retryCode = setPresenceRequest(renewed, isOnline)
+                                if (retryCode !in 200..299) {
+                                    Log.w("TeddyPresence", "Presence retry failed: HTTP $retryCode")
+                                }
+                            }
+                        }
                     }
                 }
+            } else if (responseCode !in 200..299) {
+                Log.w("TeddyPresence", "Presence update failed: HTTP $responseCode")
             }
-        }.start()
+        }
+    }
+
+    private fun setPresenceRequest(
+        session: SupabaseSessionManager.Session,
+        isOnline: Boolean
+    ): Int {
+        return try {
+            val payload = JSONObject().put("p_is_online", isOnline).toString().toRequestBody(jsonType)
+            val request = Request.Builder()
+                .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/set_my_presence")
+                .addHeader("apikey", SupabaseConfig.API_KEY)
+                .addHeader("Authorization", "Bearer ${session.accessToken}")
+                .addHeader("Content-Type", "application/json")
+                .post(payload).build()
+            client.newCall(request).execute().use { it.code }
+        } catch (error: Exception) {
+            Log.w("TeddyPresence", "Presence request failed", error)
+            0
+        }
     }
 
     private fun JSONObject.nullableString(key: String): String? {
@@ -222,7 +248,7 @@ object UserPresenceManager {
 
     @Synchronized
     fun stop(session: SupabaseSessionManager.Session) {
-        if (activeSession?.userId != session.userId) return
+        if (activeSession?.userId != session.userId || activeSession?.accessToken != session.accessToken) return
         handler.removeCallbacks(heartbeat)
         activeSession = null
         MessagingHomeRepository.setPresence(session, false)
