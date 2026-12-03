@@ -9,6 +9,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.time.Instant
 import java.util.UUID
 
 /** Authenticated message history and send operations for one conversation. */
@@ -22,7 +23,10 @@ object MessagingRepository {
         val conversationId: String,
         val senderId: String,
         val body: String,
-        val createdAt: String
+        val createdAt: String,
+        val recipientCount: Int = 0,
+        val deliveredCount: Int = 0,
+        val readCount: Int = 0
     )
 
     data class Result(
@@ -38,31 +42,70 @@ object MessagingRepository {
     ) {
         requestWithRefresh(session, false, onResult) { active ->
             val encodedId = URLEncoder.encode(conversationId, "UTF-8")
-            val url = "${SupabaseConfig.BASE_URL}/rest/v1/messages?select=id,conversation_id,sender_id,body,created_at&conversation_id=eq.$encodedId&deleted_at=is.null&order=created_at.asc&limit=100"
-            val request = Request.Builder().url(url)
+            val messagesUrl = "${SupabaseConfig.BASE_URL}/rest/v1/messages?select=id,conversation_id,sender_id,body,created_at&conversation_id=eq.$encodedId&deleted_at=is.null&order=created_at.asc&limit=100"
+            val messagesRequest = Request.Builder().url(messagesUrl)
                 .addHeader("apikey", SupabaseConfig.API_KEY)
                 .addHeader("Authorization", "Bearer ${active.accessToken}")
                 .addHeader("Accept", "application/json")
                 .get().build()
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    val detail = try { JSONObject(body).optString("message") } catch (_: Exception) { "" }
-                    Result(false, message = detail.ifBlank { "Could not load messages. HTTP ${response.code}" })
+            client.newCall(messagesRequest).execute().use { messageResponse ->
+                val messageBody = messageResponse.body?.string().orEmpty()
+                if (!messageResponse.isSuccessful) {
+                    val detail = try { JSONObject(messageBody).optString("message") } catch (_: Exception) { "" }
+                    Result(false, message = detail.ifBlank { "Could not load messages. HTTP ${messageResponse.code}" })
                 } else {
                     try {
-                        val array = JSONArray(body)
-                        val rows = (0 until array.length()).map { index ->
-                            val item = array.getJSONObject(index)
-                            Message(
-                                id = item.getString("id"),
-                                conversationId = item.getString("conversation_id"),
-                                senderId = item.getString("sender_id"),
-                                body = item.optString("body"),
-                                createdAt = item.optString("created_at")
-                            )
-                        }.filter { it.body.isNotBlank() }
-                        Result(true, rows, if (rows.isEmpty()) "No messages yet. Send the first message." else "")
+                        val messageArray = JSONArray(messageBody)
+                        if (messageArray.length() == 0) {
+                            Result(true, emptyList(), "No messages yet. Send the first message.")
+                        } else {
+                            val receiptsUrl = "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?select=message_id,user_id,delivered_at,read_at&conversation_id=eq.$encodedId"
+                            val receiptsRequest = Request.Builder().url(receiptsUrl)
+                                .addHeader("apikey", SupabaseConfig.API_KEY)
+                                .addHeader("Authorization", "Bearer ${active.accessToken}")
+                                .addHeader("Accept", "application/json")
+                                .get().build()
+                            client.newCall(receiptsRequest).execute().use { receiptResponse ->
+                                val receiptBody = receiptResponse.body?.string().orEmpty()
+                                if (!receiptResponse.isSuccessful) {
+                                    val detail = try { JSONObject(receiptBody).optString("message") } catch (_: Exception) { "" }
+                                    Result(false, message = detail.ifBlank {
+                                        "Could not load message delivery status. HTTP ${receiptResponse.code}"
+                                    })
+                                } else {
+                                    val receiptArray = JSONArray(receiptBody)
+                                    val receiptsByMessage = mutableMapOf<String, MutableList<JSONObject>>()
+                                    for (index in 0 until receiptArray.length()) {
+                                        val receipt = receiptArray.getJSONObject(index)
+                                        val messageId = receipt.optString("message_id")
+                                        if (messageId.isNotBlank()) {
+                                            receiptsByMessage.getOrPut(messageId) { mutableListOf() }.add(receipt)
+                                        }
+                                    }
+
+                                    val rows = (0 until messageArray.length()).map { index ->
+                                        val item = messageArray.getJSONObject(index)
+                                        val messageId = item.getString("id")
+                                        val receipts = receiptsByMessage[messageId].orEmpty()
+                                        Message(
+                                            id = messageId,
+                                            conversationId = item.getString("conversation_id"),
+                                            senderId = item.getString("sender_id"),
+                                            body = item.optString("body"),
+                                            createdAt = item.optString("created_at"),
+                                            recipientCount = receipts.size,
+                                            deliveredCount = receipts.count { it.hasReceiptTimestamp("delivered_at") },
+                                            readCount = receipts.count { it.hasReceiptTimestamp("read_at") }
+                                        )
+                                    }.filter { it.body.isNotBlank() }
+                                    Result(
+                                        true,
+                                        rows,
+                                        if (rows.isEmpty()) "No messages yet. Send the first message." else ""
+                                    )
+                                }
+                            }
+                        }
                     } catch (error: Exception) {
                         Result(false, message = "Could not parse message history: ${error.message ?: "Unknown error"}")
                     }
@@ -70,6 +113,9 @@ object MessagingRepository {
             }
         }
     }
+
+    private fun JSONObject.hasReceiptTimestamp(key: String): Boolean =
+        !isNull(key) && optString(key).isNotBlank() && optString(key) != "null"
 
     fun sendMessage(
         session: SupabaseSessionManager.Session,
@@ -100,6 +146,69 @@ object MessagingRepository {
                     val detail = try { JSONObject(bodyText).optString("message") } catch (_: Exception) { "" }
                     Result(false, message = detail.ifBlank { "Message send failed. HTTP ${response.code}" })
                 } else Result(true, message = "Message sent.")
+            }
+        }
+    }
+
+    fun markMessagesDelivered(
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        messageIds: List<String>,
+        onResult: (Result) -> Unit = {}
+    ) {
+        updateReceiptTimestamps(session, conversationId, messageIds, markRead = false, onResult)
+    }
+
+    fun markMessagesRead(
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        messageIds: List<String>,
+        onResult: (Result) -> Unit = {}
+    ) {
+        updateReceiptTimestamps(session, conversationId, messageIds, markRead = true, onResult)
+    }
+
+    private fun updateReceiptTimestamps(
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        messageIds: List<String>,
+        markRead: Boolean,
+        onResult: (Result) -> Unit
+    ) {
+        val uniqueIds = messageIds.distinct().filter { it.isNotBlank() }
+        if (uniqueIds.isEmpty()) {
+            mainHandler.post { onResult(Result(true, message = "No receipt updates required.")) }
+            return
+        }
+
+        requestWithRefresh(session, false, onResult) { active ->
+            val userId = active.userId
+            if (userId.isNullOrBlank()) {
+                return@requestWithRefresh Result(false, message = "Authenticated user is unavailable for receipt update.")
+            }
+            val encodedConversationId = URLEncoder.encode(conversationId, "UTF-8")
+            val encodedUserId = URLEncoder.encode(userId, "UTF-8")
+            val encodedIds = URLEncoder.encode("(${uniqueIds.joinToString(",")})", "UTF-8")
+            val timestamp = Instant.now().toString()
+            val filter = if (markRead) "read_at=is.null" else "delivered_at=is.null"
+            val url = "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?conversation_id=eq.$encodedConversationId&user_id=eq.$encodedUserId&message_id=in.$encodedIds&$filter"
+            val payload = JSONObject().put("delivered_at", timestamp)
+            if (markRead) payload.put("read_at", timestamp)
+            val request = Request.Builder().url(url)
+                .addHeader("apikey", SupabaseConfig.API_KEY)
+                .addHeader("Authorization", "Bearer ${active.accessToken}")
+                .addHeader("Accept", "application/json")
+                .addHeader("Prefer", "return=minimal")
+                .patch(payload.toString().toRequestBody(jsonType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val detail = try { JSONObject(body).optString("message") } catch (_: Exception) { "" }
+                    Result(false, message = detail.ifBlank {
+                        "Could not update message receipt. HTTP ${response.code}"
+                    })
+                } else Result(true, message = if (markRead) "Messages marked as read." else "Messages marked as delivered.")
             }
         }
     }

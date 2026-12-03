@@ -70,11 +70,23 @@ class MessagingRealtimeSubscription(
                 val config = JSONObject()
                     .put("broadcast", JSONObject().put("ack", false).put("self", false))
                     .put("presence", JSONObject().put("key", ""))
-                    .put("postgres_changes", JSONArray().put(
-                        JSONObject().put("event", "INSERT").put("schema", "public")
-                            .put("table", "messages")
-                            .put("filter", "conversation_id=eq.$conversationId")
-                    ))
+                    .put("postgres_changes", JSONArray()
+                        .put(
+                            JSONObject().put("event", "INSERT").put("schema", "public")
+                                .put("table", "messages")
+                                .put("filter", "conversation_id=eq.$conversationId")
+                        )
+                        .put(
+                            JSONObject().put("event", "INSERT").put("schema", "public")
+                                .put("table", "message_receipts")
+                                .put("filter", "conversation_id=eq.$conversationId")
+                        )
+                        .put(
+                            JSONObject().put("event", "UPDATE").put("schema", "public")
+                                .put("table", "message_receipts")
+                                .put("filter", "conversation_id=eq.$conversationId")
+                        )
+                    )
                     .put("private", true)
                 val join = JSONObject().put("topic", "realtime:messaging:conversation:$conversationId")
                     .put("event", "phx_join")

@@ -48,6 +48,7 @@ fun OutgoingMessageBubble(
     modifier: Modifier = Modifier,
     showTail: Boolean = true,
     showStatusTicks: Boolean = false,
+    statusTickColor: Color = Color(0xFF53BDEB),
     tailWidth: Dp = 8.dp,
     tailHeight: Dp = 13.dp,
     cornerRadius: Dp = 12.dp
@@ -57,7 +58,7 @@ fun OutgoingMessageBubble(
     val bubbleColor = if (isDark) Color(0xFF005C4B) else Color(0xFFD9FDD3)
     val textColor = if (isDark) Color(0xFFE9EDEF) else Color(0xFF111B21)
     val timestampColor = if (isDark) Color(0xFF8696A0) else Color(0xFF667781)
-    val tickColor = Color(0xFF53BDEB)
+    val tickColor = statusTickColor
     val shape = remember(cornerRadius, tailWidth, tailHeight, showTail) {
         OutgoingBubbleShape(cornerRadius, tailWidth, tailHeight, showTail)
     }

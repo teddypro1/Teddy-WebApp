@@ -38,8 +38,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import com.teddy.bpositive.data.UserSearchApi
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListHeader
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListFloatingActions
@@ -50,6 +56,15 @@ import com.teddy.bpositive.ui.screens.messaging.chat.ChatWallpaper
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatMessageArea
 import com.teddy.bpositive.ui.screens.messaging.chat.IncomingMessageBubble
 import com.teddy.bpositive.ui.screens.messaging.chat.OutgoingMessageBubble
+
+private fun formatMessageTimestamp(rawTimestamp: String): String {
+    val instant = runCatching { Instant.parse(rawTimestamp) }.getOrNull()
+        ?: runCatching { OffsetDateTime.parse(rawTimestamp).toInstant() }.getOrNull()
+        ?: return rawTimestamp
+    return DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+        .withZone(ZoneId.systemDefault())
+        .format(instant)
+}
 
 @Composable
 fun MessagingHomeScreen(
@@ -209,7 +224,28 @@ fun MessagingChatScreen(
     var isLoading by remember { mutableStateOf(true) }
     var isSending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    val lifecycleOwner = context as? androidx.lifecycle.LifecycleOwner
+    var isScreenResumed by remember(lifecycleOwner) {
+        mutableStateOf(
+            lifecycleOwner?.lifecycle?.currentState
+                ?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true
+        )
+    }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> isScreenResumed = true
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE,
+                androidx.lifecycle.Lifecycle.Event.ON_STOP,
+                androidx.lifecycle.Lifecycle.Event.ON_DESTROY -> isScreenResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
 
     fun refreshMessages() {
         com.teddy.bpositive.data.MessagingRepository.loadMessages(session, conversationId) { result ->
@@ -224,6 +260,26 @@ fun MessagingChatScreen(
     androidx.compose.runtime.LaunchedEffect(conversationId) {
         isLoading = true
         refreshMessages()
+    }
+
+    androidx.compose.runtime.LaunchedEffect(messages, isScreenResumed, conversationId, session.userId) {
+        val incomingMessageIds = messages
+            .filter { it.senderId != session.userId }
+            .map { it.id }
+        if (incomingMessageIds.isNotEmpty()) {
+            val onReceiptUpdated: (com.teddy.bpositive.data.MessagingRepository.Result) -> Unit = { result ->
+                if (!result.success) status = result.message
+            }
+            if (isScreenResumed) {
+                com.teddy.bpositive.data.MessagingRepository.markMessagesRead(
+                    session, conversationId, incomingMessageIds, onReceiptUpdated
+                )
+            } else {
+                com.teddy.bpositive.data.MessagingRepository.markMessagesDelivered(
+                    session, conversationId, incomingMessageIds, onReceiptUpdated
+                )
+            }
+        }
     }
 
     androidx.compose.runtime.DisposableEffect(conversationId, session.accessToken) {
@@ -290,15 +346,19 @@ fun MessagingChatScreen(
                                 ) {
                                     OutgoingMessageBubble(
                                         message = message.body,
-                                        timestamp = message.createdAt.replace("T", " ").take(16),
+                                        timestamp = formatMessageTimestamp(message.createdAt),
                                         showTail = showTail,
-                                        showStatusTicks = false
+                                        showStatusTicks = mine && message.deliveredCount > 0,
+                                        statusTickColor = if (
+                                            message.recipientCount > 0 &&
+                                            message.readCount >= message.recipientCount
+                                        ) Color(0xFF53BDEB) else Color(0xFF8696A0)
                                     )
                                 }
                             } else {
                                 IncomingMessageBubble(
                                     message = message.body,
-                                    timestamp = message.createdAt.replace("T", " ").take(16),
+                                    timestamp = formatMessageTimestamp(message.createdAt),
                                     showTail = showTail,
                                     modifier = if (showTail) Modifier
                                         else Modifier.offset(x = 8.dp)
