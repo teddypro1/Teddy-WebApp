@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,7 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
@@ -337,13 +336,14 @@ fun MessagingChatScreen(
         )
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val density = LocalDensity.current
     val latestMessageIndex by androidx.compose.runtime.rememberUpdatedState(messages.lastIndex)
     var isRefreshingMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
     var refreshRequestedWhileLoading by remember(session.userId, conversationId) { mutableStateOf(false) }
     var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
     var hasInitialScroll by remember(conversationId, targetMessageId) { mutableStateOf(false) }
     var shouldAutoScrollToBottom by remember(conversationId, targetMessageId) { mutableStateOf(false) }
+    var composerFocused by remember(conversationId) { mutableStateOf(false) }
+    var shouldScrollToLatestOnFocus by remember(conversationId) { mutableStateOf(false) }
     val latestIncomingMessageId = messages.lastOrNull { it.senderId != session.userId }?.id
     val currentOnMessagesMarkedRead by androidx.compose.runtime.rememberUpdatedState(onMessagesMarkedRead)
 
@@ -503,27 +503,13 @@ fun MessagingChatScreen(
         }
     }
 
-    // Keep the latest message visible when the IME opens, but do not pull users
-    // away from older messages if they were reading above the bottom.
-    androidx.compose.runtime.LaunchedEffect(conversationId, targetMessageId, listState, density) {
-        var imeWasVisible = WindowInsets.ime.getBottom(density) > 0
-        var wasNearBottomBeforeIme = true
-
-        androidx.compose.runtime.snapshotFlow {
-            val imeVisible = WindowInsets.ime.getBottom(density) > 0
-            val layoutInfo = listState.layoutInfo
-            val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            Triple(imeVisible, layoutInfo.totalItemsCount, lastVisibleIndex)
-        }.collect { (imeVisible, totalItemsCount, lastVisibleIndex) ->
-            val isNearBottom = totalItemsCount == 0 || lastVisibleIndex >= totalItemsCount - 2
-
-            if (!imeWasVisible && imeVisible && wasNearBottomBeforeIme && latestMessageIndex >= 0) {
-                androidx.compose.runtime.withFrameNanos { }
-                listState.animateScrollToItem(latestMessageIndex)
-            }
-
-            if (!imeVisible) wasNearBottomBeforeIme = isNearBottom
-            imeWasVisible = imeVisible
+    // When the composer receives focus, keep the latest message in view only
+    // if the user was already near the bottom. Older-message reading position stays intact.
+    androidx.compose.runtime.LaunchedEffect(composerFocused, shouldScrollToLatestOnFocus, messages.size) {
+        if (composerFocused && shouldScrollToLatestOnFocus && latestMessageIndex >= 0) {
+            androidx.compose.runtime.withFrameNanos { }
+            listState.animateScrollToItem(latestMessageIndex)
+            shouldScrollToLatestOnFocus = false
         }
     }
 
@@ -645,7 +631,15 @@ fun MessagingChatScreen(
             OutlinedTextField(
                 value = messageText,
                 onValueChange = { if (it.length <= 10000) messageText = it },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).onFocusChanged { focusState ->
+                    if (focusState.isFocused && !composerFocused) {
+                        val layoutInfo = listState.layoutInfo
+                        val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        shouldScrollToLatestOnFocus =
+                            layoutInfo.totalItemsCount == 0 || lastVisibleIndex >= layoutInfo.totalItemsCount - 2
+                    }
+                    composerFocused = focusState.isFocused
+                },
                 placeholder = { Text("Write a message") },
                 shape = RoundedCornerShape(24.dp),
                 maxLines = 4,
