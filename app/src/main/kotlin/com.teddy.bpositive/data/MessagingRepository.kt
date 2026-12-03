@@ -32,7 +32,8 @@ object MessagingRepository {
     data class Result(
         val success: Boolean,
         val messages: List<Message> = emptyList(),
-        val message: String
+        val message: String,
+        val messageId: String? = null
     )
 
     fun loadMessages(
@@ -145,7 +146,12 @@ object MessagingRepository {
                 if (!response.isSuccessful) {
                     val detail = try { JSONObject(bodyText).optString("message") } catch (_: Exception) { "" }
                     Result(false, message = detail.ifBlank { "Message send failed. HTTP ${response.code}" })
-                } else Result(true, message = "Message sent.")
+                } else {
+                    val messageId = bodyText.trim().trim('"')
+                        .takeIf { it.isNotBlank() && it != "null" }
+                    if (messageId != null) ChatNotificationRepository.notifyMessage(active, messageId)
+                    Result(true, message = "Message sent.", messageId = messageId)
+                }
             }
         }
     }

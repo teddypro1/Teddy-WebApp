@@ -49,6 +49,7 @@ fun ChatHeader(
     displayName: String,
     modifier: Modifier = Modifier,
     avatarUrl: String? = null,
+    statusText: String = "",
     onBack: () -> Unit = {},
     onVideoCall: () -> Unit = {},
     onVoiceCall: () -> Unit = {},
@@ -98,20 +99,35 @@ fun ChatHeader(
                 }
             }
 
-            Text(
-                text = displayName,
+            androidx.compose.foundation.layout.Column(
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 9.dp, end = 4.dp),
-                color = Color(0xFF151719),
-                fontFamily = FontFamily.Default,
-                fontSize = 18.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+            ) {
+                Text(
+                    text = displayName,
+                    color = Color(0xFF151719),
+                    fontFamily = FontFamily.Default,
+                    fontSize = 18.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (statusText.isNotBlank()) {
+                    Text(
+                        text = statusText,
+                        color = if (statusText == "Online" || statusText == "Typing…")
+                            Color(0xFF128C7E) else Color(0xFF687076),
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
 
             IconButton(onClick = onVideoCall, modifier = Modifier.size(40.dp)) {
                 ChatHeaderVideoIcon()

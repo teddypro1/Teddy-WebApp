@@ -20,7 +20,9 @@ import java.util.concurrent.TimeUnit
 class MessagingRealtimeSubscription(
     private val session: SupabaseSessionManager.Session,
     private val conversationId: String,
-    private val onMessagesChanged: () -> Unit
+    private val onMessagesChanged: () -> Unit,
+    private val otherUserId: String? = null,
+    private val onTypingChanged: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     @Volatile private var currentSession = session
     @Volatile private var stopped = false
@@ -47,6 +49,25 @@ class MessagingRealtimeSubscription(
         connect()
     }
 
+    fun sendTyping(isTyping: Boolean) {
+        val userId = currentSession.userId ?: return
+        val payload = JSONObject()
+            .put("type", "broadcast")
+            .put("event", "typing")
+            .put("payload", JSONObject()
+                .put("user_id", userId)
+                .put("is_typing", isTyping))
+        socket?.send(
+            JSONObject()
+                .put("topic", "realtime:messaging:conversation:$conversationId")
+                .put("event", "broadcast")
+                .put("payload", payload)
+                .put("ref", "typing-${System.nanoTime()}")
+                .put("join_ref", "1")
+                .toString()
+        )
+    }
+
     fun stop() {
         stopped = true
         handler.removeCallbacks(heartbeat)
@@ -67,26 +88,38 @@ class MessagingRealtimeSubscription(
                 if (stopped) { webSocket.close(1000, "Stopped"); return }
                 socket = webSocket
                 reconnectDelayMs = 2_000L
+                val postgresChanges = JSONArray()
+                    .put(
+                        JSONObject().put("event", "INSERT").put("schema", "public")
+                            .put("table", "messages")
+                            .put("filter", "conversation_id=eq.$conversationId")
+                    )
+                    .put(
+                        JSONObject().put("event", "INSERT").put("schema", "public")
+                            .put("table", "message_receipts")
+                            .put("filter", "conversation_id=eq.$conversationId")
+                    )
+                    .put(
+                        JSONObject().put("event", "UPDATE").put("schema", "public")
+                            .put("table", "message_receipts")
+                            .put("filter", "conversation_id=eq.$conversationId")
+                    )
+                if (!otherUserId.isNullOrBlank()) {
+                    postgresChanges.put(
+                        JSONObject().put("event", "INSERT").put("schema", "public")
+                            .put("table", "user_presence")
+                            .put("filter", "user_id=eq.$otherUserId")
+                    )
+                    postgresChanges.put(
+                        JSONObject().put("event", "UPDATE").put("schema", "public")
+                            .put("table", "user_presence")
+                            .put("filter", "user_id=eq.$otherUserId")
+                    )
+                }
                 val config = JSONObject()
                     .put("broadcast", JSONObject().put("ack", false).put("self", false))
                     .put("presence", JSONObject().put("key", ""))
-                    .put("postgres_changes", JSONArray()
-                        .put(
-                            JSONObject().put("event", "INSERT").put("schema", "public")
-                                .put("table", "messages")
-                                .put("filter", "conversation_id=eq.$conversationId")
-                        )
-                        .put(
-                            JSONObject().put("event", "INSERT").put("schema", "public")
-                                .put("table", "message_receipts")
-                                .put("filter", "conversation_id=eq.$conversationId")
-                        )
-                        .put(
-                            JSONObject().put("event", "UPDATE").put("schema", "public")
-                                .put("table", "message_receipts")
-                                .put("filter", "conversation_id=eq.$conversationId")
-                        )
-                    )
+                    .put("postgres_changes", postgresChanges)
                     .put("private", true)
                 val join = JSONObject().put("topic", "realtime:messaging:conversation:$conversationId")
                     .put("event", "phx_join")
@@ -102,6 +135,19 @@ class MessagingRealtimeSubscription(
                     val message = JSONObject(text)
                     when (message.optString("event")) {
                         "postgres_changes" -> handler.post { if (!stopped) onMessagesChanged() }
+                        "broadcast" -> {
+                            val payload = message.optJSONObject("payload")
+                            if (payload?.optString("type") == "broadcast" &&
+                                payload.optString("event") == "typing"
+                            ) {
+                                val typing = payload.optJSONObject("payload")
+                                val senderId = typing?.optString("user_id").orEmpty()
+                                if (senderId.isNotBlank() && senderId != currentSession.userId) {
+                                    val isTyping = typing?.optBoolean("is_typing", false) == true
+                                    handler.post { if (!stopped) onTypingChanged(senderId, isTyping) }
+                                }
+                            }
+                        }
                         "phx_reply" -> {
                             val payload = message.optJSONObject("payload")
                             if (payload?.optString("status") == "ok") {

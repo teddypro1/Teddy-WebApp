@@ -47,6 +47,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import com.teddy.bpositive.data.UserSearchApi
+import com.teddy.bpositive.data.MessagingHomeRepository
+import com.teddy.bpositive.data.MessagingHomeRealtimeSubscription
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListHeader
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListFloatingActions
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListSearchBar
@@ -68,10 +70,41 @@ private fun formatMessageTimestamp(rawTimestamp: String): String {
 
 @Composable
 fun MessagingHomeScreen(
+    context: android.content.Context,
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
+    session: com.teddy.bpositive.data.SupabaseSessionManager.Session,
     onFindPeople: () -> Unit,
-    onConversationClick: (String) -> Unit = {}
+    onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
 ) {
+    var conversations by remember(session.userId) {
+        mutableStateOf<List<MessagingHomeRepository.ConversationSummary>>(emptyList())
+    }
+    var isLoadingConversations by remember(session.userId) { mutableStateOf(true) }
+    var conversationStatus by remember(session.userId) { mutableStateOf("") }
+
+    fun refreshConversations() {
+        MessagingHomeRepository.loadConversations(session) { result ->
+            if (result.success) {
+                conversations = result.conversations
+                conversationStatus = result.message
+            } else {
+                conversationStatus = result.message
+            }
+            isLoadingConversations = false
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(session.userId) {
+        isLoadingConversations = true
+        refreshConversations()
+    }
+
+    androidx.compose.runtime.DisposableEffect(session.userId, session.accessToken) {
+        val subscription = MessagingHomeRealtimeSubscription(session) { refreshConversations() }
+        subscription.start()
+        onDispose { subscription.stop() }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -89,6 +122,10 @@ fun MessagingHomeScreen(
         ) {
             ConversationList(
                 modifier = Modifier.fillMaxSize(),
+                conversations = conversations,
+                isLoading = isLoadingConversations,
+                status = conversationStatus,
+                currentUserId = session.userId,
                 onConversationClick = onConversationClick
             )
 
@@ -97,6 +134,27 @@ fun MessagingHomeScreen(
                 onNewChatClick = onFindPeople
             )
         }
+    }
+}
+
+
+private fun formatPresenceText(presence: MessagingHomeRepository.Presence?): String {
+    if (presence == null) return ""
+    if (presence.isOnline) return "Online"
+    val raw = presence.lastSeenAt ?: return ""
+    val instant = runCatching { Instant.parse(raw) }.getOrNull()
+        ?: runCatching { OffsetDateTime.parse(raw).toInstant() }.getOrNull()
+        ?: return ""
+    val zone = ZoneId.systemDefault()
+    val local = instant.atZone(zone)
+    val now = java.time.ZonedDateTime.now(zone)
+    val minutes = java.time.Duration.between(local, now).toMinutes().coerceAtLeast(0)
+    return when {
+        minutes < 1 -> "last seen just now"
+        minutes < 60 -> "last seen ${minutes}m ago"
+        local.toLocalDate() == now.toLocalDate() ->
+            "last seen " + DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH).format(local)
+        else -> "last seen " + DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH).format(local)
     }
 }
 
@@ -214,6 +272,7 @@ fun MessagingChatScreen(
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
     session: com.teddy.bpositive.data.SupabaseSessionManager.Session,
     conversationId: String,
+    otherUserId: String,
     displayName: String,
     username: String,
     avatarUrl: String? = null,
@@ -224,6 +283,12 @@ fun MessagingChatScreen(
     var isLoading by remember { mutableStateOf(true) }
     var isSending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var presenceStatus by remember { mutableStateOf("") }
+    var isOtherTyping by remember { mutableStateOf(false) }
+    var typingEventCounter by remember { mutableStateOf(0) }
+    var realtimeSubscription by remember(conversationId) {
+        mutableStateOf<com.teddy.bpositive.data.MessagingRealtimeSubscription?>(null)
+    }
     val lifecycleOwner = context as? androidx.lifecycle.LifecycleOwner
     var isScreenResumed by remember(lifecycleOwner) {
         mutableStateOf(
@@ -257,9 +322,16 @@ fun MessagingChatScreen(
         }
     }
 
+    fun refreshPresence() {
+        MessagingHomeRepository.loadPresence(session, otherUserId) { presence ->
+            presenceStatus = formatPresenceText(presence)
+        }
+    }
+
     androidx.compose.runtime.LaunchedEffect(conversationId) {
         isLoading = true
         refreshMessages()
+        refreshPresence()
     }
 
     androidx.compose.runtime.LaunchedEffect(messages, isScreenResumed, conversationId, session.userId) {
@@ -282,14 +354,47 @@ fun MessagingChatScreen(
         }
     }
 
-    androidx.compose.runtime.DisposableEffect(conversationId, session.accessToken) {
+    androidx.compose.runtime.DisposableEffect(conversationId, session.accessToken, otherUserId) {
         val subscription = com.teddy.bpositive.data.MessagingRealtimeSubscription(
             session = session,
             conversationId = conversationId,
-            onMessagesChanged = { refreshMessages() }
+            otherUserId = otherUserId,
+            onMessagesChanged = {
+                refreshMessages()
+                refreshPresence()
+            },
+            onTypingChanged = { senderId, typing ->
+                if (senderId == otherUserId) {
+                    isOtherTyping = typing
+                    typingEventCounter++
+                }
+            }
         )
+        realtimeSubscription = subscription
         subscription.start()
-        onDispose { subscription.stop() }
+        onDispose {
+            subscription.sendTyping(false)
+            subscription.stop()
+            realtimeSubscription = null
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(messageText, isScreenResumed, realtimeSubscription) {
+        val subscription = realtimeSubscription ?: return@LaunchedEffect
+        if (messageText.isNotBlank() && isScreenResumed) {
+            subscription.sendTyping(true)
+            kotlinx.coroutines.delay(1_500L)
+            subscription.sendTyping(false)
+        } else {
+            subscription.sendTyping(false)
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(typingEventCounter) {
+        if (isOtherTyping) {
+            kotlinx.coroutines.delay(3_500L)
+            isOtherTyping = false
+        }
     }
 
     androidx.compose.runtime.LaunchedEffect(messages.size) {
@@ -304,6 +409,7 @@ fun MessagingChatScreen(
             ChatHeader(
                 displayName = displayName,
                 avatarUrl = avatarUrl,
+                statusText = if (isOtherTyping) "Typing…" else presenceStatus,
                 onBack = onBack
             )
 

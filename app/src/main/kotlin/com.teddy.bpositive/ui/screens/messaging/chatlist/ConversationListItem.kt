@@ -13,10 +13,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -25,6 +27,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
+import com.teddy.bpositive.data.MessagingHomeRepository
+import coil.compose.AsyncImage
 
 private val ConversationPrimaryText = Color(0xFF111418)
 private val ConversationSecondaryText = Color(0xFF62686D)
@@ -51,6 +55,9 @@ fun ConversationListItem(
     avatar: String,
     avatarBackground: Color,
     isDraft: Boolean = false,
+    unreadCount: Int = 0,
+    isOnline: Boolean = false,
+    avatarUrl: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
@@ -68,11 +75,30 @@ fun ConversationListItem(
                 .background(avatarBackground, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = avatar,
-                fontSize = if (avatar.length == 1) 29.sp else 27.sp,
-                lineHeight = 30.sp
-            )
+            if (!avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = "$name profile photo",
+                    modifier = Modifier.size(48.dp).clip(CircleShape),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+            } else {
+                Text(
+                    text = avatar,
+                    fontSize = if (avatar.length == 1) 29.sp else 27.sp,
+                    lineHeight = 30.sp
+                )
+            }
+            if (isOnline) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(13.dp)
+                        .background(Color.White, CircleShape)
+                        .padding(2.dp)
+                        .background(Color(0xFF25D366), CircleShape)
+                )
+            }
         }
 
         Column(
@@ -127,6 +153,7 @@ fun ConversationListItem(
 
                 Text(
                     text = messagePreview,
+                    modifier = Modifier.weight(1f),
                     color = ConversationSecondaryText,
                     fontSize = 16.sp,
                     lineHeight = 20.sp,
@@ -135,75 +162,82 @@ fun ConversationListItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (unreadCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .sizeIn(minWidth = 20.dp, minHeight = 20.dp)
+                            .background(Color(0xFF25D366), CircleShape)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/**
- * Sample conversation list used by the current Messages UI and component preview.
- * Replace the sample source with real conversation data in a later integration step.
- */
+/** Live conversation list backed by the authenticated messaging summary RPC. */
 @Composable
 fun ConversationList(
     modifier: Modifier = Modifier,
-    onConversationClick: (String) -> Unit = {}
+    conversations: List<MessagingHomeRepository.ConversationSummary> = emptyList(),
+    isLoading: Boolean = false,
+    status: String = "",
+    currentUserId: String? = null,
+    onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
 ) {
-    val samples = listOf(
-        ConversationSample(
-            "Riya Apu", "11/21/26", "Kora to ace",
-            "🌻", Color(0xFFF4E6C8)
-        ),
-        ConversationSample(
-            "Nusrat Jahan", "11/20/26", "Ajke class hobe?",
-            "N", Color(0xFFE8DDF8)
-        ),
-        ConversationSample(
-            "Shakila apu", "11/18/26", "Thik ache, pore kotha hobe",
-            "🌿", Color(0xFFDCEBDD)
-        ),
-        ConversationSample(
-            "Teddy Ahsan (You)", "11/17/26", "https://example.com/shared-file...",
-            "T", Color(0xFFF8DFD8), isDraft = true
-        ),
-        ConversationSample(
-            "Mim Akter", "11/15/26", "Photo pathiyechi dekho",
-            "M", Color(0xFFF5E3D2)
-        ),
-        ConversationSample(
-            "Study Group", "11/14/26", "Rahim: Notes gula peyecho?",
-            "👥", Color(0xFFFFEBCB)
-        ),
-        ConversationSample(
-            "Soma Bhabi", "11/13/26", "Jitla vlo hoto eta fir ki",
-            "S", Color(0xFFE8E0FA)
-        ),
-        ConversationSample(
-            "Tasdit", "11/12/26", "You reacted 🙂 to a message",
-            "T", Color(0xFFDCE8F5)
-        )
-    )
-
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
             .background(Color.White),
         contentPadding = PaddingValues(bottom = 84.dp)
     ) {
-        items(samples) { sample ->
+        if (isLoading && conversations.isEmpty()) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                }
+            }
+        } else if (conversations.isEmpty()) {
+            item {
+                Text(
+                    text = status.ifBlank { "No conversations yet. Start a new chat." },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+                    color = ConversationSecondaryText,
+                    fontSize = 14.sp
+                )
+            }
+        }
+
+        items(conversations, key = { it.conversationId }) { conversation ->
+            val lastMessage = conversation.lastMessageBody?.takeIf { it.isNotBlank() }
+                ?.let { body ->
+                    if (conversation.lastMessageSenderId == currentUserId) "You: $body" else body
+                } ?: "Say hello"
+            val timestamp = formatConversationDate(conversation.lastMessageAt)
             ConversationListItem(
-                name = sample.name,
-                date = sample.date,
-                messagePreview = sample.message,
-                avatar = sample.avatar,
-                avatarBackground = sample.avatarBackground,
-                isDraft = sample.isDraft,
-                onClick = { onConversationClick(sample.name) }
+                name = conversation.displayName,
+                date = timestamp,
+                messagePreview = lastMessage,
+                avatar = conversation.displayName.trim().firstOrNull()?.uppercase() ?: "?",
+                avatarBackground = Color(0xFFE8E0DA),
+                unreadCount = conversation.unreadCount,
+                isOnline = conversation.isOnline,
+                avatarUrl = conversation.avatarUrl,
+                onClick = { onConversationClick(conversation) }
             )
         }
 
         item {
-            // WhatsApp-style separator directly below the final conversation row.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,12 +245,24 @@ fun ConversationList(
                     .background(Color(0xFFE9EDEF))
             )
         }
-
         item {
-            EncryptionFooter(
-                modifier = Modifier.fillMaxWidth()
-            )
+            EncryptionFooter(modifier = Modifier.fillMaxWidth())
         }
+    }
+}
+
+private fun formatConversationDate(rawTimestamp: String?): String {
+    if (rawTimestamp.isNullOrBlank()) return ""
+    val instant = runCatching { java.time.Instant.parse(rawTimestamp) }.getOrNull()
+        ?: runCatching { java.time.OffsetDateTime.parse(rawTimestamp).toInstant() }.getOrNull()
+        ?: return ""
+    val zone = java.time.ZoneId.systemDefault()
+    val local = instant.atZone(zone)
+    val today = java.time.LocalDate.now(zone)
+    return if (local.toLocalDate() == today) {
+        java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH).format(local)
+    } else {
+        java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.ENGLISH).format(local)
     }
 }
 

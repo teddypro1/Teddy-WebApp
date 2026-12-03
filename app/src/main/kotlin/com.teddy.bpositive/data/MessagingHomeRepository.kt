@@ -1,0 +1,216 @@
+package com.teddy.bpositive.data
+
+import android.os.Handler
+import android.os.Looper
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.time.Instant
+
+/** Authenticated conversation summaries and shared-conversation presence. */
+object MessagingHomeRepository {
+    private val client = OkHttpClient()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    data class ConversationSummary(
+        val conversationId: String,
+        val otherUserId: String,
+        val displayName: String,
+        val username: String?,
+        val avatarUrl: String?,
+        val lastMessageBody: String?,
+        val lastMessageSenderId: String?,
+        val lastMessageAt: String?,
+        val unreadCount: Int,
+        val isOnline: Boolean,
+        val lastSeenAt: String?
+    )
+
+    data class Result(
+        val success: Boolean,
+        val conversations: List<ConversationSummary> = emptyList(),
+        val message: String = ""
+    )
+
+    data class Presence(
+        val isOnline: Boolean,
+        val lastSeenAt: String?
+    )
+
+    fun loadConversations(
+        session: SupabaseSessionManager.Session,
+        onResult: (Result) -> Unit
+    ) {
+        loadConversations(session, false, onResult)
+    }
+
+    private fun loadConversations(
+        session: SupabaseSessionManager.Session,
+        retried: Boolean,
+        onResult: (Result) -> Unit
+    ) {
+        Thread {
+            val result = try {
+                val request = Request.Builder()
+                    .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/list_my_conversations")
+                    .addHeader("apikey", SupabaseConfig.API_KEY)
+                    .addHeader("Authorization", "Bearer ${session.accessToken}")
+                    .addHeader("Accept", "application/json")
+                    .post("{}".toRequestBody(jsonType))
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        val detail = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()
+                        Result(false, message = detail.ifBlank { "Could not load conversations. HTTP ${response.code}" })
+                    } else {
+                        val array = JSONArray(body)
+                        val rows = (0 until array.length()).map { index ->
+                            val item = array.getJSONObject(index)
+                            ConversationSummary(
+                                conversationId = item.getString("conversation_id"),
+                                otherUserId = item.getString("other_user_id"),
+                                displayName = item.optString("display_name").ifBlank { "Teddy user" },
+                                username = item.nullableString("username"),
+                                avatarUrl = item.nullableString("avatar_url"),
+                                lastMessageBody = item.nullableString("last_message_body"),
+                                lastMessageSenderId = item.nullableString("last_message_sender_id"),
+                                lastMessageAt = item.nullableString("last_message_at"),
+                                unreadCount = item.optInt("unread_count", 0),
+                                isOnline = item.optBoolean("is_online", false),
+                                lastSeenAt = item.nullableString("last_seen_at")
+                            )
+                        }
+                        Result(true, rows)
+                    }
+                }
+            } catch (error: Exception) {
+                Result(false, message = "Could not load conversations: ${error.message ?: "Network error"}")
+            }
+
+            val expired = !result.success && (
+                result.message.contains("JWT expired", true) ||
+                result.message.contains("token is expired", true) ||
+                result.message.contains("invalid JWT", true)
+            )
+            if (!retried && expired) {
+                SupabaseSessionManager.refreshAfterUnauthorized(session) { refresh ->
+                    val renewed = refresh.session
+                    if (refresh.success && renewed != null) loadConversations(renewed, true, onResult)
+                    else mainHandler.post {
+                        onResult(Result(false, message = "Session refresh failed: ${refresh.message}"))
+                    }
+                }
+            } else mainHandler.post { onResult(result) }
+        }.start()
+    }
+
+    fun loadPresence(
+        session: SupabaseSessionManager.Session,
+        otherUserId: String,
+        onResult: (Presence?) -> Unit
+    ) {
+        Thread {
+            val result = try {
+                val id = URLEncoder.encode(otherUserId, "UTF-8")
+                val url = "${SupabaseConfig.BASE_URL}/rest/v1/user_presence?select=is_online,last_seen_at,updated_at&user_id=eq.$id&limit=1"
+                val request = Request.Builder().url(url)
+                    .addHeader("apikey", SupabaseConfig.API_KEY)
+                    .addHeader("Authorization", "Bearer ${session.accessToken}")
+                    .get().build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) null
+                    else {
+                        val rows = JSONArray(response.body?.string().orEmpty())
+                        if (rows.length() == 0) Presence(false, null)
+                        else {
+                            val item = rows.getJSONObject(0)
+                            val updatedAt = item.nullableString("updated_at")
+                                ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                            val storedOnline = item.optBoolean("is_online", false)
+                            val fresh = updatedAt?.isAfter(Instant.now().minusSeconds(90)) == true
+                            val lastSeen = item.nullableString("last_seen_at")
+                                ?: if (storedOnline && !fresh) item.nullableString("updated_at") else null
+                            Presence(storedOnline && fresh, lastSeen)
+                        }
+                    }
+                }
+            } catch (_: Exception) { null }
+            mainHandler.post { onResult(result) }
+        }.start()
+    }
+
+    fun setPresence(session: SupabaseSessionManager.Session, isOnline: Boolean) {
+        setPresence(session, isOnline, false)
+    }
+
+    private fun setPresence(
+        session: SupabaseSessionManager.Session,
+        isOnline: Boolean,
+        retried: Boolean
+    ) {
+        Thread {
+            val responseCode = try {
+                val payload = JSONObject().put("p_is_online", isOnline).toString().toRequestBody(jsonType)
+                val request = Request.Builder()
+                    .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/set_my_presence")
+                    .addHeader("apikey", SupabaseConfig.API_KEY)
+                    .addHeader("Authorization", "Bearer ${session.accessToken}")
+                    .addHeader("Content-Type", "application/json")
+                    .post(payload).build()
+                client.newCall(request).execute().use { it.code }
+            } catch (_: Exception) { 0 }
+
+            if (responseCode == 401 && !retried) {
+                SupabaseSessionManager.refreshAfterUnauthorized(session) { refresh ->
+                    if (refresh.success && refresh.session != null) {
+                        setPresence(refresh.session, isOnline, true)
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun JSONObject.nullableString(key: String): String? {
+        return optString(key).takeIf { it.isNotBlank() && it != "null" }
+    }
+}
+
+/** Keeps the signed-in app presence fresh while its Activity is foregrounded. */
+object UserPresenceManager {
+    private val handler = Handler(Looper.getMainLooper())
+    @Volatile private var activeSession: SupabaseSessionManager.Session? = null
+
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            val session = activeSession ?: return
+            MessagingHomeRepository.setPresence(session, true)
+            handler.postDelayed(this, 45_000L)
+        }
+    }
+
+    @Synchronized
+    fun start(session: SupabaseSessionManager.Session) {
+        if (activeSession?.userId == session.userId && activeSession?.accessToken == session.accessToken) {
+            return
+        }
+        activeSession?.let { MessagingHomeRepository.setPresence(it, false) }
+        handler.removeCallbacks(heartbeat)
+        activeSession = session
+        MessagingHomeRepository.setPresence(session, true)
+        handler.postDelayed(heartbeat, 45_000L)
+    }
+
+    @Synchronized
+    fun stop(session: SupabaseSessionManager.Session) {
+        if (activeSession?.userId != session.userId) return
+        handler.removeCallbacks(heartbeat)
+        activeSession = null
+        MessagingHomeRepository.setPresence(session, false)
+    }
+}

@@ -168,6 +168,34 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
 
     var isCheckingSession by remember { mutableStateOf(true) }
     var activeSession by remember { mutableStateOf<SupabaseSessionManager.Session?>(null) }
+
+    val presenceLifecycleOwner = context as? androidx.lifecycle.LifecycleOwner
+    androidx.compose.runtime.DisposableEffect(presenceLifecycleOwner, activeSession?.userId) {
+        val session = activeSession
+        val owner = presenceLifecycleOwner
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (session != null) {
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_RESUME ->
+                        com.teddy.bpositive.data.UserPresenceManager.start(session)
+                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE,
+                    androidx.lifecycle.Lifecycle.Event.ON_STOP ->
+                        com.teddy.bpositive.data.UserPresenceManager.stop(session)
+                    else -> Unit
+                }
+            }
+        }
+        if (session != null && owner != null) {
+            owner.lifecycle.addObserver(observer)
+            if (owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                com.teddy.bpositive.data.UserPresenceManager.start(session)
+            }
+        }
+        onDispose {
+            if (session != null) com.teddy.bpositive.data.UserPresenceManager.stop(session)
+            if (owner != null) owner.lifecycle.removeObserver(observer)
+        }
+    }
     var isAdmin by remember { mutableStateOf(false) }
     var adminVerifiedUserId by remember { mutableStateOf<String?>(null) }
     var isCheckingAdmin by remember { mutableStateOf(false) }
@@ -1580,6 +1608,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         session = chatSession,
                         conversationId = chatConversationId,
                         displayName = activeChatProfile?.fullName.orEmpty(),
+                        otherUserId = activeChatProfile?.id.orEmpty(),
                         username = activeChatProfile?.username.orEmpty(),
                         avatarUrl = activeChatProfile?.avatarUrl,
                         onBack = {
@@ -1637,20 +1666,33 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                     }
                 )
             } else if (selectedTab == "Messages") {
-                MessagingHomeScreen(
-                    contentPadding = padding,
-                    onConversationClick = { name ->
-                        sampleChatName = name
-                        activeChatProfile = null
-                        activeConversationId = null
-                        showChatScreen = true
-                    },
-                    onFindPeople = {
-                        userSearchResults = emptyList()
-                        userSearchStatus = ""
-                        showUserSearch = true
-                    }
-                )
+                val messagingSession = activeSession
+                if (messagingSession != null) {
+                    MessagingHomeScreen(
+                        context = context,
+                        contentPadding = padding,
+                        session = messagingSession,
+                        onConversationClick = { conversation ->
+                            activeConversationId = conversation.conversationId
+                            activeChatProfile = UserSearchApi.PublicProfile(
+                                id = conversation.otherUserId,
+                                fullName = conversation.displayName,
+                                username = conversation.username.orEmpty(),
+                                bio = "",
+                                avatarUrl = conversation.avatarUrl
+                            )
+                            sampleChatName = null
+                            showChatScreen = true
+                        },
+                        onFindPeople = {
+                            userSearchResults = emptyList()
+                            userSearchStatus = ""
+                            showUserSearch = true
+                        }
+                    )
+                } else {
+                    Text("Sign in to view your conversations.")
+                }
             } else if (selectedTab == "Trash") {
                 TrashScreen(
                     deletedNotes = deletedNotes,
