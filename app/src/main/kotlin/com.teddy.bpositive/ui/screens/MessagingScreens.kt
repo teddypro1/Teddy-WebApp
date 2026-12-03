@@ -46,6 +46,7 @@ import com.teddy.bpositive.ui.screens.messaging.chatlist.ConversationList
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeader
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatWallpaper
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatMessageArea
+import com.teddy.bpositive.ui.screens.messaging.chat.IncomingMessageBubbleShape
 
 @Composable
 fun MessagingHomeScreen(
@@ -290,13 +291,21 @@ fun MessagingChatScreen(
                                     .background(
                                         if (mine) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
                                         else MaterialTheme.colorScheme.surface,
-                                        RoundedCornerShape(
-                                            topStart = 16.dp, topEnd = 16.dp,
-                                            bottomStart = if (mine) 16.dp else 4.dp,
-                                            bottomEnd = if (mine) 4.dp else 16.dp
-                                        )
+                                        if (mine) {
+                                            RoundedCornerShape(
+                                                topStart = 16.dp, topEnd = 16.dp,
+                                                bottomStart = 16.dp, bottomEnd = 4.dp
+                                            )
+                                        } else {
+                                            IncomingMessageBubbleShape()
+                                        }
                                     )
-                                    .padding(horizontal = 13.dp, vertical = 9.dp)
+                                    .padding(
+                                        start = if (mine) 13.dp else 21.dp,
+                                        end = 13.dp,
+                                        top = 9.dp,
+                                        bottom = 9.dp
+                                    )
                             ) {
                                 Text(message.body, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                                 Text(
