@@ -12,6 +12,7 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.Executors
 
 enum class MessageDeliveryStatus {
     PENDING,
@@ -26,6 +27,10 @@ object MessagingRepository {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val inFlightMessageIds = mutableSetOf<String>()
+    // Keep SQLite and Keystore work off the Compose/UI thread; serialize writes.
+    private val messagePersistenceExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "TeddyMessageCache").apply { isDaemon = true }
+    }
 
     data class Message(
         val id: String,
@@ -58,9 +63,13 @@ object MessagingRepository {
         conversationId: String
     ): List<Message>? {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return null
-        return runCatching {
+        val cacheKey = "$userId|$conversationId"
+        messageCache[cacheKey]?.let { return it }
+        val stored = runCatching {
             MessagingLocalStore.loadMessages(context, userId, conversationId)
-        }.getOrNull() ?: messageCache["$userId|$conversationId"]
+        }.getOrNull()
+        if (stored != null) messageCache[cacheKey] = stored
+        return stored
     }
 
     @Synchronized
@@ -73,11 +82,15 @@ object MessagingRepository {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return
         val ordered = messages.distinctBy { it.clientMessageId ?: it.id }
             .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
-        messageCache["$userId|$conversationId"] = ordered
-        runCatching {
-            MessagingLocalStore.saveMessages(context, userId, conversationId, ordered)
-        }.onFailure {
-            android.util.Log.w("TeddyMessagingCache", "Could not persist message history; keeping the in-memory copy.", it)
+        val cacheKey = "$userId|$conversationId"
+        if (messageCache[cacheKey] == ordered) return
+        messageCache[cacheKey] = ordered
+        messagePersistenceExecutor.execute {
+            runCatching {
+                MessagingLocalStore.saveMessages(context.applicationContext, userId, conversationId, ordered)
+            }.onFailure {
+                android.util.Log.w("TeddyMessagingCache", "Could not persist message history; keeping the in-memory copy.", it)
+            }
         }
     }
 
@@ -100,7 +113,6 @@ object MessagingRepository {
         }
         requestWithRefresh(session, false, { result ->
             if (result.success) {
-                cacheMessages(context, session.userId, conversationId, result.messages)
                 val pending = session.userId?.let { userId ->
                     runCatching {
                         MessagingLocalStore.pendingMessages(context, userId, conversationId)
@@ -140,9 +152,13 @@ object MessagingRepository {
                         if (messageArray.length() == 0) {
                             Result(true, emptyList(), "No messages yet. Send the first message.")
                         } else {
+                            val messageIds = (0 until messageArray.length()).map { index ->
+                                messageArray.getJSONObject(index).optString("id")
+                            }.filter { it.isNotBlank() }.distinct()
+                            val encodedMessageIds = URLEncoder.encode("(${messageIds.joinToString(",")})", "UTF-8")
                             val receiptsUrl =
                                 "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?select=message_id,user_id,delivered_at,read_at" +
-                                    "&conversation_id=eq.$encodedId"
+                                    "&conversation_id=eq.$encodedId&message_id=in.$encodedMessageIds"
                             val receiptsRequest = Request.Builder().url(receiptsUrl)
                                 .addHeader("apikey", SupabaseConfig.API_KEY)
                                 .addHeader("Authorization", "Bearer ${active.accessToken}")
@@ -415,12 +431,17 @@ object MessagingRepository {
                         inFlightMessageIds.remove(lockKey)
                     }
                     if (result.success && !result.messageId.isNullOrBlank()) {
-                        MessagingLocalStore.markMessageSent(
-                            context,
-                            userId,
-                            clientId,
-                            result.messageId
-                        )
+                        val serverMessageId = result.messageId
+                        messagePersistenceExecutor.execute {
+                            MessagingLocalStore.markMessageSent(
+                                context.applicationContext,
+                                userId,
+                                clientId,
+                                serverMessageId
+                            )
+                            mainHandler.post { syncAt(index + 1) }
+                        }
+                        return@sendQueuedMessage
                     } else if (result.message.startsWith("Network error", true)) {
                         mainHandler.post(onComplete)
                         return@sendQueuedMessage
