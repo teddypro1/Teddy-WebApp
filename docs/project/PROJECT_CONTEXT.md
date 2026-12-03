@@ -2541,3 +2541,13 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Added the missing `import androidx.compose.ui.draw.drawBehind` only. Kept the selected pre-latest-preview-fix source structure and all bubble visuals unchanged.
 - Source commit: `3b53c4a8fd529b170060db3f40754d2698b3b9f1`.
 - CodeAssist Build/Preview verification pending user confirmation.
+
+
+## 63. Reuse the SVG-matched incoming WhatsApp-style bubble tail (2026-12-03; CodeAssist Build pending)
+
+- Reused the incoming tail geometry that was successfully built and visually approved in the separate Teddy-UI repository. The supplied HTML reference defines an 8×13 SVG path; the Compose shape preserves its cubic Bézier curve and traces it into one continuous silhouette.
+- Added `IncomingMessageBubbleShape.kt` with defaults of 8dp tail width, 13dp tail height and 12dp body corner radius.
+- Applied the shape to incoming messages in both the isolated `ChatMessageArea` theme preview and the active `MessagingChatScreen` message list. Outgoing bubble rendering was intentionally left unchanged.
+- Increased incoming content start padding by the 8dp tail width (preview 19dp; live chat 21dp) to preserve the previous text inset relative to the bubble body. Existing message data, realtime subscription, send flow, timestamps and backend behavior were not changed.
+- Source commits: `1fdcc5dc7f42f14ae255aa40185272e7a36d85ab` (shape), `ad4320f6fa4bc5a4f351b17c69a485e4bc20be97` (theme preview), `0a3707e2f55b62c213f75cf18714cf1286a619a8` (active chat screen).
+- CodeAssist Pull, Build and Live Preview/device visual verification are pending user confirmation. Do not mark this revision successful until the user confirms.

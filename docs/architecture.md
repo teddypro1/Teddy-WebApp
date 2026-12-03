@@ -68,3 +68,13 @@ These are roadmap concepts, not claims about the currently deployed architecture
 ## Maintenance rule
 
 When implementation changes, update this document from verified live source and deployed configuration. Distinguish planned architecture from implemented architecture.
+
+
+## Messaging UI — incoming bubble silhouette
+
+- Shared Compose shape: `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chat/IncomingMessageBubbleShape.kt`.
+- The shape reproduces the supplied 8×13 SVG incoming-tail geometry as a single `Path`, with a 12dp body radius and configurable tail dimensions.
+- Used by the static WhatsApp theme preview in `ChatMessageArea.kt` and by live incoming messages in `MessagingScreens.kt`. Outgoing message shape remains separate and unchanged.
+- The 8dp tail width is included in the bubble's layout bounds; incoming text start padding is increased by 8dp to retain its body-relative inset.
+- No messaging transport, Supabase API, database, realtime subscription, authentication, or message persistence logic changed.
+- Implementation commits: `1fdcc5dc7f42f14ae255aa40185272e7a36d85ab`, `ad4320f6fa4bc5a4f351b17c69a485e4bc20be97`, `0a3707e2f55b62c213f75cf18714cf1286a619a8`. Build and visual verification pending.

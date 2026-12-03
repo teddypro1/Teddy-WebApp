@@ -784,3 +784,12 @@ Implemented in `NoteDetailScreen.kt`:
 - Only added `import androidx.compose.ui.draw.drawBehind`; no geometry, padding, bubble colors, messages, preview wrapper or layout changed.
 - Source commit: `3b53c4a8fd529b170060db3f40754d2698b3b9f1`.
 - CodeAssist Build and Live Preview retest pending user confirmation.
+
+
+## Build 52 — SVG-matched incoming message bubble tail in Teddy-WebApp (CodeAssist Build pending; 2026-12-03)
+
+- Reused the SVG incoming-tail path already implemented and user-approved in Teddy-UI. Added shared `IncomingMessageBubbleShape.kt` with the original 8×13 curve, 8dp × 13dp default tail and 12dp corner radius.
+- Applied the shape to incoming bubbles in both `ChatMessageArea.kt` preview and the active `MessagingChatScreen` list. Outgoing bubble shape remains unchanged.
+- Adjusted incoming text start padding to account for the tail width and preserve the text inset. No backend, Supabase, realtime, authentication or message persistence logic changed.
+- Source commits: `1fdcc5dc7f42f14ae255aa40185272e7a36d85ab`, `ad4320f6fa4bc5a4f351b17c69a485e4bc20be97`, `0a3707e2f55b62c213f75cf18714cf1286a619a8`.
+- CodeAssist Pull/Build and Live Preview/device verification pending user confirmation. This is not marked successful yet.
