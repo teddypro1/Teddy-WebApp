@@ -3,6 +3,7 @@ package com.teddy.bpositive
 import android.app.Activity
 import android.os.Bundle
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
@@ -99,8 +100,40 @@ import java.util.Date
 import java.util.Locale
 
 
+private tailrec fun Context.findMainActivity(): MainActivity? = when (this) {
+    is MainActivity -> this
+    is ContextWrapper -> baseContext.findMainActivity()
+    else -> null
+}
+
+data class ChatNotificationRoute(
+    val conversationId: String,
+    val messageId: String
+)
+
 class MainActivity : ComponentActivity() {
     private var suppressInitialSyncSuccessToast = false
+
+    var pendingChatNotification by mutableStateOf<ChatNotificationRoute?>(null)
+        private set
+
+    private fun parseChatNotification(intent: Intent?): ChatNotificationRoute? {
+        if (intent?.getStringExtra(EXTRA_NOTIFICATION_TYPE) != "chat_message") return null
+        val conversationId = intent.getStringExtra(EXTRA_CONVERSATION_ID).orEmpty()
+        val messageId = intent.getStringExtra(EXTRA_MESSAGE_ID).orEmpty()
+        if (conversationId.isBlank() || messageId.isBlank()) return null
+        return ChatNotificationRoute(conversationId, messageId)
+    }
+
+    fun clearPendingChatNotification(route: ChatNotificationRoute) {
+        if (pendingChatNotification == route) pendingChatNotification = null
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingChatNotification = parseChatNotification(intent)
+    }
 
     override fun onStop() {
         // Never keep an unlocked Vault master key in memory while the app is backgrounded.
@@ -117,6 +150,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingChatNotification = parseChatNotification(intent)
         FcmTokenManager.initialize(this)
         if (
             android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -146,6 +180,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val KEY_LAST_ORIENTATION = "teddy_last_saved_orientation"
+        const val EXTRA_NOTIFICATION_TYPE = "teddy_notification_type"
+        const val EXTRA_CONVERSATION_ID = "teddy_conversation_id"
+        const val EXTRA_MESSAGE_ID = "teddy_message_id"
     }
 }
 
@@ -154,6 +191,8 @@ class MainActivity : ComponentActivity() {
 fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
 
     val context = androidx.compose.ui.platform.LocalContext.current
+    val hostActivity = remember(context) { context.findMainActivity() }
+    val pendingChatNotification = hostActivity?.pendingChatNotification
     val view = LocalView.current
     val activityWindow = (context as? Activity)?.window
     val originalStatusBarColor = remember(activityWindow) {
@@ -176,8 +215,10 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (session != null) {
                 when (event) {
-                    androidx.lifecycle.Lifecycle.Event.ON_RESUME ->
+                    androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
                         com.teddy.bpositive.data.UserPresenceManager.start(session)
+                        com.teddy.bpositive.data.MessagingRepository.syncPendingMessages(context, session)
+                    }
                     androidx.lifecycle.Lifecycle.Event.ON_STOP ->
                         com.teddy.bpositive.data.UserPresenceManager.stop(session)
                     else -> Unit
@@ -193,6 +234,18 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         onDispose {
             if (session != null) com.teddy.bpositive.data.UserPresenceManager.stop(session)
             if (owner != null) owner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(activeSession?.userId, activeSession?.accessToken) {
+        val session = activeSession
+        if (session != null) {
+            com.teddy.bpositive.data.MessagingOutboxSyncManager.start(context, session)
+        }
+        onDispose {
+            if (session != null) {
+                com.teddy.bpositive.data.MessagingOutboxSyncManager.stop(session.userId)
+            }
         }
     }
     var isAdmin by remember { mutableStateOf(false) }
@@ -847,6 +900,57 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var isCreatingConversation by remember { mutableStateOf(false) }
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeChatProfile by remember { mutableStateOf<UserSearchApi.PublicProfile?>(null) }
+    var activeMessageId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun openNotificationConversation(
+        conversation: com.teddy.bpositive.data.MessagingHomeRepository.ConversationSummary,
+        messageId: String
+    ) {
+        selectedTab = "Messages"
+        showUserSearch = false
+        showChatScreen = true
+        sampleChatName = null
+        activeConversationId = conversation.conversationId
+        activeChatProfile = UserSearchApi.PublicProfile(
+            id = conversation.otherUserId,
+            fullName = conversation.displayName,
+            username = conversation.username.orEmpty(),
+            bio = "",
+            avatarUrl = conversation.avatarUrl
+        )
+        activeMessageId = messageId
+    }
+
+    LaunchedEffect(pendingChatNotification?.messageId, activeSession?.userId) {
+        val route = pendingChatNotification ?: return@LaunchedEffect
+        val session = activeSession ?: return@LaunchedEffect
+        val cached = com.teddy.bpositive.data.MessagingHomeRepository
+            .cachedConversations(context, session.userId)
+        val cachedConversation = cached?.firstOrNull {
+            it.conversationId == route.conversationId
+        }
+        if (cachedConversation != null) {
+            openNotificationConversation(cachedConversation, route.messageId)
+            hostActivity?.clearPendingChatNotification(route)
+        } else {
+            com.teddy.bpositive.data.MessagingHomeRepository.loadConversations(context, session) { result ->
+                if (activeSession?.userId != session.userId) return@loadConversations
+                val conversation = result.conversations.firstOrNull {
+                    it.conversationId == route.conversationId
+                }
+                if (conversation != null) {
+                    openNotificationConversation(conversation, route.messageId)
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Could not open this chat. Connect to the internet and try again.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                hostActivity?.clearPendingChatNotification(route)
+            }
+        }
+    }
     var showVaultScreen by rememberSaveable { mutableStateOf(false) }
     var pendingVaultNoteAction by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
     LaunchedEffect(hasVerifiedAdminAccess) {
@@ -1610,11 +1714,13 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         otherUserId = activeChatProfile?.id.orEmpty(),
                         username = activeChatProfile?.username.orEmpty(),
                         avatarUrl = activeChatProfile?.avatarUrl,
+                        targetMessageId = activeMessageId,
                         onBack = {
                             showChatScreen = false
                             sampleChatName = null
                             activeConversationId = null
                             activeChatProfile = null
+                            activeMessageId = null
                         }
                     )
                 } else {
@@ -1653,6 +1759,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                             if (result.success && !result.conversationId.isNullOrBlank()) {
                                 activeConversationId = result.conversationId
                                 activeChatProfile = profile
+                                activeMessageId = null
                                 sampleChatName = null
                                 showUserSearch = false
                                 showChatScreen = true
@@ -1673,6 +1780,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         session = messagingSession,
                         onConversationClick = { conversation ->
                             activeConversationId = conversation.conversationId
+                            activeMessageId = null
                             activeChatProfile = UserSearchApi.PublicProfile(
                                 id = conversation.otherUserId,
                                 fullName = conversation.displayName,
@@ -1923,6 +2031,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         sampleChatName = null
                         activeConversationId = null
                         activeChatProfile = null
+                        activeMessageId = null
                         isCreatingConversation = false
                         userSearchResults = emptyList()
                         userSearchStatus = ""

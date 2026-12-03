@@ -1,5 +1,6 @@
 package com.teddy.bpositive.data
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -31,7 +32,13 @@ object MessagingHomeRepository {
         val lastMessageAt: String?,
         val unreadCount: Int,
         val isOnline: Boolean,
-        val lastSeenAt: String?
+        val lastSeenAt: String?,
+        val lastMessageId: String? = null,
+        val lastMessageClientMessageId: String? = null,
+        val lastMessageRecipientCount: Int = 0,
+        val lastMessageDeliveredCount: Int = 0,
+        val lastMessageReadCount: Int = 0,
+        val lastMessageStatus: MessageDeliveryStatus? = null
     )
 
     data class Result(
@@ -48,25 +55,43 @@ object MessagingHomeRepository {
     private val conversationCache = mutableMapOf<String, List<ConversationSummary>>()
 
     @Synchronized
-    fun cachedConversations(userId: String?): List<ConversationSummary>? {
+    fun cachedConversations(context: Context, userId: String?): List<ConversationSummary>? {
         if (userId.isNullOrBlank()) return null
+        val persisted = runCatching {
+            MessagingLocalStore.loadConversations(context, userId)
+        }.getOrNull()
+        if (persisted != null) {
+            conversationCache[userId] = persisted
+            return persisted
+        }
         return conversationCache[userId]
     }
 
     @Synchronized
-    fun cacheConversations(userId: String?, conversations: List<ConversationSummary>) {
+    fun cacheConversations(
+        context: Context,
+        userId: String?,
+        conversations: List<ConversationSummary>
+    ) {
         if (userId.isNullOrBlank()) return
         conversationCache[userId] = conversations.toList()
+        runCatching {
+            MessagingLocalStore.saveConversations(context, userId, conversations)
+        }.onFailure {
+            Log.w("TeddyMessagingCache", "Could not persist conversation summaries; keeping the in-memory list.", it)
+        }
     }
 
     fun loadConversations(
+        context: Context,
         session: SupabaseSessionManager.Session,
         onResult: (Result) -> Unit
     ) {
-        loadConversations(session, false, onResult)
+        loadConversations(context, session, false, onResult)
     }
 
     private fun loadConversations(
+        context: Context,
         session: SupabaseSessionManager.Session,
         retried: Boolean,
         onResult: (Result) -> Unit
@@ -74,7 +99,7 @@ object MessagingHomeRepository {
         Thread {
             val result = try {
                 val request = Request.Builder()
-                    .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/list_my_conversations")
+                    .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/list_my_conversations_with_receipts")
                     .addHeader("apikey", SupabaseConfig.API_KEY)
                     .addHeader("Authorization", "Bearer ${session.accessToken}")
                     .addHeader("Accept", "application/json")
@@ -84,11 +109,26 @@ object MessagingHomeRepository {
                     val body = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
                         val detail = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()
-                        Result(false, message = detail.ifBlank { "Could not load conversations. HTTP ${response.code}" })
+                        Result(false, message = detail.ifBlank {
+                            "Could not load conversations. HTTP ${response.code}"
+                        })
                     } else {
                         val array = JSONArray(body)
                         val rows = (0 until array.length()).map { index ->
                             val item = array.getJSONObject(index)
+                            val senderId = item.nullableString("last_message_sender_id")
+                            val lastMessageId = item.nullableString("last_message_id")
+                            val recipientCount = item.optInt("last_message_recipient_count", 0)
+                            val deliveredCount = item.optInt("last_message_delivered_count", 0)
+                            val readCount = item.optInt("last_message_read_count", 0)
+                            val outgoingStatus = if (
+                                senderId == session.userId && lastMessageId != null
+                            ) when {
+                                recipientCount > 0 && readCount >= recipientCount -> MessageDeliveryStatus.READ
+                                recipientCount > 0 && deliveredCount >= recipientCount -> MessageDeliveryStatus.DELIVERED
+                                else -> MessageDeliveryStatus.SENT
+                            } else null
+
                             ConversationSummary(
                                 conversationId = item.getString("conversation_id"),
                                 otherUserId = item.getString("other_user_id"),
@@ -96,14 +136,23 @@ object MessagingHomeRepository {
                                 username = item.nullableString("username"),
                                 avatarUrl = item.nullableString("avatar_url"),
                                 lastMessageBody = item.nullableString("last_message_body"),
-                                lastMessageSenderId = item.nullableString("last_message_sender_id"),
+                                lastMessageSenderId = senderId,
                                 lastMessageAt = item.nullableString("last_message_at"),
                                 unreadCount = item.optInt("unread_count", 0),
                                 isOnline = item.optBoolean("is_online", false),
-                                lastSeenAt = item.nullableString("last_seen_at")
+                                lastSeenAt = item.nullableString("last_seen_at"),
+                                lastMessageId = lastMessageId,
+                                lastMessageClientMessageId = item.nullableString("last_message_client_message_id"),
+                                lastMessageRecipientCount = recipientCount,
+                                lastMessageDeliveredCount = deliveredCount,
+                                lastMessageReadCount = readCount,
+                                lastMessageStatus = outgoingStatus
                             )
                         }
-                        Result(true, rows)
+                        val mergedRows = session.userId?.let {
+                            mergePendingPreviews(context, it, rows)
+                        } ?: rows
+                        Result(true, mergedRows)
                     }
                 }
             } catch (error: Exception) {
@@ -112,19 +161,53 @@ object MessagingHomeRepository {
 
             val expired = !result.success && (
                 result.message.contains("JWT expired", true) ||
-                result.message.contains("token is expired", true) ||
-                result.message.contains("invalid JWT", true)
-            )
+                    result.message.contains("token is expired", true) ||
+                    result.message.contains("invalid JWT", true)
+                )
             if (!retried && expired) {
                 SupabaseSessionManager.refreshAfterUnauthorized(session) { refresh ->
                     val renewed = refresh.session
-                    if (refresh.success && renewed != null) loadConversations(renewed, true, onResult)
-                    else mainHandler.post {
+                    if (refresh.success && renewed != null) {
+                        loadConversations(context, renewed, true, onResult)
+                    } else mainHandler.post {
                         onResult(Result(false, message = "Session refresh failed: ${refresh.message}"))
                     }
                 }
-            } else mainHandler.post { onResult(result) }
+            } else {
+                if (result.success) {
+                    cacheConversations(context, session.userId, result.conversations)
+                }
+                mainHandler.post { onResult(result) }
+            }
         }.start()
+    }
+
+    private fun mergePendingPreviews(
+        context: Context,
+        userId: String,
+        conversations: List<ConversationSummary>
+    ): List<ConversationSummary> {
+        val latestPendingByConversation = runCatching {
+            MessagingLocalStore.pendingMessages(context, userId)
+        }.getOrDefault(emptyList()).groupBy { it.conversationId }
+            .mapValues { (_, messages) -> messages.maxByOrNull { it.createdAt } }
+
+        return conversations.map { conversation ->
+            val pending = latestPendingByConversation[conversation.conversationId] ?: return@map conversation
+            if (conversation.lastMessageAt != null && pending.createdAt < conversation.lastMessageAt) {
+                return@map conversation
+            }
+            conversation.copy(
+                lastMessageBody = pending.body,
+                lastMessageSenderId = pending.senderId,
+                lastMessageAt = pending.createdAt,
+                lastMessageClientMessageId = pending.clientMessageId,
+                lastMessageStatus = MessageDeliveryStatus.PENDING,
+                lastMessageRecipientCount = maxOf(1, pending.recipientCount),
+                lastMessageDeliveredCount = 0,
+                lastMessageReadCount = 0
+            )
+        }
     }
 
     fun loadPresence(
@@ -135,7 +218,8 @@ object MessagingHomeRepository {
         Thread {
             val result = try {
                 val id = URLEncoder.encode(otherUserId, "UTF-8")
-                val url = "${SupabaseConfig.BASE_URL}/rest/v1/user_presence?select=is_online,last_seen_at,updated_at&user_id=eq.$id&limit=1"
+                val url =
+                    "${SupabaseConfig.BASE_URL}/rest/v1/user_presence?select=is_online,last_seen_at,updated_at&user_id=eq.$id&limit=1"
                 val request = Request.Builder().url(url)
                     .addHeader("apikey", SupabaseConfig.API_KEY)
                     .addHeader("Authorization", "Bearer ${session.accessToken}")
@@ -157,7 +241,9 @@ object MessagingHomeRepository {
                         }
                     }
                 }
-            } catch (_: Exception) { null }
+            } catch (_: Exception) {
+                null
+            }
             mainHandler.post { onResult(result) }
         }.start()
     }
@@ -165,11 +251,7 @@ object MessagingHomeRepository {
     private val presenceExecutor = Executors.newSingleThreadExecutor()
     private val presenceRequestVersion = AtomicLong(0L)
 
-    /**
-     * Serialize presence writes and discard stale retries. Lifecycle callbacks can
-     * issue ON_PAUSE/ON_RESUME updates close together; parallel requests could
-     * otherwise let an older offline write overwrite a newer online heartbeat.
-     */
+    /** Serialize presence writes and discard stale retries from older lifecycle events. */
     fun setPresence(session: SupabaseSessionManager.Session, isOnline: Boolean) {
         val requestVersion = presenceRequestVersion.incrementAndGet()
         presenceExecutor.execute {
@@ -216,12 +298,11 @@ object MessagingHomeRepository {
         }
     }
 
-    private fun JSONObject.nullableString(key: String): String? {
-        return optString(key).takeIf { it.isNotBlank() && it != "null" }
-    }
+    private fun JSONObject.nullableString(key: String): String? =
+        optString(key).takeIf { it.isNotBlank() && it != "null" }
 }
 
-/** Keeps the signed-in app presence fresh while its Activity is foregrounded. */
+/** Keeps the signed-in app presence fresh and retries the durable message outbox. */
 object UserPresenceManager {
     private val handler = Handler(Looper.getMainLooper())
     @Volatile private var activeSession: SupabaseSessionManager.Session? = null

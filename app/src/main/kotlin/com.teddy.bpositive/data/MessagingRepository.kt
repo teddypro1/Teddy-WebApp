@@ -1,5 +1,6 @@
 package com.teddy.bpositive.data
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import okhttp3.MediaType.Companion.toMediaType
@@ -12,11 +13,19 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.util.UUID
 
-/** Authenticated message history and send operations for one conversation. */
+enum class MessageDeliveryStatus {
+    PENDING,
+    SENT,
+    DELIVERED,
+    READ
+}
+
+/** Authenticated message history, durable local outbox and receipt updates. */
 object MessagingRepository {
     private val client = OkHttpClient()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val inFlightMessageIds = mutableSetOf<String>()
 
     data class Message(
         val id: String,
@@ -26,38 +35,92 @@ object MessagingRepository {
         val createdAt: String,
         val recipientCount: Int = 0,
         val deliveredCount: Int = 0,
-        val readCount: Int = 0
+        val readCount: Int = 0,
+        val clientMessageId: String? = null,
+        val deliveryStatus: MessageDeliveryStatus = MessageDeliveryStatus.SENT
     )
 
     data class Result(
         val success: Boolean,
         val messages: List<Message> = emptyList(),
         val message: String,
-        val messageId: String? = null
+        val messageId: String? = null,
+        val pending: Boolean = false
     )
 
     private val messageCache = mutableMapOf<String, List<Message>>()
 
     @Synchronized
-    fun cachedMessages(userId: String?, conversationId: String): List<Message>? {
+    fun cachedMessages(
+        context: Context,
+        userId: String?,
+        conversationId: String
+    ): List<Message>? {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return null
-        return messageCache["$userId|$conversationId"]
+        return runCatching {
+            MessagingLocalStore.loadMessages(context, userId, conversationId)
+        }.getOrNull() ?: messageCache["$userId|$conversationId"]
     }
 
     @Synchronized
-    fun cacheMessages(userId: String?, conversationId: String, messages: List<Message>) {
+    fun cacheMessages(
+        context: Context,
+        userId: String?,
+        conversationId: String,
+        messages: List<Message>
+    ) {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return
-        messageCache["$userId|$conversationId"] = messages.toList()
+        val ordered = messages.distinctBy { it.clientMessageId ?: it.id }
+            .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
+        messageCache["$userId|$conversationId"] = ordered
+        runCatching {
+            MessagingLocalStore.saveMessages(context, userId, conversationId, ordered)
+        }.onFailure {
+            android.util.Log.w("TeddyMessagingCache", "Could not persist message history; keeping the in-memory copy.", it)
+        }
     }
 
     fun loadMessages(
+        context: Context,
         session: SupabaseSessionManager.Session,
         conversationId: String,
         onResult: (Result) -> Unit
     ) {
-        requestWithRefresh(session, false, onResult) { active ->
+        if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
+            val cached = cachedMessages(context, session.userId, conversationId)
+            onResult(
+                Result(
+                    success = true,
+                    messages = cached.orEmpty(),
+                    message = if (cached == null) "Offline. No saved messages are available on this device." else ""
+                )
+            )
+            return
+        }
+        requestWithRefresh(session, false, { result ->
+            if (result.success) {
+                cacheMessages(context, session.userId, conversationId, result.messages)
+                val pending = session.userId?.let { userId ->
+                    runCatching {
+                        MessagingLocalStore.pendingMessages(context, userId, conversationId)
+                    }.getOrDefault(emptyList())
+                }.orEmpty()
+                val merged = (result.messages + pending)
+                    .distinctBy { it.clientMessageId ?: it.id }
+                    .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
+                cacheMessages(context, session.userId, conversationId, merged)
+                onResult(result.copy(messages = merged))
+            } else {
+                val cached = cachedMessages(context, session.userId, conversationId)
+                if (cached != null) onResult(Result(true, cached, ""))
+                else onResult(result)
+            }
+        }) { active ->
             val encodedId = URLEncoder.encode(conversationId, "UTF-8")
-            val messagesUrl = "${SupabaseConfig.BASE_URL}/rest/v1/messages?select=id,conversation_id,sender_id,body,created_at&conversation_id=eq.$encodedId&deleted_at=is.null&order=created_at.asc&limit=100"
+            // Fetch the newest page first, then restore chronological display order locally.
+            val messagesUrl =
+                "${SupabaseConfig.BASE_URL}/rest/v1/messages?select=id,conversation_id,sender_id,client_message_id,body,created_at" +
+                    "&conversation_id=eq.$encodedId&deleted_at=is.null&order=created_at.desc,id.desc&limit=100"
             val messagesRequest = Request.Builder().url(messagesUrl)
                 .addHeader("apikey", SupabaseConfig.API_KEY)
                 .addHeader("Authorization", "Bearer ${active.accessToken}")
@@ -67,14 +130,18 @@ object MessagingRepository {
                 val messageBody = messageResponse.body?.string().orEmpty()
                 if (!messageResponse.isSuccessful) {
                     val detail = try { JSONObject(messageBody).optString("message") } catch (_: Exception) { "" }
-                    Result(false, message = detail.ifBlank { "Could not load messages. HTTP ${messageResponse.code}" })
+                    Result(false, message = detail.ifBlank {
+                        "Could not load messages. HTTP ${messageResponse.code}"
+                    })
                 } else {
                     try {
                         val messageArray = JSONArray(messageBody)
                         if (messageArray.length() == 0) {
                             Result(true, emptyList(), "No messages yet. Send the first message.")
                         } else {
-                            val receiptsUrl = "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?select=message_id,user_id,delivered_at,read_at&conversation_id=eq.$encodedId"
+                            val receiptsUrl =
+                                "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?select=message_id,user_id,delivered_at,read_at" +
+                                    "&conversation_id=eq.$encodedId"
                             val receiptsRequest = Request.Builder().url(receiptsUrl)
                                 .addHeader("apikey", SupabaseConfig.API_KEY)
                                 .addHeader("Authorization", "Bearer ${active.accessToken}")
@@ -102,17 +169,28 @@ object MessagingRepository {
                                         val item = messageArray.getJSONObject(index)
                                         val messageId = item.getString("id")
                                         val receipts = receiptsByMessage[messageId].orEmpty()
+                                        val recipientCount = receipts.size
+                                        val deliveredCount = receipts.count { it.hasReceiptTimestamp("delivered_at") }
+                                        val readCount = receipts.count { it.hasReceiptTimestamp("read_at") }
                                         Message(
                                             id = messageId,
                                             conversationId = item.getString("conversation_id"),
                                             senderId = item.getString("sender_id"),
                                             body = item.optString("body"),
                                             createdAt = item.optString("created_at"),
-                                            recipientCount = receipts.size,
-                                            deliveredCount = receipts.count { it.hasReceiptTimestamp("delivered_at") },
-                                            readCount = receipts.count { it.hasReceiptTimestamp("read_at") }
+                                            recipientCount = recipientCount,
+                                            deliveredCount = deliveredCount,
+                                            readCount = readCount,
+                                            clientMessageId = item.optString("client_message_id")
+                                                .takeIf { it.isNotBlank() && it != "null" },
+                                            deliveryStatus = deliveryStatus(
+                                                recipientCount,
+                                                deliveredCount,
+                                                readCount
+                                            )
                                         )
                                     }.filter { it.body.isNotBlank() }
+                                        .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
                                     Result(
                                         true,
                                         rows,
@@ -129,13 +207,108 @@ object MessagingRepository {
         }
     }
 
+    fun loadMessageById(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        messageId: String,
+        onResult: (Result) -> Unit
+    ) {
+        if (messageId.isBlank()) {
+            onResult(Result(false, message = "Notification message ID is missing."))
+            return
+        }
+        requestWithRefresh(session, false, { result ->
+            if (result.success) {
+                cacheMessages(context, session.userId, conversationId, result.messages)
+            }
+            onResult(result)
+        }) { active ->
+            val conv = URLEncoder.encode(conversationId, "UTF-8")
+            val id = URLEncoder.encode(messageId, "UTF-8")
+            val url =
+                "${SupabaseConfig.BASE_URL}/rest/v1/messages?select=id,conversation_id,sender_id,client_message_id,body,created_at" +
+                    "&id=eq.$id&conversation_id=eq.$conv&deleted_at=is.null&limit=1"
+            val request = Request.Builder().url(url)
+                .addHeader("apikey", SupabaseConfig.API_KEY)
+                .addHeader("Authorization", "Bearer ${active.accessToken}")
+                .addHeader("Accept", "application/json")
+                .get().build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    Result(false, message = "Could not open the notification message. HTTP ${response.code}")
+                } else {
+                    val rows = JSONArray(body)
+                    if (rows.length() == 0) {
+                        Result(false, message = "The notification message is no longer available.")
+                    } else {
+                        val item = rows.getJSONObject(0)
+                        val receiptUrl =
+                            "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?select=user_id,delivered_at,read_at" +
+                                "&conversation_id=eq.$conv&message_id=eq.$id"
+                        val receiptRequest = Request.Builder().url(receiptUrl)
+                            .addHeader("apikey", SupabaseConfig.API_KEY)
+                            .addHeader("Authorization", "Bearer ${active.accessToken}")
+                            .addHeader("Accept", "application/json")
+                            .get().build()
+                        client.newCall(receiptRequest).execute().use { receiptResponse ->
+                            if (!receiptResponse.isSuccessful) {
+                                Result(false, message = "Could not load the notification message receipt.")
+                            } else {
+                                val receiptRows = JSONArray(receiptResponse.body?.string().orEmpty())
+                                val delivered = (0 until receiptRows.length()).count {
+                                    receiptRows.getJSONObject(it).hasReceiptTimestamp("delivered_at")
+                                }
+                                val read = (0 until receiptRows.length()).count {
+                                    receiptRows.getJSONObject(it).hasReceiptTimestamp("read_at")
+                                }
+                                val message = Message(
+                                    id = item.getString("id"),
+                                    conversationId = item.getString("conversation_id"),
+                                    senderId = item.getString("sender_id"),
+                                    body = item.optString("body"),
+                                    createdAt = item.optString("created_at"),
+                                    recipientCount = receiptRows.length(),
+                                    deliveredCount = delivered,
+                                    readCount = read,
+                                    clientMessageId = item.optString("client_message_id")
+                                        .takeIf { it.isNotBlank() && it != "null" },
+                                    deliveryStatus = deliveryStatus(receiptRows.length(), delivered, read)
+                                )
+                                Result(true, listOf(message), "Opened notification message.")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun deliveryStatus(
+        recipientCount: Int,
+        deliveredCount: Int,
+        readCount: Int
+    ): MessageDeliveryStatus = when {
+        recipientCount > 0 && readCount >= recipientCount -> MessageDeliveryStatus.READ
+        recipientCount > 0 && deliveredCount >= recipientCount -> MessageDeliveryStatus.DELIVERED
+        else -> MessageDeliveryStatus.SENT
+    }
+
     private fun JSONObject.hasReceiptTimestamp(key: String): Boolean =
         !isNull(key) && optString(key).isNotBlank() && optString(key) != "null"
 
+    /**
+     * Saves the outgoing message locally before attempting the network request.
+     * The same client_message_id is retained for every retry, matching the server's
+     * idempotency constraint and preventing duplicate message rows.
+     */
     fun sendMessage(
+        context: Context,
         session: SupabaseSessionManager.Session,
         conversationId: String,
         body: String,
+        conversationSeed: MessagingHomeRepository.ConversationSummary?,
         onResult: (Result) -> Unit
     ) {
         val cleanBody = body.trim()
@@ -143,11 +316,133 @@ object MessagingRepository {
             onResult(Result(false, message = "Message must contain 1–10,000 characters."))
             return
         }
+        val userId = session.userId
+        if (userId.isNullOrBlank()) {
+            onResult(Result(false, message = "Sign in before sending a message."))
+            return
+        }
+
+        val clientMessageId = UUID.randomUUID().toString()
+        val localMessage = Message(
+            id = "local:$clientMessageId",
+            conversationId = conversationId,
+            senderId = userId,
+            body = cleanBody,
+            createdAt = Instant.now().toString(),
+            recipientCount = 1,
+            clientMessageId = clientMessageId,
+            deliveryStatus = MessageDeliveryStatus.PENDING
+        )
+        try {
+            MessagingLocalStore.enqueueMessage(
+                context,
+                userId,
+                localMessage,
+                conversationSeed
+            )
+            cacheMessages(
+                context,
+                userId,
+                conversationId,
+                (cachedMessages(context, userId, conversationId).orEmpty() + localMessage)
+            )
+            MessagingOutboxJobScheduler.schedule(context)
+        } catch (error: Exception) {
+            onResult(Result(false, message = "Could not save the message locally: ${error.message ?: "Storage error"}"))
+            return
+        }
+
+        mainHandler.post {
+            onResult(
+                Result(
+                    success = true,
+                    messages = listOf(localMessage),
+                    message = "Message saved. It will send when the connection returns.",
+                    messageId = localMessage.id,
+                    pending = true
+                )
+            )
+        }
+
+        syncPendingMessages(context, session, conversationId)
+    }
+
+    /**
+     * Retries all durable pending messages for the signed-in account. The server
+     * RPC is idempotent by (sender_id, client_message_id), so an uncertain response
+     * can safely be retried without creating a second message.
+     */
+    fun syncPendingMessages(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        conversationId: String? = null,
+        onComplete: () -> Unit = {}
+    ) {
+        val userId = session.userId
+        if (userId.isNullOrBlank()) {
+            mainHandler.post(onComplete)
+            return
+        }
+        if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
+            mainHandler.post(onComplete)
+            return
+        }
+
+        Thread {
+            val pending = runCatching {
+                MessagingLocalStore.pendingMessages(context, userId, conversationId)
+            }.getOrDefault(emptyList())
+
+            fun syncAt(index: Int) {
+                if (index >= pending.size) {
+                    mainHandler.post(onComplete)
+                    return
+                }
+                val queued = pending[index]
+                val clientId = queued.clientMessageId ?: queued.id.removePrefix("local:")
+                val lockKey = "$userId|$clientId"
+                val acquired = synchronized(inFlightMessageIds) {
+                    inFlightMessageIds.add(lockKey)
+                }
+                if (!acquired) {
+                    syncAt(index + 1)
+                    return
+                }
+
+                sendQueuedMessage(session, queued) { result ->
+                    synchronized(inFlightMessageIds) {
+                        inFlightMessageIds.remove(lockKey)
+                    }
+                    if (result.success && !result.messageId.isNullOrBlank()) {
+                        MessagingLocalStore.markMessageSent(
+                            context,
+                            userId,
+                            clientId,
+                            result.messageId
+                        )
+                    } else if (result.message.startsWith("Network error", true)) {
+                        mainHandler.post(onComplete)
+                        return@sendQueuedMessage
+                    }
+                    syncAt(index + 1)
+                }
+            }
+
+            syncAt(0)
+        }.start()
+    }
+
+    private fun sendQueuedMessage(
+        session: SupabaseSessionManager.Session,
+        queued: Message,
+        onResult: (Result) -> Unit
+    ) {
+        val clientMessageId = queued.clientMessageId ?: queued.id.removePrefix("local:")
         requestWithRefresh(session, false, onResult) { active ->
             val payload = JSONObject()
-                .put("p_conversation_id", conversationId)
-                .put("p_client_message_id", UUID.randomUUID().toString())
-                .put("p_body", cleanBody)
+                .put("p_conversation_id", queued.conversationId)
+                .put("p_client_message_id", clientMessageId)
+                .put("p_body", queued.body)
                 .toString().toRequestBody(jsonType)
             val request = Request.Builder()
                 .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/send_message")
@@ -156,15 +451,21 @@ object MessagingRepository {
                 .addHeader("Accept", "application/json")
                 .post(payload).build()
             client.newCall(request).execute().use { response ->
-                val bodyText = response.body?.string().orEmpty()
+                val responseBody = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    val detail = try { JSONObject(bodyText).optString("message") } catch (_: Exception) { "" }
-                    Result(false, message = detail.ifBlank { "Message send failed. HTTP ${response.code}" })
+                    val detail = try { JSONObject(responseBody).optString("message") } catch (_: Exception) { "" }
+                    Result(false, message = detail.ifBlank {
+                        "Message send failed. HTTP ${response.code}"
+                    })
                 } else {
-                    val messageId = bodyText.trim().trim('"')
+                    val serverMessageId = responseBody.trim().trim('"')
                         .takeIf { it.isNotBlank() && it != "null" }
-                    if (messageId != null) ChatNotificationRepository.notifyMessage(active, messageId)
-                    Result(true, message = "Message sent.", messageId = messageId)
+                    if (serverMessageId == null) {
+                        Result(false, message = "Server did not return a message ID.")
+                    } else {
+                        ChatNotificationRepository.notifyMessage(active, serverMessageId)
+                        Result(true, message = "Message sent.", messageId = serverMessageId)
+                    }
                 }
             }
         }
@@ -211,7 +512,9 @@ object MessagingRepository {
             val encodedIds = URLEncoder.encode("(${uniqueIds.joinToString(",")})", "UTF-8")
             val timestamp = Instant.now().toString()
             val filter = if (markRead) "read_at=is.null" else "delivered_at=is.null"
-            val url = "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?conversation_id=eq.$encodedConversationId&user_id=eq.$encodedUserId&message_id=in.$encodedIds&$filter"
+            val url =
+                "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?conversation_id=eq.$encodedConversationId" +
+                    "&user_id=eq.$encodedUserId&message_id=in.$encodedIds&$filter"
             val payload = JSONObject().put("delivered_at", timestamp)
             if (markRead) payload.put("read_at", timestamp)
             val request = Request.Builder().url(url)
@@ -228,7 +531,9 @@ object MessagingRepository {
                     Result(false, message = detail.ifBlank {
                         "Could not update message receipt. HTTP ${response.code}"
                     })
-                } else Result(true, message = if (markRead) "Messages marked as read." else "Messages marked as delivered.")
+                } else {
+                    Result(true, message = if (markRead) "Messages marked as read." else "Messages marked as delivered.")
+                }
             }
         }
     }
@@ -240,8 +545,9 @@ object MessagingRepository {
         operation: (SupabaseSessionManager.Session) -> Result
     ) {
         Thread {
-            val result = try { operation(session) }
-            catch (error: Exception) {
+            val result = try {
+                operation(session)
+            } catch (error: Exception) {
                 Result(false, message = "Network error: ${error.message ?: "Unknown error"}")
             }
             val expired = result.message.contains("JWT expired", true) ||

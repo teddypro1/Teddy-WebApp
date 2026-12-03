@@ -77,18 +77,35 @@ fun MessagingHomeScreen(
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
 ) {
     var conversations by remember(session.userId) {
-        mutableStateOf(MessagingHomeRepository.cachedConversations(session.userId).orEmpty())
+        val cached = MessagingHomeRepository.cachedConversations(context, session.userId).orEmpty()
+        val visibleCache = if (com.teddy.bpositive.utils.hasValidatedInternet(context)) {
+            cached
+        } else {
+            cached.map { it.copy(isOnline = false) }
+        }
+        mutableStateOf(visibleCache)
     }
     var isLoadingConversations by remember(session.userId) {
-        mutableStateOf(MessagingHomeRepository.cachedConversations(session.userId) == null)
+        mutableStateOf(MessagingHomeRepository.cachedConversations(context, session.userId) == null)
     }
     var conversationStatus by remember(session.userId) { mutableStateOf("") }
 
     fun refreshConversations() {
-        MessagingHomeRepository.loadConversations(session) { result ->
+        if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
+            val cached = MessagingHomeRepository.cachedConversations(context, session.userId)
+            conversations = cached.orEmpty().map { it.copy(isOnline = false) }
+            conversationStatus = if (cached.isNullOrEmpty()) {
+                "Offline. No saved conversations are available on this device."
+            } else {
+                "Offline — showing saved conversations."
+            }
+            isLoadingConversations = false
+            return
+        }
+        MessagingHomeRepository.loadConversations(context, session) { result ->
             if (result.success) {
                 conversations = result.conversations
-                MessagingHomeRepository.cacheConversations(session.userId, result.conversations)
+                MessagingHomeRepository.cacheConversations(context, session.userId, result.conversations)
                 conversationStatus = result.message
             } else {
                 conversationStatus = result.message
@@ -282,19 +299,20 @@ fun MessagingChatScreen(
     displayName: String,
     username: String,
     avatarUrl: String? = null,
+    targetMessageId: String? = null,
     onBack: () -> Unit
 ) {
     var messageText by remember { mutableStateOf("") }
     var messages by remember(session.userId, conversationId) {
         mutableStateOf(
             com.teddy.bpositive.data.MessagingRepository
-                .cachedMessages(session.userId, conversationId).orEmpty()
+                .cachedMessages(context, session.userId, conversationId).orEmpty()
         )
     }
     var isLoading by remember(session.userId, conversationId) {
         mutableStateOf(
             com.teddy.bpositive.data.MessagingRepository
-                .cachedMessages(session.userId, conversationId) == null
+                .cachedMessages(context, session.userId, conversationId) == null
         )
     }
     var isSending by remember { mutableStateOf(false) }
@@ -313,6 +331,7 @@ fun MessagingChatScreen(
         )
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
 
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -329,11 +348,16 @@ fun MessagingChatScreen(
     }
 
     fun refreshMessages() {
-        com.teddy.bpositive.data.MessagingRepository.loadMessages(session, conversationId) { result ->
+        com.teddy.bpositive.data.MessagingRepository.loadMessages(context, session, conversationId) { result ->
             if (result.success) {
-                messages = result.messages
+                val preservedTarget = targetMessageId?.let { target ->
+                    messages.firstOrNull { it.id == target || it.clientMessageId == target }
+                }
+                messages = (result.messages + listOfNotNull(preservedTarget))
+                    .distinctBy { it.clientMessageId ?: it.id }
+                    .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
                 com.teddy.bpositive.data.MessagingRepository.cacheMessages(
-                    session.userId, conversationId, result.messages
+                    context, session.userId, conversationId, messages
                 )
                 status = result.message
             } else status = result.message
@@ -347,9 +371,20 @@ fun MessagingChatScreen(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(conversationId) {
+    androidx.compose.runtime.LaunchedEffect(conversationId, targetMessageId) {
         refreshMessages()
         refreshPresence()
+        if (!targetMessageId.isNullOrBlank()) {
+            com.teddy.bpositive.data.MessagingRepository.loadMessageById(
+                context, session, conversationId, targetMessageId
+            ) { result ->
+                if (result.success && result.messages.isNotEmpty()) {
+                    messages = (messages + result.messages)
+                        .distinctBy { it.clientMessageId ?: it.id }
+                        .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
+                }
+            }
+        }
     }
 
     androidx.compose.runtime.LaunchedEffect(otherUserId, isScreenResumed) {
@@ -365,6 +400,7 @@ fun MessagingChatScreen(
         val incomingMessageIds = messages
             .filter { it.senderId != session.userId }
             .map { it.id }
+        if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) return@LaunchedEffect
         if (incomingMessageIds.isNotEmpty()) {
             val onReceiptUpdated: (com.teddy.bpositive.data.MessagingRepository.Result) -> Unit = { result ->
                 if (!result.success) status = result.message
@@ -424,8 +460,19 @@ fun MessagingChatScreen(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    androidx.compose.runtime.LaunchedEffect(messages.size, targetMessageId) {
+        if (messages.isEmpty()) return@LaunchedEffect
+        if (targetMessageId.isNullOrBlank() || hasScrolledToTarget) {
+            listState.animateScrollToItem(messages.lastIndex)
+        } else {
+            val targetIndex = messages.indexOfFirst {
+                it.id == targetMessageId || it.clientMessageId == targetMessageId
+            }
+            if (targetIndex >= 0) {
+                listState.animateScrollToItem(targetIndex)
+                hasScrolledToTarget = true
+            }
+        }
     }
 
     Column(
@@ -481,11 +528,7 @@ fun MessagingChatScreen(
                                         message = message.body,
                                         timestamp = formatMessageTimestamp(message.createdAt),
                                         showTail = showTail,
-                                        showStatusTicks = mine && message.deliveredCount > 0,
-                                        statusTickColor = if (
-                                            message.recipientCount > 0 &&
-                                            message.readCount >= message.recipientCount
-                                        ) Color(0xFF53BDEB) else Color(0xFF8696A0)
+                                        deliveryStatus = if (mine) message.deliveryStatus else null
                                     )
                                 }
                             } else {
@@ -528,12 +571,26 @@ fun MessagingChatScreen(
                     if (body.isNotEmpty() && !isSending) {
                         isSending = true
                         status = ""
+                        val conversationSeed = MessagingHomeRepository.ConversationSummary(
+                            conversationId = conversationId,
+                            otherUserId = otherUserId,
+                            displayName = displayName,
+                            username = username,
+                            avatarUrl = avatarUrl,
+                            lastMessageBody = null,
+                            lastMessageSenderId = null,
+                            lastMessageAt = null,
+                            unreadCount = 0,
+                            isOnline = false,
+                            lastSeenAt = null
+                        )
                         com.teddy.bpositive.data.MessagingRepository.sendMessage(
-                            session, conversationId, body
+                            context, session, conversationId, body, conversationSeed
                         ) { result ->
+                            val wasSending = isSending
                             isSending = false
                             if (result.success) {
-                                messageText = ""
+                                if (wasSending) messageText = ""
                                 refreshMessages()
                             } else status = result.message
                         }

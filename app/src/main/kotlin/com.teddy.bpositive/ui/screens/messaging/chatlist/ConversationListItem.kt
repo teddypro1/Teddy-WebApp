@@ -28,20 +28,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
 import com.teddy.bpositive.data.MessagingHomeRepository
+import com.teddy.bpositive.data.MessageDeliveryStatus
+import com.teddy.bpositive.ui.screens.messaging.chat.MessageStatusIndicator
 import coil.compose.AsyncImage
 
 private val ConversationPrimaryText = Color(0xFF111418)
 private val ConversationSecondaryText = Color(0xFF62686D)
 private val ConversationDraftGreen = Color(0xFF159B58)
-
-private data class ConversationSample(
-    val name: String,
-    val date: String,
-    val message: String,
-    val avatar: String,
-    val avatarBackground: Color,
-    val isDraft: Boolean = false
-)
 
 /**
  * Reusable WhatsApp-inspired conversation row.
@@ -58,6 +51,8 @@ fun ConversationListItem(
     unreadCount: Int = 0,
     isOnline: Boolean = false,
     avatarUrl: String? = null,
+    messagePrefix: String? = null,
+    messageStatus: MessageDeliveryStatus? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
@@ -150,6 +145,21 @@ fun ConversationListItem(
                         maxLines = 1
                     )
                 }
+                if (!messagePrefix.isNullOrBlank()) {
+                    Text(
+                        text = "$messagePrefix ",
+                        color = ConversationSecondaryText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+                if (messageStatus != null) {
+                    MessageStatusIndicator(
+                        status = messageStatus,
+                        modifier = Modifier.size(width = 15.dp, height = 11.dp).padding(end = 3.dp)
+                    )
+                }
 
                 Text(
                     text = messagePreview,
@@ -219,20 +229,20 @@ fun ConversationList(
         }
 
         items(conversations, key = { it.conversationId }) { conversation ->
-            val lastMessage = conversation.lastMessageBody?.takeIf { it.isNotBlank() }
-                ?.let { body ->
-                    if (conversation.lastMessageSenderId == currentUserId) "You: $body" else body
-                } ?: "Say hello"
-            val timestamp = formatConversationDate(conversation.lastMessageAt)
+            val hasLastMessage = !conversation.lastMessageBody.isNullOrBlank()
+            val isOutgoing = currentUserId != null &&
+                conversation.lastMessageSenderId == currentUserId && hasLastMessage
             ConversationListItem(
                 name = conversation.displayName,
-                date = timestamp,
-                messagePreview = lastMessage,
+                date = formatConversationDate(conversation.lastMessageAt),
+                messagePreview = conversation.lastMessageBody?.takeIf { it.isNotBlank() } ?: "Say hello",
                 avatar = conversation.displayName.trim().firstOrNull()?.uppercase() ?: "?",
                 avatarBackground = Color(0xFFE8E0DA),
                 unreadCount = conversation.unreadCount,
                 isOnline = conversation.isOnline,
                 avatarUrl = conversation.avatarUrl,
+                messagePrefix = if (isOutgoing) "You:" else null,
+                messageStatus = if (isOutgoing) conversation.lastMessageStatus else null,
                 onClick = { onConversationClick(conversation) }
             )
         }

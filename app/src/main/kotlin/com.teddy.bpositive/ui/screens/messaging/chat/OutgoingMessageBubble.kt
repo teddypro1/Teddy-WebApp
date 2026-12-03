@@ -1,6 +1,11 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -11,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -21,6 +25,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
@@ -33,13 +41,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
+import com.teddy.bpositive.data.MessageDeliveryStatus
 
 private const val WHATSAPP_DOUBLE_TICK_PATH =
     "M11.071.653a.457.457 0 0 0-.304-.102.493.493 0 0 0-.381.178l-6.19 7.636-2.405-2.272a.463.463 0 0 0-.336-.146.47.47 0 0 0-.343.146l-.311.31a.445.445 0 0 0-.14.337c0 .136.047.25.14.343l2.996 2.996a.724.724 0 0 0 .501.203.697.697 0 0 0 .546-.266l6.646-8.417a.497.497 0 0 0 .108-.299.441.441 0 0 0-.19-.374l-.337-.273zm3.621 0a.457.457 0 0 0-.304-.102.493.493 0 0 0-.381.178l-6.19 7.636-1.2-1.134-.636.784 1.491 1.491a.724.724 0 0 0 .501.203.697.697 0 0 0 .546-.266l6.646-8.417a.497.497 0 0 0 .108-.299.441.441 0 0 0-.19-.374l-.391-.273z"
 
 /**
  * Responsive outgoing bubble mirroring the incoming bubble's width and timestamp
- * behavior. Status ticks are opt-in because the current message API has no receipt state.
+ * behavior. Delivery state is rendered with the shared WhatsApp-style Canvas indicator.
  */
 @Composable
 fun OutgoingMessageBubble(
@@ -49,12 +58,12 @@ fun OutgoingMessageBubble(
     showTail: Boolean = true,
     showStatusTicks: Boolean = false,
     statusTickColor: Color = Color(0xFF53BDEB),
+    deliveryStatus: MessageDeliveryStatus? = null,
     tailWidth: Dp = 8.dp,
     tailHeight: Dp = 13.dp,
     cornerRadius: Dp = 12.dp
 ) {
     val isDark = isSystemInDarkTheme()
-    val colors = MaterialTheme.colorScheme
     val bubbleColor = if (isDark) Color(0xFF005C4B) else Color(0xFFD9FDD3)
     val textColor = if (isDark) Color(0xFFE9EDEF) else Color(0xFF111B21)
     val timestampColor = if (isDark) Color(0xFF8696A0) else Color(0xFF667781)
@@ -87,7 +96,8 @@ fun OutgoingMessageBubble(
                 messageColor = textColor,
                 timestampColor = timestampColor,
                 tickColor = tickColor,
-                showStatusTicks = showStatusTicks
+                showStatusTicks = showStatusTicks,
+                deliveryStatus = deliveryStatus
             )
         }
     }
@@ -110,13 +120,83 @@ private fun WhatsAppDoubleTick(color: Color) {
 }
 
 @Composable
+fun MessageStatusIndicator(
+    status: MessageDeliveryStatus,
+    modifier: Modifier = Modifier
+) {
+    val tickColor = if (status == MessageDeliveryStatus.READ) Color(0xFF53BDEB)
+        else Color(0xFF8696A0)
+
+    when (status) {
+        MessageDeliveryStatus.PENDING -> {
+            val transition = rememberInfiniteTransition(label = "pending-message-clock")
+            val angle = transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1400, easing = LinearEasing)
+                ),
+                label = "pending-clock-hand"
+            ).value
+            Canvas(modifier) {
+                val stroke = (size.minDimension * 0.11f).coerceAtLeast(1f)
+                val center = Offset(size.width / 2f, size.height / 2f)
+                drawCircle(
+                    color = Color(0xFF8696A0),
+                    radius = size.minDimension * 0.39f,
+                    center = center,
+                    style = Stroke(width = stroke)
+                )
+                drawLine(
+                    color = Color(0xFF8696A0),
+                    start = center,
+                    end = Offset(center.x, center.y - size.height * 0.22f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round
+                )
+                rotate(angle, pivot = center) {
+                    drawLine(
+                        color = Color(0xFF8696A0),
+                        start = center,
+                        end = Offset(center.x, center.y - size.height * 0.29f),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+        MessageDeliveryStatus.SENT -> {
+            Canvas(modifier) {
+                val path = Path().apply {
+                    moveTo(size.width * 0.10f, size.height * 0.53f)
+                    lineTo(size.width * 0.36f, size.height * 0.82f)
+                    lineTo(size.width * 0.91f, size.height * 0.14f)
+                }
+                drawPath(
+                    path = path,
+                    color = tickColor,
+                    style = Stroke(
+                        width = (size.minDimension * 0.13f).coerceAtLeast(1f),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+            }
+        }
+        MessageDeliveryStatus.DELIVERED,
+        MessageDeliveryStatus.READ -> WhatsAppDoubleTick(tickColor)
+    }
+}
+
+@Composable
 private fun OutgoingMessageWithTimestamp(
     message: String,
     timestamp: String,
     messageColor: Color,
     timestampColor: Color,
     tickColor: Color,
-    showStatusTicks: Boolean
+    showStatusTicks: Boolean,
+    deliveryStatus: MessageDeliveryStatus?
 ) {
     val messageStyle = TextStyle(fontSize = 14.sp, lineHeight = 16.sp)
     val timestampStyle = TextStyle(fontSize = 11.sp, lineHeight = 16.sp)
@@ -130,9 +210,16 @@ private fun OutgoingMessageWithTimestamp(
         val footerPlaceable = subcompose("timestamp-status") {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(timestamp, color = timestampColor, style = timestampStyle, maxLines = 1, softWrap = false)
-                if (showStatusTicks) {
+                if (deliveryStatus != null || showStatusTicks) {
                     Spacer(Modifier.width(3.dp))
-                    WhatsAppDoubleTick(color = tickColor)
+                    if (deliveryStatus != null) {
+                        MessageStatusIndicator(
+                            status = deliveryStatus,
+                            modifier = Modifier.size(width = 15.dp, height = 10.dp)
+                        )
+                    } else {
+                        WhatsAppDoubleTick(color = tickColor)
+                    }
                 }
             }
         }.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
