@@ -309,13 +309,13 @@ fun MessagingChatScreen(
     var messages by remember(session.userId, conversationId) {
         mutableStateOf(
             com.teddy.bpositive.data.MessagingRepository
-                .cachedMessages(context, session.userId, conversationId).orEmpty()
+                .inMemoryCachedMessages(session.userId, conversationId).orEmpty()
         )
     }
     var isLoading by remember(session.userId, conversationId) {
         mutableStateOf(
             com.teddy.bpositive.data.MessagingRepository
-                .cachedMessages(context, session.userId, conversationId) == null
+                .inMemoryCachedMessages(session.userId, conversationId) == null
         )
     }
     var isSending by remember { mutableStateOf(false) }
@@ -387,6 +387,14 @@ fun MessagingChatScreen(
     }
 
     androidx.compose.runtime.LaunchedEffect(conversationId, targetMessageId) {
+        com.teddy.bpositive.data.MessagingRepository.loadCachedMessagesAsync(
+            context, session.userId, conversationId
+        ) { cached ->
+            if (messages.isEmpty() && cached != null) {
+                messages = cached
+                isLoading = false
+            }
+        }
         refreshMessages()
         if (!targetMessageId.isNullOrBlank()) {
             com.teddy.bpositive.data.MessagingRepository.loadMessageById(
