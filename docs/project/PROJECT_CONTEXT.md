@@ -2551,3 +2551,13 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Increased incoming content start padding by the 8dp tail width (preview 19dp; live chat 21dp) to preserve the previous text inset relative to the bubble body. Existing message data, realtime subscription, send flow, timestamps and backend behavior were not changed.
 - Source commits: `1fdcc5dc7f42f14ae255aa40185272e7a36d85ab` (shape), `ad4320f6fa4bc5a4f351b17c69a485e4bc20be97` (theme preview), `0a3707e2f55b62c213f75cf18714cf1286a619a8` (active chat screen).
 - CodeAssist Pull, Build and Live Preview/device visual verification are pending user confirmation. Do not mark this revision successful until the user confirms.
+
+
+## 64. Port the complete Teddy-UI incoming-bubble behavior into Teddy-WebApp (2026-12-03; Build pending)
+
+- Reviewed Teddy-UI `IncomingMessageBubble.kt` and confirmed that it is the repository's only reusable message-bubble UI component; Teddy-UI does not define an outgoing bubble component.
+- Added `IncomingMessageBubble.kt` in Teddy-WebApp, preserving adaptive width breakpoints (0.88 / 0.72 / 0.60 / 0.52), 14sp message text with 16sp line height, 11sp timestamp, final-line fit measurement, 4dp gap, and 2dp inline timestamp drop. Colors are read from Teddy-WebApp's `MaterialTheme.colorScheme`.
+- Reused `IncomingMessageBubbleShape.kt` for the 8×13 SVG tail and 12dp body radius. The composable is now used by both the active `MessagingChatScreen` and the `ChatMessageArea` theme preview.
+- Kept outgoing message rendering and all message data, timestamp source, realtime, send, Supabase and persistence logic unchanged.
+- Source commits: `b18b0eadc9001adfd73d29bda30f78bfde37d966`, `e15c5ac7c7b9e795f367118c4ab43b95fc3758b5`, `55241c75508f300a2a59af1d6b96c9e6253fbced`, `c858d193a532fd98e3c4ec2c7d9db95dc4727dd2`, `f66943a4681ca32699362a11fb937b898f3f0861`.
+- CodeAssist Pull, Build and Live Preview/device visual verification are pending. Do not mark Build 53 successful until the user confirms.

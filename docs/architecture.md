@@ -70,11 +70,11 @@ These are roadmap concepts, not claims about the currently deployed architecture
 When implementation changes, update this document from verified live source and deployed configuration. Distinguish planned architecture from implemented architecture.
 
 
-## Messaging UI — incoming bubble silhouette
+## Messaging UI — Teddy-UI incoming bubble parity
 
-- Shared Compose shape: `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chat/IncomingMessageBubbleShape.kt`.
-- The shape reproduces the supplied 8×13 SVG incoming-tail geometry as a single `Path`, with a 12dp body radius and configurable tail dimensions.
-- Used by the static WhatsApp theme preview in `ChatMessageArea.kt` and by live incoming messages in `MessagingScreens.kt`. Outgoing message shape remains separate and unchanged.
-- The 8dp tail width is included in the bubble's layout bounds; incoming text start padding is increased by 8dp to retain its body-relative inset.
+- `IncomingMessageBubbleShape.kt` preserves the source 8×13 SVG tail as one continuous Compose silhouette, with an 8dp × 13dp tail and 12dp body radius.
+- `IncomingMessageBubble.kt` ports Teddy-UI's full incoming-bubble behavior: adaptive maximum width, native Compose message text, timestamp measurement against the final message line, a 4dp inline gap, and the 2dp lower timestamp placement. It uses Teddy-WebApp's `MaterialTheme.colorScheme` so app theme colors remain authoritative.
+- The same composable is used in the active `MessagingChatScreen` and the `ChatMessageArea` theme preview. Tail width is reserved in the text inset.
+- Teddy-UI currently defines an incoming bubble only; it does not define a reusable outgoing-bubble component. Teddy-WebApp's existing outgoing bubble remains separate and unchanged.
 - No messaging transport, Supabase API, database, realtime subscription, authentication, or message persistence logic changed.
-- Implementation commits: `1fdcc5dc7f42f14ae255aa40185272e7a36d85ab`, `ad4320f6fa4bc5a4f351b17c69a485e4bc20be97`, `0a3707e2f55b62c213f75cf18714cf1286a619a8`. Build and visual verification pending.
+- Implementation commits: `b18b0eadc9001adfd73d29bda30f78bfde37d966`, `e15c5ac7c7b9e795f367118c4ab43b95fc3758b5`, `55241c75508f300a2a59af1d6b96c9e6253fbced`, `c858d193a532fd98e3c4ec2c7d9db95dc4727dd2`, `f66943a4681ca32699362a11fb937b898f3f0861`. New CodeAssist Build and visual verification pending.
