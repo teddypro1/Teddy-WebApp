@@ -90,3 +90,14 @@ When implementation changes, update this document from verified live source and 
 - The PATCH requests a representation of changed rows. Only a successful response reporting at least one changed receipt increments the MainActivity refresh token. When the user returns to Chat List, `MessagingHomeScreen` reloads the summary RPC and refreshes the cached unread count.
 - Offline behavior remains unchanged: the read-receipt update is attempted only when validated internet is available. No message-send, outbox, notification, presence or realtime protocol changes are intended.
 - **CodeAssist Build / Preview / device regression:** Pending user Pull and Build. Do not mark this change verified until user confirms.
+
+
+## Messaging Chat Screen performance and tick-shape refinement (Build 55; 2026-12-03)
+
+- The outgoing bubble's SENT state now draws the left-hand single-tick subpath extracted from the same legacy double-tick vector used by the restored Chat Screen double tick. DELIVERED/READ continue to draw the complete double tick; the legacy animated pending clock is unchanged.
+- Message-list refresh avoids assigning a new UI list when refreshed message data is equal to the current list.
+- Read-receipt updates are keyed to the latest incoming message ID and screen lifecycle rather than the entire messages list, preventing outgoing-message refreshes and receipt-only state changes from repeatedly issuing the same conversation-wide read PATCH.
+- Initial positioning uses a non-animated scroll once. Subsequent automatic scrolling animates only when the user was already near the bottom; reading older messages is no longer interrupted by incoming list updates.
+- Realtime message/receipt events are coalesced over a 300ms window. Presence-table events update presence only instead of triggering a full message-history and receipt reload.
+- No Chat List visuals, message sending/outbox, notification routing, authentication, Supabase schema, or RLS behavior changed.
+- **CodeAssist Build / device performance verification:** Pending user Pull and Build. Do not claim smoothness or runtime success until the user tests the new build.

@@ -50,6 +50,9 @@ private const val WHATSAPP_DOUBLE_TICK_PATH =
     "M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512z" +
     "zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z"
 
+private const val CHAT_BUBBLE_SINGLE_TICK_PATH =
+    "M11.071.653a.457.457 0 0 0-.304-.102.493.493 0 0 0-.381.178l-6.19 7.636-2.405-2.272a.463.463 0 0 0-.336-.146.47.47 0 0 0-.343.146l-.311.31a.445.445 0 0 0-.14.337c0 .136.047.25.14.343l2.996 2.996a.724.724 0 0 0 .501.203.697.697 0 0 0 .546-.266l6.646-8.417a.497.497 0 0 0 .108-.299.441.441 0 0 0-.19-.374l-.337-.273z"
+
 private const val CHAT_BUBBLE_DOUBLE_TICK_PATH =
     "M11.071.653a.457.457 0 0 0-.304-.102.493.493 0 0 0-.381.178l-6.19 7.636-2.405-2.272a.463.463 0 0 0-.336-.146.47.47 0 0 0-.343.146l-.311.31a.445.445 0 0 0-.14.337c0 .136.047.25.14.343l2.996 2.996a.724.724 0 0 0 .501.203.697.697 0 0 0 .546-.266l6.646-8.417a.497.497 0 0 0 .108-.299.441.441 0 0 0-.19-.374l-.337-.273zm3.621 0a.457.457 0 0 0-.304-.102.493.493 0 0 0-.381.178l-6.19 7.636-1.2-1.134-.636.784 1.491 1.491a.724.724 0 0 0 .501.203.697.697 0 0 0 .546-.266l6.646-8.417a.497.497 0 0 0 .108-.299.441.441 0 0 0-.19-.374l-.391-.273z"
 
@@ -198,21 +201,13 @@ private fun ChatBubbleMessageStatusIndicator(
             }
         }
         MessageDeliveryStatus.SENT -> {
+            val path = remember {
+                PathParser().parsePathString(CHAT_BUBBLE_SINGLE_TICK_PATH).toPath()
+            }
             Canvas(modifier) {
-                val path = Path().apply {
-                    moveTo(size.width * 0.10f, size.height * 0.53f)
-                    lineTo(size.width * 0.36f, size.height * 0.82f)
-                    lineTo(size.width * 0.91f, size.height * 0.14f)
+                scale(size.width / 16f, size.height / 11f, pivot = Offset.Zero) {
+                    drawPath(path = path, color = tickColor)
                 }
-                drawPath(
-                    path = path,
-                    color = tickColor,
-                    style = Stroke(
-                        width = (size.minDimension * 0.13f).coerceAtLeast(1f),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
-                )
             }
         }
         MessageDeliveryStatus.DELIVERED,

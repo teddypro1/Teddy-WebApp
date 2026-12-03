@@ -22,6 +22,7 @@ class MessagingRealtimeSubscription(
     private val conversationId: String,
     private val onMessagesChanged: () -> Unit,
     private val otherUserId: String? = null,
+    private val onPresenceChanged: () -> Unit = {},
     private val onTypingChanged: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     @Volatile private var currentSession = session
@@ -29,7 +30,15 @@ class MessagingRealtimeSubscription(
     @Volatile private var socket: WebSocket? = null
     @Volatile private var refreshing = false
     private val handler = Handler(Looper.getMainLooper())
+    private val debouncedMessageRefresh = Runnable {
+        if (!stopped) onMessagesChanged()
+    }
     private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
+
+    private fun scheduleMessageRefresh() {
+        handler.removeCallbacks(debouncedMessageRefresh)
+        handler.postDelayed(debouncedMessageRefresh, 300L)
+    }
     private var reconnectDelayMs = 2_000L
     private var heartbeatRef = 0
     @Volatile private var channelJoined = false
@@ -83,6 +92,7 @@ class MessagingRealtimeSubscription(
         channelJoined = false
         pendingTyping = null
         handler.removeCallbacks(heartbeat)
+        handler.removeCallbacks(debouncedMessageRefresh)
         socket?.close(1000, "Conversation screen closed")
         socket = null
         client.dispatcher.cancelAll()
@@ -148,7 +158,17 @@ class MessagingRealtimeSubscription(
                 try {
                     val message = JSONObject(text)
                     when (message.optString("event")) {
-                        "postgres_changes" -> handler.post { if (!stopped) onMessagesChanged() }
+                        "postgres_changes" -> {
+                            val table = message.optJSONObject("payload")
+                                ?.optJSONObject("data")
+                                ?.optString("table")
+                                .orEmpty()
+                            if (table == "user_presence") {
+                                handler.post { if (!stopped) onPresenceChanged() }
+                            } else {
+                                scheduleMessageRefresh()
+                            }
+                        }
                         "broadcast" -> {
                             val payload = message.optJSONObject("payload")
                             // Realtime server frames carry event + payload; the client-side
@@ -173,7 +193,7 @@ class MessagingRealtimeSubscription(
                                         pendingTyping = null
                                         sendTypingFrame(queued)
                                     }
-                                    handler.post { if (!stopped) onMessagesChanged() }
+                                    scheduleMessageRefresh()
                                 }
                             } else if (payload?.optString("status") == "error") {
                                 Log.w("TeddyMessagingRealtime", "Private channel join rejected: ${payload}")

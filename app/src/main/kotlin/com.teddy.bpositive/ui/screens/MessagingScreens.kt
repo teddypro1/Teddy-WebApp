@@ -334,6 +334,9 @@ fun MessagingChatScreen(
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
+    var hasInitialScroll by remember(conversationId, targetMessageId) { mutableStateOf(false) }
+    var shouldAutoScrollToBottom by remember(conversationId, targetMessageId) { mutableStateOf(false) }
+    val latestIncomingMessageId = messages.lastOrNull { it.senderId != session.userId }?.id
     val currentOnMessagesMarkedRead by androidx.compose.runtime.rememberUpdatedState(onMessagesMarkedRead)
 
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
@@ -356,11 +359,19 @@ fun MessagingChatScreen(
                 val preservedTarget = targetMessageId?.let { target ->
                     messages.firstOrNull { it.id == target || it.clientMessageId == target }
                 }
-                messages = (result.messages + listOfNotNull(preservedTarget))
+                val updatedMessages = (result.messages + listOfNotNull(preservedTarget))
                     .distinctBy { it.clientMessageId ?: it.id }
                     .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
+                if (updatedMessages != messages) {
+                    val layoutInfo = listState.layoutInfo
+                    val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                    val wasNearBottom = layoutInfo.totalItemsCount == 0 ||
+                        lastVisibleIndex >= layoutInfo.totalItemsCount - 2
+                    if (hasInitialScroll && wasNearBottom) shouldAutoScrollToBottom = true
+                    messages = updatedMessages
+                }
                 com.teddy.bpositive.data.MessagingRepository.cacheMessages(
-                    context, session.userId, conversationId, messages
+                    context, session.userId, conversationId, updatedMessages
                 )
                 status = result.message
             } else status = result.message
@@ -376,7 +387,6 @@ fun MessagingChatScreen(
 
     androidx.compose.runtime.LaunchedEffect(conversationId, targetMessageId) {
         refreshMessages()
-        refreshPresence()
         if (!targetMessageId.isNullOrBlank()) {
             com.teddy.bpositive.data.MessagingRepository.loadMessageById(
                 context, session, conversationId, targetMessageId
@@ -399,10 +409,9 @@ fun MessagingChatScreen(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(messages, isScreenResumed, conversationId, session.userId) {
-        val incomingMessageIds = messages
-            .filter { it.senderId != session.userId }
-            .map { it.id }
+    androidx.compose.runtime.LaunchedEffect(
+        latestIncomingMessageId, isScreenResumed, conversationId, session.userId
+    ) {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) return@LaunchedEffect
         if (isScreenResumed) {
             com.teddy.bpositive.data.MessagingRepository.markConversationMessagesRead(
@@ -412,11 +421,16 @@ fun MessagingChatScreen(
                 if (!result.success) status = result.message
                 else if (result.affectedRows > 0) currentOnMessagesMarkedRead()
             }
-        } else if (incomingMessageIds.isNotEmpty()) {
-            com.teddy.bpositive.data.MessagingRepository.markMessagesDelivered(
-                session, conversationId, incomingMessageIds
-            ) { result ->
-                if (!result.success) status = result.message
+        } else {
+            val incomingMessageIds = messages
+                .filter { it.senderId != session.userId }
+                .map { it.id }
+            if (incomingMessageIds.isNotEmpty()) {
+                com.teddy.bpositive.data.MessagingRepository.markMessagesDelivered(
+                    session, conversationId, incomingMessageIds
+                ) { result ->
+                    if (!result.success) status = result.message
+                }
             }
         }
     }
@@ -426,10 +440,8 @@ fun MessagingChatScreen(
             session = session,
             conversationId = conversationId,
             otherUserId = otherUserId,
-            onMessagesChanged = {
-                refreshMessages()
-                refreshPresence()
-            },
+            onMessagesChanged = { refreshMessages() },
+            onPresenceChanged = { refreshPresence() },
             onTypingChanged = { senderId, typing ->
                 if (senderId == otherUserId) {
                     isOtherTyping = typing
@@ -464,17 +476,30 @@ fun MessagingChatScreen(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(messages.size, targetMessageId) {
+    androidx.compose.runtime.LaunchedEffect(
+        messages.size, targetMessageId, shouldAutoScrollToBottom
+    ) {
         if (messages.isEmpty()) return@LaunchedEffect
-        if (targetMessageId.isNullOrBlank() || hasScrolledToTarget) {
-            listState.animateScrollToItem(messages.lastIndex)
-        } else {
-            val targetIndex = messages.indexOfFirst {
+        val targetIndex = if (!targetMessageId.isNullOrBlank() && !hasScrolledToTarget) {
+            messages.indexOfFirst {
                 it.id == targetMessageId || it.clientMessageId == targetMessageId
             }
-            if (targetIndex >= 0) {
-                listState.animateScrollToItem(targetIndex)
+        } else -1
+        when {
+            targetIndex >= 0 -> {
+                listState.scrollToItem(targetIndex)
                 hasScrolledToTarget = true
+                hasInitialScroll = true
+                shouldAutoScrollToBottom = false
+            }
+            !hasInitialScroll -> {
+                listState.scrollToItem(messages.lastIndex)
+                hasInitialScroll = true
+                shouldAutoScrollToBottom = false
+            }
+            shouldAutoScrollToBottom -> {
+                listState.animateScrollToItem(messages.lastIndex)
+                shouldAutoScrollToBottom = false
             }
         }
     }
