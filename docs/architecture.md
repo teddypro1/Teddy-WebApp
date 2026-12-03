@@ -110,5 +110,6 @@ When implementation changes, update this document from verified live source and 
 - Removed a redundant first cache write during successful history loading; the merged server + pending list is persisted once.
 - Receipt history loading is scoped to the newest message page by message IDs instead of fetching every receipt in the conversation.
 - LazyColumn message rows now declare stable incoming/outgoing content types to improve item reuse, and message timestamp formatting reuses a formatter rather than allocating one per composed row.
+- Chat entry renders in-memory messages immediately while encrypted disk-cache loading runs asynchronously; message enqueue and pending-outbox reads are also off-main-thread. Overlapping history refreshes are coalesced into at most one trailing refresh rather than allowing concurrent duplicate fetches.
 - No UI styling/layout, Chat List visuals, message send protocol, offline outbox semantics, notifications, authentication, Supabase schema, or RLS behavior was intentionally changed.
 - **CodeAssist Build / device performance verification:** Pending user Pull and Build. Measure chat-open latency, long-history scroll smoothness, send responsiveness, and receipt updates on device.
