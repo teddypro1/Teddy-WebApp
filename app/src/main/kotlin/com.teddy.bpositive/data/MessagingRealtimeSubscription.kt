@@ -32,6 +32,8 @@ class MessagingRealtimeSubscription(
     private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     private var reconnectDelayMs = 2_000L
     private var heartbeatRef = 0
+    @Volatile private var channelJoined = false
+    @Volatile private var pendingTyping: Boolean? = null
 
     private val heartbeat = object : Runnable {
         override fun run() {
@@ -50,18 +52,25 @@ class MessagingRealtimeSubscription(
     }
 
     fun sendTyping(isTyping: Boolean) {
+        if (!channelJoined) {
+            pendingTyping = isTyping
+            return
+        }
+        sendTypingFrame(isTyping)
+    }
+
+    private fun sendTypingFrame(isTyping: Boolean) {
         val userId = currentSession.userId ?: return
-        val payload = JSONObject()
-            .put("type", "broadcast")
-            .put("event", "typing")
-            .put("payload", JSONObject()
-                .put("user_id", userId)
-                .put("is_typing", isTyping))
         socket?.send(
             JSONObject()
                 .put("topic", "realtime:messaging:conversation:$conversationId")
                 .put("event", "broadcast")
-                .put("payload", payload)
+                .put("payload", JSONObject()
+                    .put("type", "broadcast")
+                    .put("event", "typing")
+                    .put("payload", JSONObject()
+                        .put("user_id", userId)
+                        .put("is_typing", isTyping)))
                 .put("ref", "typing-${System.nanoTime()}")
                 .put("join_ref", "1")
                 .toString()
@@ -70,6 +79,8 @@ class MessagingRealtimeSubscription(
 
     fun stop() {
         stopped = true
+        channelJoined = false
+        pendingTyping = null
         handler.removeCallbacks(heartbeat)
         socket?.close(1000, "Conversation screen closed")
         socket = null
@@ -87,6 +98,7 @@ class MessagingRealtimeSubscription(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (stopped) { webSocket.close(1000, "Stopped"); return }
                 socket = webSocket
+                channelJoined = false
                 reconnectDelayMs = 2_000L
                 val postgresChanges = JSONArray()
                     .put(
@@ -137,9 +149,9 @@ class MessagingRealtimeSubscription(
                         "postgres_changes" -> handler.post { if (!stopped) onMessagesChanged() }
                         "broadcast" -> {
                             val payload = message.optJSONObject("payload")
-                            if (payload?.optString("type") == "broadcast" &&
-                                payload.optString("event") == "typing"
-                            ) {
+                            // Realtime server frames carry event + payload; the client-side
+                            // "type" marker is not guaranteed to be echoed back.
+                            if (payload?.optString("event") == "typing") {
                                 val typing = payload.optJSONObject("payload")
                                 val senderId = typing?.optString("user_id").orEmpty()
                                 if (senderId.isNotBlank() && senderId != currentSession.userId) {
@@ -153,6 +165,11 @@ class MessagingRealtimeSubscription(
                             if (payload?.optString("status") == "ok") {
                                 reconnectDelayMs = 2_000L
                                 if (message.optString("ref") == "1") {
+                                    channelJoined = true
+                                    pendingTyping?.let { queued ->
+                                        pendingTyping = null
+                                        sendTypingFrame(queued)
+                                    }
                                     handler.post { if (!stopped) onMessagesChanged() }
                                 }
                             } else if (payload?.optString("status") == "error") {
@@ -172,12 +189,14 @@ class MessagingRealtimeSubscription(
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 handler.removeCallbacks(heartbeat)
+                channelJoined = false
                 if (socket === webSocket) socket = null
                 scheduleReconnect()
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 handler.removeCallbacks(heartbeat)
+                channelJoined = false
                 if (socket === webSocket) socket = null
                 if (response?.code == 401) refreshAndReconnect(active) else scheduleReconnect()
             }

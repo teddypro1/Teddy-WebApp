@@ -24,8 +24,14 @@ object ChatNotificationRepository {
                     .addHeader("Content-Type", "application/json")
                     .post(payload).build()
                 client.newCall(request).execute().use { response ->
+                    val responseBody = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
-                        Log.w("TeddyChatFCM", "Chat push request failed with HTTP ${response.code}")
+                        Log.w(
+                            "TeddyChatFCM",
+                            "Chat push request failed with HTTP ${response.code}: ${responseBody.take(240)}"
+                        )
+                    } else {
+                        Log.i("TeddyChatFCM", "Chat push handoff completed: ${responseBody.take(240)}")
                     }
                 }
             } catch (error: Exception) {

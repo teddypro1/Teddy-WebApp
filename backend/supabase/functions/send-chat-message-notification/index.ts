@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
 import { importPKCS8, SignJWT } from "npm:jose@5.9.6";
 
 const corsHeaders = {
@@ -36,7 +37,9 @@ Deno.serve(async (req: Request) => {
     });
     if (!authResponse.ok) return json({ error: "Invalid or expired user session." }, 401);
     const user = await authResponse.json();
-    if (typeof user?.id !== "string") return json({ error: "Authenticated user could not be verified." }, 401);
+    if (typeof user?.id !== "string") {
+      return json({ error: "Authenticated user could not be verified." }, 401);
+    }
 
     const input = await req.json().catch(() => null);
     const messageId = typeof input?.message_id === "string" ? input.message_id : "";
@@ -44,58 +47,71 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Invalid message ID." }, 400);
     }
 
-    const adminHeaders = { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` };
-    const messageUrl = new URL(`${supabaseUrl}/rest/v1/messages`);
-    messageUrl.searchParams.set("select", "id,conversation_id,sender_id,body,deleted_at");
-    messageUrl.searchParams.set("id", `eq.${messageId}`);
-    messageUrl.searchParams.set("limit", "1");
-    const messageResponse = await fetch(messageUrl, { headers: adminHeaders });
-    if (!messageResponse.ok) return json({ error: "Could not verify the message." }, 502);
-    const messageRows = await messageResponse.json();
-    const message = Array.isArray(messageRows) ? messageRows[0] : null;
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { data: message, error: messageError } = await admin
+      .from("messages")
+      .select("id,conversation_id,sender_id,body,deleted_at")
+      .eq("id", messageId)
+      .maybeSingle();
+    if (messageError) {
+      console.error("Chat notification message lookup failed:", messageError.code, messageError.message);
+      return json({ error: "Could not verify the message.", stage: "message_lookup" }, 502);
+    }
     if (!message || message.sender_id !== user.id || message.deleted_at || typeof message.body !== "string") {
       return json({ error: "Message not found or not owned by the authenticated sender." }, 403);
     }
 
-    const memberUrl = new URL(`${supabaseUrl}/rest/v1/conversation_members`);
-    memberUrl.searchParams.set("select", "user_id");
-    memberUrl.searchParams.set("conversation_id", `eq.${message.conversation_id}`);
-    memberUrl.searchParams.set("membership_state", "eq.active");
-    memberUrl.searchParams.set("user_id", `neq.${user.id}`);
-    const memberResponse = await fetch(memberUrl, { headers: adminHeaders });
-    if (!memberResponse.ok) return json({ error: "Could not load message recipients." }, 502);
-    const memberRows = await memberResponse.json();
-    const recipientIds = [...new Set((Array.isArray(memberRows) ? memberRows : [])
-      .map((row: any) => row?.user_id)
-      .filter((id: unknown): id is string => typeof id === "string"))];
-    if (recipientIds.length === 0) return json({ success: true, sent: 0, total: 0 });
-
-    const tokenUrl = new URL(`${supabaseUrl}/rest/v1/device_tokens`);
-    tokenUrl.searchParams.set("select", "id,user_id,fcm_token");
-    tokenUrl.searchParams.set("platform", "eq.android");
-    tokenUrl.searchParams.set("user_id", `in.(${recipientIds.join(",")})`);
-    const tokenResponse = await fetch(tokenUrl, { headers: adminHeaders });
-    if (!tokenResponse.ok) return json({ error: "Could not load recipient devices." }, 502);
-    const devices = await tokenResponse.json();
-    if (!Array.isArray(devices) || devices.length === 0) {
-      return json({ success: true, sent: 0, total: 0 });
+    const { data: members, error: memberError } = await admin
+      .from("conversation_members")
+      .select("user_id")
+      .eq("conversation_id", message.conversation_id)
+      .eq("membership_state", "active")
+      .neq("user_id", user.id);
+    if (memberError) {
+      console.error("Chat notification recipient lookup failed:", memberError.code, memberError.message);
+      return json({ error: "Could not load message recipients.", stage: "recipient_lookup" }, 502);
     }
 
-    const profileUrl = new URL(`${supabaseUrl}/rest/v1/profiles`);
-    profileUrl.searchParams.set("select", "full_name");
-    profileUrl.searchParams.set("id", `eq.${user.id}`);
-    profileUrl.searchParams.set("limit", "1");
-    const profileResponse = await fetch(profileUrl, { headers: adminHeaders });
-    const profileRows = profileResponse.ok ? await profileResponse.json() : [];
-    const senderName = Array.isArray(profileRows) && typeof profileRows[0]?.full_name === "string"
-      ? profileRows[0].full_name
+    const recipientIds = [...new Set((members ?? [])
+      .map((row: { user_id: string }) => row.user_id)
+      .filter((id: unknown): id is string => typeof id === "string"))];
+    if (recipientIds.length === 0) return json({ success: true, sent: 0, total: 0, failed: 0 });
+
+    const { data: devices, error: deviceError } = await admin
+      .from("device_tokens")
+      .select("id,user_id,fcm_token")
+      .eq("platform", "android")
+      .in("user_id", recipientIds);
+    if (deviceError) {
+      console.error("Chat notification device lookup failed:", deviceError.code, deviceError.message);
+      return json({ error: "Could not load recipient devices.", stage: "device_lookup" }, 502);
+    }
+    if (!devices || devices.length === 0) {
+      console.log("No registered Android devices for chat recipients.", { recipient_count: recipientIds.length });
+      return json({ success: true, sent: 0, total: 0, failed: 0 });
+    }
+
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("full_name")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profileError) console.warn("Sender profile lookup failed; using fallback name:", profileError.code);
+    const senderName = typeof profile?.full_name === "string" && profile.full_name.trim()
+      ? profile.full_name.trim()
       : "New message";
 
     const serviceAccount = JSON.parse(serviceAccountRaw);
     const projectId = serviceAccount.project_id;
     const clientEmail = serviceAccount.client_email;
     const privateKey = serviceAccount.private_key;
-    if (!projectId || !clientEmail || !privateKey) return json({ error: "Firebase credentials are incomplete." }, 500);
+    if (!projectId || !clientEmail || !privateKey) {
+      console.error("Firebase service account JSON is missing required fields.");
+      return json({ error: "Firebase server configuration is incomplete." }, 500);
+    }
 
     const key = await importPKCS8(privateKey, "RS256");
     const now = Math.floor(Date.now() / 1000);
@@ -114,59 +130,106 @@ Deno.serve(async (req: Request) => {
         assertion,
       }),
     });
-    const oauthData = await oauthResponse.json();
+    const oauthData = await oauthResponse.json().catch(() => ({}));
     if (!oauthResponse.ok || !oauthData.access_token) {
       console.error("Firebase OAuth failed:", oauthData.error ?? "unknown");
-      return json({ error: "Could not obtain Firebase access token." }, 502);
+      return json({ error: "Could not obtain Firebase access token.", stage: "firebase_oauth" }, 502);
     }
 
     const title = senderName.slice(0, 100);
     const body = message.body.slice(0, 500);
-    const results = await Promise.all(devices.map(async (device: any) => {
-      const response = await fetch(
-        `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${oauthData.access_token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            message: {
-              token: device.fcm_token,
-              data: {
-                type: "chat_message",
-                title,
-                body,
-                message_id: message.id,
-                conversation_id: message.conversation_id,
-                sender_id: user.id,
-                sender_name: senderName,
-              },
-              android: { priority: "HIGH", ttl: "86400s" },
+    const results = await Promise.all(devices.map(async (device: {
+      id: string; user_id: string; fcm_token: string;
+    }) => {
+      try {
+        const response = await fetch(
+          `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${oauthData.access_token}`,
+              "Content-Type": "application/json",
             },
-          }),
-        },
-      );
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => ({}));
-        const fcmCode = errorBody?.error?.details?.find((item: any) =>
-          item?.["@type"] === "type.googleapis.com/google.firebase.fcm.v1.FcmError"
-        )?.errorCode;
-        if (fcmCode === "UNREGISTERED") {
-          await fetch(
-            `${supabaseUrl}/rest/v1/device_tokens?id=eq.${encodeURIComponent(device.id)}`,
-            { method: "DELETE", headers: adminHeaders },
-          ).catch(() => undefined);
+            body: JSON.stringify({
+              message: {
+                token: device.fcm_token,
+                notification: { title, body },
+                data: {
+                  type: "chat_message",
+                  title,
+                  body,
+                  message_id: message.id,
+                  conversation_id: message.conversation_id,
+                  sender_id: user.id,
+                  sender_name: senderName,
+                },
+                android: {
+                  priority: "HIGH",
+                  ttl: "86400s",
+                  notification: { channel_id: "teddy_webapp_general" },
+                },
+              },
+            }),
+          },
+        );
+        const fcmBody = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const fcmCode = fcmBody?.error?.details?.find((item: any) =>
+            item?.["@type"] === "type.googleapis.com/google.firebase.fcm.v1.FcmError"
+          )?.errorCode ?? fcmBody?.error?.status ?? "FCM_SEND_FAILED";
+          console.error("FCM chat delivery failed:", {
+            user_id: device.user_id,
+            http_status: response.status,
+            error_code: fcmCode,
+            message: String(fcmBody?.error?.message ?? "").slice(0, 180),
+          });
+          if (fcmCode === "UNREGISTERED") {
+            const { error: deleteError } = await admin.from("device_tokens").delete().eq("id", device.id);
+            if (deleteError) console.warn("Could not remove stale FCM token:", deleteError.code);
+          }
+          return false;
         }
+
+        // FCM accepted the high-priority notification for this recipient device.
+        // Mark the recipient receipt once; opening the chat will add read_at later.
+        const { error: receiptError } = await admin.from("message_receipts")
+          .update({ delivered_at: new Date().toISOString() })
+          .eq("message_id", message.id)
+          .eq("conversation_id", message.conversation_id)
+          .eq("user_id", device.user_id)
+          .is("delivered_at", null);
+        if (receiptError) {
+          console.error("FCM accepted but delivered receipt update failed:", {
+            user_id: device.user_id,
+            code: receiptError.code,
+            message: receiptError.message,
+          });
+        }
+        return true;
+      } catch (error) {
+        console.error("FCM chat send threw an error:", {
+          user_id: device.user_id,
+          message: error instanceof Error ? error.message : "Unknown error",
+        });
+        return false;
       }
-      return response.ok;
     }));
 
     const sent = results.filter(Boolean).length;
-    return json({ success: true, sent, total: devices.length, failed: devices.length - sent });
+    const failed = results.length - sent;
+    console.log("Chat FCM send completed.", {
+      message_id: message.id,
+      recipient_count: recipientIds.length,
+      device_count: devices.length,
+      sent,
+      failed,
+    });
+    return json({ success: sent > 0, sent, total: devices.length, failed });
   } catch (error) {
     console.error("Chat notification error:", error);
-    return json({ error: "Unexpected server error while sending chat notifications." }, 500);
+    return json({
+      error: "Unexpected server error while sending chat notifications.",
+      detail: error instanceof Error ? error.message.slice(0, 180) : "Unknown error",
+    }, 500);
   }
 });

@@ -42,6 +42,20 @@ object MessagingHomeRepository {
         val lastSeenAt: String?
     )
 
+    private val conversationCache = mutableMapOf<String, List<ConversationSummary>>()
+
+    @Synchronized
+    fun cachedConversations(userId: String?): List<ConversationSummary>? {
+        if (userId.isNullOrBlank()) return null
+        return conversationCache[userId]
+    }
+
+    @Synchronized
+    fun cacheConversations(userId: String?, conversations: List<ConversationSummary>) {
+        if (userId.isNullOrBlank()) return
+        conversationCache[userId] = conversations.toList()
+    }
+
     fun loadConversations(
         session: SupabaseSessionManager.Session,
         onResult: (Result) -> Unit

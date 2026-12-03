@@ -77,15 +77,18 @@ fun MessagingHomeScreen(
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
 ) {
     var conversations by remember(session.userId) {
-        mutableStateOf<List<MessagingHomeRepository.ConversationSummary>>(emptyList())
+        mutableStateOf(MessagingHomeRepository.cachedConversations(session.userId).orEmpty())
     }
-    var isLoadingConversations by remember(session.userId) { mutableStateOf(true) }
+    var isLoadingConversations by remember(session.userId) {
+        mutableStateOf(MessagingHomeRepository.cachedConversations(session.userId) == null)
+    }
     var conversationStatus by remember(session.userId) { mutableStateOf("") }
 
     fun refreshConversations() {
         MessagingHomeRepository.loadConversations(session) { result ->
             if (result.success) {
                 conversations = result.conversations
+                MessagingHomeRepository.cacheConversations(session.userId, result.conversations)
                 conversationStatus = result.message
             } else {
                 conversationStatus = result.message
@@ -95,8 +98,11 @@ fun MessagingHomeScreen(
     }
 
     androidx.compose.runtime.LaunchedEffect(session.userId) {
-        isLoadingConversations = true
         refreshConversations()
+        while (true) {
+            kotlinx.coroutines.delay(45_000L)
+            refreshConversations()
+        }
     }
 
     androidx.compose.runtime.DisposableEffect(session.userId, session.accessToken) {
@@ -279,8 +285,18 @@ fun MessagingChatScreen(
     onBack: () -> Unit
 ) {
     var messageText by remember { mutableStateOf("") }
-    var messages by remember { mutableStateOf<List<com.teddy.bpositive.data.MessagingRepository.Message>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var messages by remember(session.userId, conversationId) {
+        mutableStateOf(
+            com.teddy.bpositive.data.MessagingRepository
+                .cachedMessages(session.userId, conversationId).orEmpty()
+        )
+    }
+    var isLoading by remember(session.userId, conversationId) {
+        mutableStateOf(
+            com.teddy.bpositive.data.MessagingRepository
+                .cachedMessages(session.userId, conversationId) == null
+        )
+    }
     var isSending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var presenceStatus by remember { mutableStateOf("") }
@@ -316,6 +332,9 @@ fun MessagingChatScreen(
         com.teddy.bpositive.data.MessagingRepository.loadMessages(session, conversationId) { result ->
             if (result.success) {
                 messages = result.messages
+                com.teddy.bpositive.data.MessagingRepository.cacheMessages(
+                    session.userId, conversationId, result.messages
+                )
                 status = result.message
             } else status = result.message
             isLoading = false
@@ -329,9 +348,16 @@ fun MessagingChatScreen(
     }
 
     androidx.compose.runtime.LaunchedEffect(conversationId) {
-        isLoading = true
         refreshMessages()
         refreshPresence()
+    }
+
+    androidx.compose.runtime.LaunchedEffect(otherUserId, isScreenResumed) {
+        if (!isScreenResumed) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(20_000L)
+            refreshPresence()
+        }
     }
 
     androidx.compose.runtime.LaunchedEffect(messages, isScreenResumed, conversationId, session.userId) {
