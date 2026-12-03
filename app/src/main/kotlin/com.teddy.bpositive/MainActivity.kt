@@ -1581,6 +1581,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         conversationId = chatConversationId,
                         displayName = activeChatProfile?.fullName.orEmpty(),
                         username = activeChatProfile?.username.orEmpty(),
+                        avatarUrl = activeChatProfile?.avatarUrl,
                         onBack = {
                             showChatScreen = false
                             sampleChatName = null

@@ -198,6 +198,7 @@ fun MessagingChatScreen(
     conversationId: String,
     displayName: String,
     username: String,
+    avatarUrl: String? = null,
     onBack: () -> Unit
 ) {
     var messageText by remember { mutableStateOf("") }
@@ -241,25 +242,11 @@ fun MessagingChatScreen(
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    TextButton(onClick = onBack) { Text("‹ Back", fontSize = 16.sp) }
-                    Box(
-                        modifier = Modifier.size(42.dp).background(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape
-                        ),
-                        contentAlignment = Alignment.Center
-                    ) { Text(displayName.take(1).uppercase(), fontWeight = FontWeight.Bold) }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(displayName, fontWeight = FontWeight.SemiBold)
-                        Text("@$username", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+            ChatHeader(
+                displayName = displayName,
+                avatarUrl = avatarUrl,
+                onBack = onBack
+            )
 
             if (isLoading && messages.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
