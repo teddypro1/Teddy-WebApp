@@ -46,7 +46,7 @@ import com.teddy.bpositive.ui.screens.messaging.chatlist.ConversationList
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeader
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatWallpaper
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatMessageArea
-import com.teddy.bpositive.ui.screens.messaging.chat.IncomingMessageBubbleShape
+import com.teddy.bpositive.ui.screens.messaging.chat.IncomingMessageBubble
 
 @Composable
 fun MessagingHomeScreen(
@@ -285,34 +285,37 @@ fun MessagingChatScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.84f)
-                                    .background(
-                                        if (mine) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
-                                        else MaterialTheme.colorScheme.surface,
-                                        if (mine) {
+                            if (mine) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.84f)
+                                        .background(
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
                                             RoundedCornerShape(
                                                 topStart = 16.dp, topEnd = 16.dp,
                                                 bottomStart = 16.dp, bottomEnd = 4.dp
                                             )
-                                        } else {
-                                            IncomingMessageBubbleShape()
-                                        }
+                                        )
+                                        .padding(
+                                            start = 13.dp,
+                                            end = 13.dp,
+                                            top = 9.dp,
+                                            bottom = 9.dp
+                                        )
+                                ) {
+                                    Text(message.body, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                                    Text(
+                                        message.createdAt.replace("T", " ").take(16),
+                                        modifier = Modifier.align(Alignment.End).padding(top = 4.dp),
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    .padding(
-                                        start = if (mine) 13.dp else 21.dp,
-                                        end = 13.dp,
-                                        top = 9.dp,
-                                        bottom = 9.dp
-                                    )
-                            ) {
-                                Text(message.body, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                                Text(
-                                    message.createdAt.replace("T", " ").take(16),
-                                    modifier = Modifier.align(Alignment.End).padding(top = 4.dp),
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            } else {
+                                IncomingMessageBubble(
+                                    message = message.body,
+                                    timestamp = message.createdAt.replace("T", " ").take(16),
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
