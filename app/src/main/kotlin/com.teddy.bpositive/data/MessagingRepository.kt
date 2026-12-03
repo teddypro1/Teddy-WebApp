@@ -57,6 +57,12 @@ object MessagingRepository {
     private val messageCache = mutableMapOf<String, List<Message>>()
 
     @Synchronized
+    fun inMemoryCachedMessages(userId: String?, conversationId: String): List<Message>? {
+        if (userId.isNullOrBlank() || conversationId.isBlank()) return null
+        return messageCache["$userId|$conversationId"]
+    }
+
+    @Synchronized
     fun cachedMessages(
         context: Context,
         userId: String?,
@@ -70,6 +76,22 @@ object MessagingRepository {
         }.getOrNull()
         if (stored != null) messageCache[cacheKey] = stored
         return stored
+    }
+
+    fun loadCachedMessagesAsync(
+        context: Context,
+        userId: String?,
+        conversationId: String,
+        onResult: (List<Message>?) -> Unit
+    ) {
+        if (userId.isNullOrBlank() || conversationId.isBlank()) {
+            mainHandler.post { onResult(null) }
+            return
+        }
+        messagePersistenceExecutor.execute {
+            val cached = cachedMessages(context.applicationContext, userId, conversationId)
+            mainHandler.post { onResult(cached) }
+        }
     }
 
     @Synchronized
@@ -101,32 +123,54 @@ object MessagingRepository {
         onResult: (Result) -> Unit
     ) {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
-            val cached = cachedMessages(context, session.userId, conversationId)
-            onResult(
-                Result(
-                    success = true,
-                    messages = cached.orEmpty(),
-                    message = if (cached == null) "Offline. No saved messages are available on this device." else ""
-                )
-            )
+            val memoryCached = inMemoryCachedMessages(session.userId, conversationId)
+            if (memoryCached != null) {
+                onResult(Result(true, memoryCached, ""))
+            } else {
+                messagePersistenceExecutor.execute {
+                    val cached = cachedMessages(context.applicationContext, session.userId, conversationId)
+                    mainHandler.post {
+                        onResult(
+                            Result(
+                                success = true,
+                                messages = cached.orEmpty(),
+                                message = if (cached == null) "Offline. No saved messages are available on this device." else ""
+                            )
+                        )
+                    }
+                }
+            }
             return
         }
         requestWithRefresh(session, false, { result ->
             if (result.success) {
-                val pending = session.userId?.let { userId ->
-                    runCatching {
-                        MessagingLocalStore.pendingMessages(context, userId, conversationId)
-                    }.getOrDefault(emptyList())
-                }.orEmpty()
-                val merged = (result.messages + pending)
-                    .distinctBy { it.clientMessageId ?: it.id }
-                    .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
-                cacheMessages(context, session.userId, conversationId, merged)
-                onResult(result.copy(messages = merged))
+                messagePersistenceExecutor.execute {
+                    val pending = session.userId?.let { userId ->
+                        runCatching {
+                            MessagingLocalStore.pendingMessages(context.applicationContext, userId, conversationId)
+                        }.getOrDefault(emptyList())
+                    }.orEmpty()
+                    val merged = (result.messages + pending)
+                        .distinctBy { it.clientMessageId ?: it.id }
+                        .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
+                    mainHandler.post {
+                        cacheMessages(context, session.userId, conversationId, merged)
+                        onResult(result.copy(messages = merged))
+                    }
+                }
             } else {
-                val cached = cachedMessages(context, session.userId, conversationId)
-                if (cached != null) onResult(Result(true, cached, ""))
-                else onResult(result)
+                val memoryCached = inMemoryCachedMessages(session.userId, conversationId)
+                if (memoryCached != null) {
+                    onResult(Result(true, memoryCached, ""))
+                } else {
+                    messagePersistenceExecutor.execute {
+                        val cached = cachedMessages(context.applicationContext, session.userId, conversationId)
+                        mainHandler.post {
+                            if (cached != null) onResult(Result(true, cached, ""))
+                            else onResult(result)
+                        }
+                    }
+                }
             }
         }) { active ->
             val encodedId = URLEncoder.encode(conversationId, "UTF-8")
