@@ -305,7 +305,7 @@ fun MessagingChatScreen(
     var realtimeSubscription by remember(conversationId) {
         mutableStateOf<com.teddy.bpositive.data.MessagingRealtimeSubscription?>(null)
     }
-    val lifecycleOwner = context as? androidx.lifecycle.LifecycleOwner
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var isScreenResumed by remember(lifecycleOwner) {
         mutableStateOf(
             lifecycleOwner?.lifecycle?.currentState
@@ -354,6 +354,7 @@ fun MessagingChatScreen(
 
     androidx.compose.runtime.LaunchedEffect(otherUserId, isScreenResumed) {
         if (!isScreenResumed) return@LaunchedEffect
+        refreshPresence()
         while (true) {
             kotlinx.coroutines.delay(20_000L)
             refreshPresence()

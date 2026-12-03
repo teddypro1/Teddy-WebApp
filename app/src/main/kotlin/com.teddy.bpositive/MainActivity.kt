@@ -169,7 +169,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var isCheckingSession by remember { mutableStateOf(true) }
     var activeSession by remember { mutableStateOf<SupabaseSessionManager.Session?>(null) }
 
-    val presenceLifecycleOwner = context as? androidx.lifecycle.LifecycleOwner
+    val presenceLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(presenceLifecycleOwner, activeSession?.userId, activeSession?.accessToken) {
         val session = activeSession
         val owner = presenceLifecycleOwner
@@ -178,7 +178,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 when (event) {
                     androidx.lifecycle.Lifecycle.Event.ON_RESUME ->
                         com.teddy.bpositive.data.UserPresenceManager.start(session)
-                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE,
                     androidx.lifecycle.Lifecycle.Event.ON_STOP ->
                         com.teddy.bpositive.data.UserPresenceManager.stop(session)
                     else -> Unit
