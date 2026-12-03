@@ -315,7 +315,7 @@ fun MessagingChatScreen(
                                 IncomingMessageBubble(
                                     message = message.body,
                                     timestamp = message.createdAt.replace("T", " ").take(16),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
                                 )
                             }
                         }
