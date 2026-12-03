@@ -55,8 +55,7 @@ fun ChatMessageArea(modifier: Modifier = Modifier) {
 
         IncomingMessageBubble(
             message = "Swipe left or right to preview more themes 🎨✨",
-            timestamp = "4:34 PM",
-            modifier = Modifier.fillMaxWidth()
+            timestamp = "4:34 PM"
         )
 
         Spacer(modifier = Modifier.height(8.dp))
