@@ -101,3 +101,14 @@ When implementation changes, update this document from verified live source and 
 - Realtime message/receipt events are coalesced over a 300ms window. Presence-table events update presence only instead of triggering a full message-history and receipt reload.
 - No Chat List visuals, message sending/outbox, notification routing, authentication, Supabase schema, or RLS behavior changed.
 - **CodeAssist Build / device performance verification:** Pending user Pull and Build. Do not claim smoothness or runtime success until the user tests the new build.
+
+
+## Messaging runtime UX optimization (Build 56; 2026-12-03)
+
+- Message history cache writes and successful outbox acknowledgement persistence now run on a dedicated single-thread worker, keeping SQLite and Android Keystore encryption work off the Compose main thread. The worker preserves write ordering.
+- The in-memory message cache is checked before disk, and unchanged message lists are not re-encrypted and written again.
+- Removed a redundant first cache write during successful history loading; the merged server + pending list is persisted once.
+- Receipt history loading is scoped to the newest message page by message IDs instead of fetching every receipt in the conversation.
+- LazyColumn message rows now declare stable incoming/outgoing content types to improve item reuse, and message timestamp formatting reuses a formatter rather than allocating one per composed row.
+- No UI styling/layout, Chat List visuals, message send protocol, offline outbox semantics, notifications, authentication, Supabase schema, or RLS behavior was intentionally changed.
+- **CodeAssist Build / device performance verification:** Pending user Pull and Build. Measure chat-open latency, long-history scroll smoothness, send responsiveness, and receipt updates on device.
