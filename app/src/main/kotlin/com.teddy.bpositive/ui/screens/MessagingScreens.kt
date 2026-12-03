@@ -334,6 +334,8 @@ fun MessagingChatScreen(
         )
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var isRefreshingMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
+    var refreshRequestedWhileLoading by remember(session.userId, conversationId) { mutableStateOf(false) }
     var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
     var hasInitialScroll by remember(conversationId, targetMessageId) { mutableStateOf(false) }
     var shouldAutoScrollToBottom by remember(conversationId, targetMessageId) { mutableStateOf(false) }
@@ -355,6 +357,11 @@ fun MessagingChatScreen(
     }
 
     fun refreshMessages() {
+        if (isRefreshingMessages) {
+            refreshRequestedWhileLoading = true
+            return
+        }
+        isRefreshingMessages = true
         com.teddy.bpositive.data.MessagingRepository.loadMessages(context, session, conversationId) { result ->
             if (result.success) {
                 val preservedTarget = targetMessageId?.let { target ->
@@ -377,6 +384,11 @@ fun MessagingChatScreen(
                 status = result.message
             } else status = result.message
             isLoading = false
+            isRefreshingMessages = false
+            if (refreshRequestedWhileLoading) {
+                refreshRequestedWhileLoading = false
+                refreshMessages()
+            }
         }
     }
 
