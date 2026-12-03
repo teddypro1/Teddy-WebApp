@@ -196,9 +196,9 @@ fun ConversationListItem(
                         modifier = Modifier
                             .padding(start = 6.dp)
                             .height(20.dp)
-                            .widthIn(min = 20.dp)
                             .background(ConversationUnreadGreen, CircleShape)
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 6.dp)
+                            .widthIn(min = 20.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
