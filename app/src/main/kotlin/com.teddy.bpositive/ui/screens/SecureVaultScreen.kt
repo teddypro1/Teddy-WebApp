@@ -1,5 +1,6 @@
 package com.teddy.bpositive.ui.screens
 
+import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -8,9 +9,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -179,7 +180,7 @@ fun SecureVaultScreen(
                     Text(recoveryKey, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                     OutlinedButton(onClick = {
                         auditScope.launch {
-                            clipboard.setText(AnnotatedString(recoveryKey))
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Recovery Key", recoveryKey)))
                             status = "Recovery Key copied. Store it safely."
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text("Copy Recovery Key") }
