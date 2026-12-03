@@ -82,51 +82,40 @@ private fun MessageBubble(
     Column(
         modifier = Modifier
             .widthIn(max = 300.dp)
-            .drawBehind {
-                val tailWidth = 8.dp.toPx()
-                val tailHeight = 10.dp.toPx()
-                val radius = 9.dp.toPx()
-                val path = ComposePath().apply {
-                    if (outgoing) {
-                        moveTo(0f, 0f)
-                        lineTo(size.width - tailWidth, 0f)
-                        lineTo(size.width, tailHeight)
-                        lineTo(size.width, size.height - radius)
-                        quadraticTo(
-                            size.width,
-                            size.height,
-                            size.width - radius,
-                            size.height
-                        )
-                        lineTo(radius, size.height)
-                        quadraticTo(0f, size.height, 0f, size.height - radius)
-                        lineTo(0f, radius)
-                        quadraticTo(0f, 0f, radius, 0f)
-                    } else {
-                        moveTo(tailWidth, 0f)
-                        lineTo(size.width - radius, 0f)
-                        quadraticTo(size.width, 0f, size.width, radius)
-                        lineTo(size.width, size.height - radius)
-                        quadraticTo(
-                            size.width,
-                            size.height,
-                            size.width - radius,
-                            size.height
-                        )
-                        lineTo(radius, size.height)
-                        quadraticTo(0f, size.height, 0f, size.height - radius)
-                        lineTo(0f, tailHeight)
-                        lineTo(tailWidth, 0f)
+            .then(
+                if (outgoing) {
+                    Modifier.drawBehind {
+                        val tailWidth = 8.dp.toPx()
+                        val tailHeight = 10.dp.toPx()
+                        val radius = 9.dp.toPx()
+                        val path = ComposePath().apply {
+                            moveTo(0f, 0f)
+                            lineTo(size.width - tailWidth, 0f)
+                            lineTo(size.width, tailHeight)
+                            lineTo(size.width, size.height - radius)
+                            quadraticTo(
+                                size.width,
+                                size.height,
+                                size.width - radius,
+                                size.height
+                            )
+                            lineTo(radius, size.height)
+                            quadraticTo(0f, size.height, 0f, size.height - radius)
+                            lineTo(0f, radius)
+                            quadraticTo(0f, 0f, radius, 0f)
+                            close()
+                        }
+                        drawPath(path = path, color = OutgoingBubbleColor)
                     }
-                    close()
+                } else {
+                    Modifier.background(
+                        color = IncomingBubbleColor,
+                        shape = IncomingMessageBubbleShape()
+                    )
                 }
-                drawPath(
-                    path = path,
-                    color = if (outgoing) OutgoingBubbleColor else IncomingBubbleColor
-                )
-            }
+            )
             .padding(
-                start = 11.dp,
+                start = if (outgoing) 11.dp else 19.dp,
                 end = 9.dp,
                 top = 6.dp,
                 bottom = 4.dp
