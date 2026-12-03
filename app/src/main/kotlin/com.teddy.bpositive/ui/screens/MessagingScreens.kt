@@ -514,7 +514,7 @@ fun MessagingChatScreen(
             val layoutInfo = listState.layoutInfo
             val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             Triple(imeVisible, layoutInfo.totalItemsCount, lastVisibleIndex)
-        }.distinctUntilChanged().collect { (imeVisible, totalItemsCount, lastVisibleIndex) ->
+        }.collect { (imeVisible, totalItemsCount, lastVisibleIndex) ->
             val isNearBottom = totalItemsCount == 0 || lastVisibleIndex >= totalItemsCount - 2
 
             if (!imeWasVisible && imeVisible && wasNearBottomBeforeIme && latestMessageIndex >= 0) {
