@@ -40,10 +40,10 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             ?: message.data["body"]
             ?: return
 
-        val messageId = message.data["message_id"]?.takeIf { it.isNotBlank() }
-        val conversationId = message.data["conversation_id"]?.takeIf { it.isNotBlank() }
+        val messageId = message.data["message_id"].orEmpty()
+        val conversationId = message.data["conversation_id"].orEmpty()
         val isChatMessage = message.data["type"] == "chat_message" &&
-            messageId != null && conversationId != null
+            messageId.isNotBlank() && conversationId.isNotBlank()
 
         if (isChatMessage) {
             val session = SupabaseSessionManager.load(applicationContext)

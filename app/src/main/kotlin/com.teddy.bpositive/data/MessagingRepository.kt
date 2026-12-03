@@ -416,7 +416,13 @@ object MessagingRepository {
                 MessagingOutboxJobScheduler.schedule(context.applicationContext)
             } catch (error: Exception) {
                 mainHandler.post {
-                    onResult(Result(false, message = "Could not save the message locally: ${error.message ?: "Storage error"}"))
+                    onResult(
+                        Result(
+                            false,
+                            message = "Could not save the message locally: ${error.message ?: "Storage error"}",
+                            messageId = localMessage.id
+                        )
+                    )
                 }
                 return@execute
             }

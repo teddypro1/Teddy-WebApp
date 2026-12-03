@@ -657,6 +657,7 @@ fun MessagingChatScreen(
                             isSending = false
                             if (result.success) {
                                 if (wasSending) messageText = ""
+                                status = if (result.pending) "" else result.message
                                 if (!result.pending) refreshMessages()
                             } else {
                                 val optimisticId = result.messageId
