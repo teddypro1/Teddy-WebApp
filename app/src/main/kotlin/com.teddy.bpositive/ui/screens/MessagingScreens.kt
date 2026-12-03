@@ -329,7 +329,7 @@ fun MessagingChatScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var isScreenResumed by remember(lifecycleOwner) {
         mutableStateOf(
-            lifecycleOwner?.lifecycle?.currentState
+            lifecycleOwner.lifecycle.currentState
                 ?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true
         )
     }
@@ -352,8 +352,8 @@ fun MessagingChatScreen(
                 else -> Unit
             }
         }
-        lifecycleOwner?.lifecycle?.addObserver(observer)
-        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     fun refreshMessages() {
@@ -642,14 +642,32 @@ fun MessagingChatScreen(
                             lastSeenAt = null
                         )
                         com.teddy.bpositive.data.MessagingRepository.sendMessage(
-                            context, session, conversationId, body, conversationSeed
+                            context, session, conversationId, body, conversationSeed,
+                            onOptimistic = { optimisticMessage ->
+                                messages = (messages + optimisticMessage)
+                                    .distinctBy { it.clientMessageId ?: it.id }
+                                    .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
+                                shouldAutoScrollToBottom = true
+                                com.teddy.bpositive.data.MessagingRepository.cacheMessages(
+                                    context, session.userId, conversationId, messages
+                                )
+                            }
                         ) { result ->
                             val wasSending = isSending
                             isSending = false
                             if (result.success) {
                                 if (wasSending) messageText = ""
-                                refreshMessages()
-                            } else status = result.message
+                                if (!result.pending) refreshMessages()
+                            } else {
+                                val optimisticId = result.messageId
+                                if (!optimisticId.isNullOrBlank()) {
+                                    messages = messages.filterNot { it.id == optimisticId }
+                                    com.teddy.bpositive.data.MessagingRepository.cacheMessages(
+                                        context, session.userId, conversationId, messages
+                                    )
+                                }
+                                status = result.message
+                            }
                         }
                     }
                 },

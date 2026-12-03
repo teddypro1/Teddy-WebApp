@@ -370,6 +370,7 @@ object MessagingRepository {
         conversationId: String,
         body: String,
         conversationSeed: MessagingHomeRepository.ConversationSummary?,
+        onOptimistic: (Message) -> Unit = {},
         onResult: (Result) -> Unit
     ) {
         val cleanBody = body.trim()
@@ -394,6 +395,9 @@ object MessagingRepository {
             clientMessageId = clientMessageId,
             deliveryStatus = MessageDeliveryStatus.PENDING
         )
+        // Publish immediately so Compose can render the pending bubble while
+        // SQLite/Keystore-backed outbox persistence continues on the worker.
+        onOptimistic(localMessage)
         messagePersistenceExecutor.execute {
             try {
                 MessagingLocalStore.enqueueMessage(

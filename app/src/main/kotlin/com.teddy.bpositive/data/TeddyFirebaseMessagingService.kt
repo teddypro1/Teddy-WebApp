@@ -40,18 +40,18 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             ?: message.data["body"]
             ?: return
 
-        val messageId = message.data["message_id"]
-        val conversationId = message.data["conversation_id"]
+        val messageId = message.data["message_id"]?.takeIf { it.isNotBlank() }
+        val conversationId = message.data["conversation_id"]?.takeIf { it.isNotBlank() }
         val isChatMessage = message.data["type"] == "chat_message" &&
-            !messageId.isNullOrBlank() && !conversationId.isNullOrBlank()
+            messageId != null && conversationId != null
 
         if (isChatMessage) {
             val session = SupabaseSessionManager.load(applicationContext)
             if (session != null) {
                 MessagingRepository.markMessagesDelivered(
                     session,
-                    conversationId!!,
-                    listOf(messageId!!)
+                    conversationId,
+                    listOf(messageId)
                 ) { result ->
                     if (!result.success) {
                         Log.w(TAG, "Could not mark FCM message as delivered: ${result.message}")

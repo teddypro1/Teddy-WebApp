@@ -106,6 +106,17 @@ private tailrec fun Context.findMainActivity(): MainActivity? = when (this) {
     else -> null
 }
 
+// Android 15+ enforces edge-to-edge and may ignore this legacy color, but keeping
+// the guarded compatibility access preserves the existing status-bar appearance
+// on Android versions where Window.statusBarColor is still honored.
+@Suppress("DEPRECATION")
+private fun android.view.Window.readStatusBarColorCompat(): Int = statusBarColor
+
+@Suppress("DEPRECATION")
+private fun android.view.Window.writeStatusBarColorCompat(color: Int) {
+    statusBarColor = color
+}
+
 data class ChatNotificationRoute(
     val conversationId: String,
     val messageId: String
@@ -196,7 +207,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     val view = LocalView.current
     val activityWindow = (context as? Activity)?.window
     val originalStatusBarColor = remember(activityWindow) {
-        activityWindow?.statusBarColor ?: android.graphics.Color.TRANSPARENT
+        activityWindow?.readStatusBarColorCompat() ?: android.graphics.Color.TRANSPARENT
     }
     val statusBarController = remember(activityWindow, view) {
         activityWindow?.let { WindowCompat.getInsetsController(it, view) }
@@ -225,7 +236,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 }
             }
         }
-        if (session != null && owner != null) {
+        if (session != null) {
             owner.lifecycle.addObserver(observer)
             if (owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                 com.teddy.bpositive.data.UserPresenceManager.start(session)
@@ -233,7 +244,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         }
         onDispose {
             if (session != null) com.teddy.bpositive.data.UserPresenceManager.stop(session)
-            if (owner != null) owner.lifecycle.removeObserver(observer)
+            owner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -887,10 +898,10 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
 
     SideEffect {
         if (selectedTab == "Messages" && !darkMode) {
-            activityWindow?.statusBarColor = android.graphics.Color.WHITE
+            activityWindow?.writeStatusBarColorCompat(android.graphics.Color.WHITE)
             statusBarController?.isAppearanceLightStatusBars = true
         } else {
-            activityWindow?.statusBarColor = originalStatusBarColor
+            activityWindow?.writeStatusBarColorCompat(originalStatusBarColor)
             statusBarController?.isAppearanceLightStatusBars = originalLightStatusBarIcons
         }
     }
@@ -932,7 +943,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         }
         if (cachedConversation != null) {
             openNotificationConversation(cachedConversation, route.messageId)
-            hostActivity?.clearPendingChatNotification(route)
+            hostActivity.clearPendingChatNotification(route)
         } else {
             com.teddy.bpositive.data.MessagingHomeRepository.loadConversations(context, session) { result ->
                 if (activeSession?.userId != session.userId) return@loadConversations

@@ -8,7 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +35,7 @@ fun SecureVaultScreen(
 ) {
     val context = LocalContext.current
     BackHandler { onBack() }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val auditScope = rememberCoroutineScope()
     var envelope by remember(userId) { mutableStateOf<NotesEncryption.VaultEnvelope?>(null) }
     var storageMessage by remember(userId) { mutableStateOf("Checking this account's Vault...") }
@@ -178,8 +178,10 @@ fun SecureVaultScreen(
                     Text("This key is shown only during setup. Store it privately. Anyone with it may be able to unlock the Vault.")
                     Text(recoveryKey, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                     OutlinedButton(onClick = {
-                        clipboard.setText(AnnotatedString(recoveryKey))
-                        status = "Recovery Key copied. Store it safely."
+                        auditScope.launch {
+                            clipboard.setText(AnnotatedString(recoveryKey))
+                            status = "Recovery Key copied. Store it safely."
+                        }
                     }, modifier = Modifier.fillMaxWidth()) { Text("Copy Recovery Key") }
                     OutlinedTextField(
                         value = recoveryConfirmation, onValueChange = { recoveryConfirmation = it },
