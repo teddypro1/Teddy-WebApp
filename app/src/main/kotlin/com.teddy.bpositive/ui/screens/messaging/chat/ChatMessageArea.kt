@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawBehind
+import com.teddy.bpositive.ui.screens.messaging.chat.IncomingMessageBubble
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,10 +53,10 @@ fun ChatMessageArea(modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        MessageBubble(
-            text = "Swipe left or right to preview more themes 🎨✨",
-            time = "4:34 PM",
-            outgoing = false
+        IncomingMessageBubble(
+            message = "Swipe left or right to preview more themes 🎨✨",
+            timestamp = "4:34 PM",
+            modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(8.dp))
