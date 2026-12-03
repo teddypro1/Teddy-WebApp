@@ -1,6 +1,6 @@
 # Teddy-WebApp — Project Context & Progress Log
 
-সর্বশেষ হালনাগাদ: ২০২৬-১১-৩০
+সর্বশেষ হালনাগাদ: ২০২৬-১২-০৩
 Repository: https://github.com/teddypro1/Teddy-WebApp  
 এই নথি AI development assistant-এর জন্য canonical project handoff। কোনো কাজ শুরুর আগে এই নথি পড়বে এবং live GitHub/Supabase state যাচাই করবে। নথির কোনো তথ্য পুরোনো হতে পারে; live state সর্বদা অগ্রাধিকার পাবে।
 
@@ -2561,3 +2561,14 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Kept outgoing message rendering and all message data, timestamp source, realtime, send, Supabase and persistence logic unchanged.
 - Source commits: `b18b0eadc9001adfd73d29bda30f78bfde37d966`, `e15c5ac7c7b9e795f367118c4ab43b95fc3758b5`, `55241c75508f300a2a59af1d6b96c9e6253fbced`, `c858d193a532fd98e3c4ec2c7d9db95dc4727dd2`, `f66943a4681ca32699362a11fb937b898f3f0861`.
 - CodeAssist Pull, Build and Live Preview/device visual verification are pending. Do not mark Build 53 successful until the user confirms.
+
+
+## 65. Official two-repository development strategy (2026-12-03)
+
+- **Teddy-WebApp is the Main Application repository.** It owns production application development, backend/API integrations, Supabase authentication and database access, business logic, persistence, synchronization, security boundaries and final UI integration.
+- **Teddy-UI is the UI/UX Lab.** It is used for component prototypes, layout/interaction experiments, visual refinement and isolated testing before accepted work is ported to the Main App.
+- The standard path is: prototype in Teddy-UI → Build and inspect the relevant UI → obtain acceptance → adapt/implement in Teddy-WebApp → Build and regression-test the integrated Main App.
+- Teddy-UI must remain independent of production backend/data and must not contain production secrets or real user data. Prefer mock/sample data. Teddy-WebApp must not depend on Teddy-UI at runtime.
+- See `docs/REPOSITORY_STRATEGY.md` in both repositories for the shared rules.
+- Build 53's CodeAssist Build was confirmed successful by the user; the user also reported that the incoming bubble now looks like WhatsApp. Preview/device details were not separately specified.
+- This strategy is a documentation/process decision only. No app source, backend, Supabase schema, production data or runtime behavior changed.

@@ -183,3 +183,14 @@ No open-source license is granted for this project. Except for the limited right
 Making this repository public does not place the project in the public domain and does not grant a general license to reuse its source code.
 
 The Android application may be distributed separately through official releases. Any permission to install or use a released application binary does not grant permission to reuse, copy, modify, or redistribute the source code.
+
+
+## Repository strategy — Main Application
+
+Teddy-WebApp is the official **Main Application** repository for the Teddy project. It owns the production Android app, application architecture, backend/API integrations, Supabase authentication and database access, business logic, persistence, synchronization, and final production UI.
+
+The companion [Teddy-UI](https://github.com/teddypro1/Teddy-UI) repository is the **UI/UX experimentation and testing lab**. New components, layouts, interaction patterns and visual refinements are prototyped and reviewed there first. Once accepted, the UI is deliberately adapted to Teddy-WebApp's theme, architecture, state and real data flow, then integrated and verified here.
+
+Teddy-UI is not a runtime dependency or a second production app. Keep production backend behavior, database contracts, credentials, privileged workflows and real user data out of the UI lab. Prefer mock/sample data for isolated experiments.
+
+See [Repository Strategy](docs/REPOSITORY_STRATEGY.md) for the shared promotion workflow and cross-repository rules.

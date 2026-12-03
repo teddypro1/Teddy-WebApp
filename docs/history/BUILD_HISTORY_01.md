@@ -795,10 +795,10 @@ Implemented in `NoteDetailScreen.kt`:
 - User confirmed: CodeAssist Build completed successfully. Live Preview/device visual verification was not separately confirmed.
 
 
-## Build 53 — Port complete Teddy-UI incoming bubble behavior (CodeAssist Build pending; 2026-12-03)
+## Build 53 — Port complete Teddy-UI incoming bubble behavior (USER-CONFIRMED BUILD SUCCESS; 2026-12-03)
 
 - Added `IncomingMessageBubble.kt` with Teddy-UI's adaptive width behavior, native text rendering, measured timestamp placement, final-line fit rule, 4dp gap and 2dp inline timestamp drop. Colors follow Teddy-WebApp's Material theme.
 - Applied the composable to live incoming messages and the theme preview. Reused the already verified 8×13 incoming tail shape.
 - Outgoing bubble, messaging data flow, send behavior, realtime, Supabase and persistence were not changed. Teddy-UI does not contain a reusable outgoing-bubble component.
 - Source commits: `b18b0eadc9001adfd73d29bda30f78bfde37d966`, `e15c5ac7c7b9e795f367118c4ab43b95fc3758b5`, `55241c75508f300a2a59af1d6b96c9e6253fbced`, `c858d193a532fd98e3c4ec2c7d9db95dc4727dd2`, `f66943a4681ca32699362a11fb937b898f3f0861`.
-- CodeAssist Pull, Build and Live Preview/device verification pending user confirmation.
+- **User confirmation:** CodeAssist Build completed successfully; user also reported that the incoming bubble now looks like WhatsApp. Live Preview/device test details were not separately specified.
