@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
@@ -332,7 +333,7 @@ fun MessagingChatScreen(
     var isScreenResumed by remember(lifecycleOwner) {
         mutableStateOf(
             lifecycleOwner.lifecycle.currentState
-                ?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true
+                .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
         )
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -344,6 +345,8 @@ fun MessagingChatScreen(
     var shouldAutoScrollToBottom by remember(conversationId, targetMessageId) { mutableStateOf(false) }
     var composerFocused by remember(conversationId) { mutableStateOf(false) }
     var shouldScrollToLatestOnFocus by remember(conversationId) { mutableStateOf(false) }
+    var messageViewportHeight by remember(conversationId) { mutableStateOf(0) }
+    var keyboardResizeEvent by remember(conversationId) { mutableStateOf(0) }
     val latestIncomingMessageId = messages.lastOrNull { it.senderId != session.userId }?.id
     val currentOnMessagesMarkedRead by androidx.compose.runtime.rememberUpdatedState(onMessagesMarkedRead)
 
@@ -503,13 +506,12 @@ fun MessagingChatScreen(
         }
     }
 
-    // When the composer receives focus, keep the latest message in view only
-    // if the user was already near the bottom. Older-message reading position stays intact.
-    androidx.compose.runtime.LaunchedEffect(composerFocused, shouldScrollToLatestOnFocus, messages.size) {
-        if (composerFocused && shouldScrollToLatestOnFocus && latestMessageIndex >= 0) {
+    // Wait for the chat viewport to actually shrink from the keyboard animation.
+    // Only follow the latest message when the user was already at the bottom.
+    androidx.compose.runtime.LaunchedEffect(keyboardResizeEvent) {
+        if (keyboardResizeEvent > 0 && latestMessageIndex >= 0) {
             androidx.compose.runtime.withFrameNanos { }
             listState.animateScrollToItem(latestMessageIndex)
-            shouldScrollToLatestOnFocus = false
         }
     }
 
@@ -567,7 +569,16 @@ fun MessagingChatScreen(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .onSizeChanged { size ->
+                            val previousHeight = messageViewportHeight
+                            messageViewportHeight = size.height
+                            if (previousHeight > size.height && composerFocused && shouldScrollToLatestOnFocus) {
+                                shouldScrollToLatestOnFocus = false
+                                keyboardResizeEvent++
+                            }
+                        },
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
@@ -636,7 +647,7 @@ fun MessagingChatScreen(
                         val layoutInfo = listState.layoutInfo
                         val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
                         shouldScrollToLatestOnFocus =
-                            layoutInfo.totalItemsCount == 0 || lastVisibleIndex >= layoutInfo.totalItemsCount - 2
+                            layoutInfo.totalItemsCount == 0 || lastVisibleIndex == layoutInfo.totalItemsCount - 1
                     }
                     composerFocused = focusState.isFocused
                 },
