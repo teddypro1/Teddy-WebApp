@@ -2572,3 +2572,14 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - See `docs/REPOSITORY_STRATEGY.md` in both repositories for the shared rules.
 - Build 53's CodeAssist Build was confirmed successful by the user; the user also reported that the incoming bubble now looks like WhatsApp. Preview/device details were not separately specified.
 - This strategy is a documentation/process decision only. No app source, backend, Supabase schema, production data or runtime behavior changed.
+
+
+## 66. Chat List interaction and unread-state correction — Build 54 (2026-12-03)
+
+- Promoted the approved Teddy-UI Chat List interaction details into Teddy-WebApp production code.
+- Added explicit bounded Compose ripple and animated pressed-row background to production chat rows. Tick vector paths now match the supplied HTML reference exactly for Pending, Sent, Delivered and Read; Chat List read blue is `#009DE2`. Tick size is 19×16dp, slightly larger than before; 48dp avatar size is unchanged.
+- Corrected unread badge sizing order (20dp single-digit circle, naturally expanding multi-digit pill) and removed the outgoing `You:` prefix.
+- Root cause addressed for unread count persistence: the previous chat-screen read update only targeted incoming message IDs currently loaded in the latest 100-message page, and the Chat List summary/cache was not explicitly refreshed after a successful receipt update. The new repository method updates all unread receipt rows scoped to the authenticated recipient and conversation. It uses the existing RLS-protected `message_receipts` table and no new migration.
+- The update requests the changed-row representation; MainActivity increments a refresh key only when the server confirms changed rows. On returning to Chat List, the conversation-summary RPC reloads and updates the persisted/in-memory summary cache.
+- Offline behavior is preserved: server read updates are attempted only when validated internet is available. Message send, outbox, notification routing, presence and realtime protocols are unchanged.
+- **CodeAssist Build / Live Preview / device verification:** Pending user Pull and Build. Do not mark successful until explicitly confirmed.

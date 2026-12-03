@@ -74,6 +74,7 @@ fun MessagingHomeScreen(
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
     session: com.teddy.bpositive.data.SupabaseSessionManager.Session,
     onFindPeople: () -> Unit,
+    refreshToken: Int = 0,
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
 ) {
     var conversations by remember(session.userId) {
@@ -114,7 +115,7 @@ fun MessagingHomeScreen(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(session.userId) {
+    androidx.compose.runtime.LaunchedEffect(session.userId, refreshToken) {
         refreshConversations()
         while (true) {
             kotlinx.coroutines.delay(45_000L)
@@ -300,7 +301,8 @@ fun MessagingChatScreen(
     username: String,
     avatarUrl: String? = null,
     targetMessageId: String? = null,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onMessagesMarkedRead: () -> Unit = {}
 ) {
     var messageText by remember { mutableStateOf("") }
     var messages by remember(session.userId, conversationId) {
@@ -332,6 +334,7 @@ fun MessagingChatScreen(
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
+    val currentOnMessagesMarkedRead by androidx.compose.runtime.rememberUpdatedState(onMessagesMarkedRead)
 
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -401,18 +404,19 @@ fun MessagingChatScreen(
             .filter { it.senderId != session.userId }
             .map { it.id }
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) return@LaunchedEffect
-        if (incomingMessageIds.isNotEmpty()) {
-            val onReceiptUpdated: (com.teddy.bpositive.data.MessagingRepository.Result) -> Unit = { result ->
+        if (isScreenResumed) {
+            com.teddy.bpositive.data.MessagingRepository.markConversationMessagesRead(
+                session = session,
+                conversationId = conversationId
+            ) { result ->
                 if (!result.success) status = result.message
+                else if (result.affectedRows > 0) currentOnMessagesMarkedRead()
             }
-            if (isScreenResumed) {
-                com.teddy.bpositive.data.MessagingRepository.markMessagesRead(
-                    session, conversationId, incomingMessageIds, onReceiptUpdated
-                )
-            } else {
-                com.teddy.bpositive.data.MessagingRepository.markMessagesDelivered(
-                    session, conversationId, incomingMessageIds, onReceiptUpdated
-                )
+        } else if (incomingMessageIds.isNotEmpty()) {
+            com.teddy.bpositive.data.MessagingRepository.markMessagesDelivered(
+                session, conversationId, incomingMessageIds
+            ) { result ->
+                if (!result.success) status = result.message
             }
         }
     }

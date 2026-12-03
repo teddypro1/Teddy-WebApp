@@ -78,3 +78,15 @@ When implementation changes, update this document from verified live source and 
 - Teddy-UI currently defines an incoming bubble only; it does not define a reusable outgoing-bubble component. Teddy-WebApp's existing outgoing bubble remains separate and unchanged.
 - No messaging transport, Supabase API, database, realtime subscription, authentication, or message persistence logic changed.
 - Implementation commits: `b18b0eadc9001adfd73d29bda30f78bfde37d966`, `e15c5ac7c7b9e795f367118c4ab43b95fc3758b5`, `55241c75508f300a2a59af1d6b96c9e6253fbced`, `c858d193a532fd98e3c4ec2c7d9db95dc4727dd2`, `f66943a4681ca32699362a11fb937b898f3f0861`. New CodeAssist Build and visual verification pending.
+
+
+## Messaging Chat List — exact tick vectors, row ripple and read-receipt refresh (Build 54; 2026-12-03)
+
+- `ConversationListItem.kt` now uses an explicit bounded Material ripple and an animated pressed background matching the UI Lab's `#ECEFEF` active-row feedback. The ripple is applied to the complete 76dp row.
+- The production status indicator now uses the exact single-tick, double-tick and pending-clock vector path data from the supplied `WhatsApp Chat List & Tick States Prototype.html`. Chat List read ticks use `#009DE2`; sent/delivered/pending use `#667781` in light appearance and `#8696A0` in dark appearance. Chat-bubble read ticks retain their separate `#53BDEB` default.
+- Chat List tick drawing size is increased slightly from 18×15dp to 19×16dp. Avatar remains 48dp.
+- Corrected unread badge modifier order so the 20dp minimum applies to the outer green circle; multi-digit counts can expand to a pill. Outgoing previews no longer prepend `You:`.
+- Read receipts are now updated for all unread receipt rows belonging to the authenticated recipient in the active conversation, rather than only message IDs from the latest 100 messages loaded into the UI. Existing receipt RLS and authenticated update permission remain authoritative; no schema migration was added.
+- The PATCH requests a representation of changed rows. Only a successful response reporting at least one changed receipt increments the MainActivity refresh token. When the user returns to Chat List, `MessagingHomeScreen` reloads the summary RPC and refreshes the cached unread count.
+- Offline behavior remains unchanged: the read-receipt update is attempted only when validated internet is available. No message-send, outbox, notification, presence or realtime protocol changes are intended.
+- **CodeAssist Build / Preview / device regression:** Pending user Pull and Build. Do not mark this change verified until user confirms.

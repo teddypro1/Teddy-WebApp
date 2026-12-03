@@ -45,7 +45,8 @@ object MessagingRepository {
         val messages: List<Message> = emptyList(),
         val message: String,
         val messageId: String? = null,
-        val pending: Boolean = false
+        val pending: Boolean = false,
+        val affectedRows: Int = 0
     )
 
     private val messageCache = mutableMapOf<String, List<Message>>()
@@ -487,6 +488,60 @@ object MessagingRepository {
         onResult: (Result) -> Unit = {}
     ) {
         updateReceiptTimestamps(session, conversationId, messageIds, markRead = true, onResult)
+    }
+
+    /**
+     * Marks all unread receipts for the authenticated recipient in this conversation,
+     * including messages older than the chat screen's newest 100-message page.
+     */
+    fun markConversationMessagesRead(
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        onResult: (Result) -> Unit = {}
+    ) {
+        if (conversationId.isBlank()) {
+            mainHandler.post {
+                onResult(Result(false, message = "Conversation is unavailable for read receipt update."))
+            }
+            return
+        }
+        requestWithRefresh(session, false, onResult) { active ->
+            val userId = active.userId
+            if (userId.isNullOrBlank()) {
+                return@requestWithRefresh Result(false, message = "Authenticated user is unavailable for receipt update.")
+            }
+            val encodedConversationId = URLEncoder.encode(conversationId, "UTF-8")
+            val encodedUserId = URLEncoder.encode(userId, "UTF-8")
+            val url =
+                "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?conversation_id=eq.$encodedConversationId" +
+                    "&user_id=eq.$encodedUserId&read_at=is.null"
+            val timestamp = Instant.now().toString()
+            val payload = JSONObject().put("delivered_at", timestamp).put("read_at", timestamp)
+            val request = Request.Builder().url(url)
+                .addHeader("apikey", SupabaseConfig.API_KEY)
+                .addHeader("Authorization", "Bearer ${active.accessToken}")
+                .addHeader("Accept", "application/json")
+                .addHeader("Prefer", "return=representation")
+                .patch(payload.toString().toRequestBody(jsonType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val detail = try { JSONObject(body).optString("message") } catch (_: Exception) { "" }
+                    Result(false, message = detail.ifBlank {
+                        "Could not update conversation read receipts. HTTP ${response.code}"
+                    })
+                } else {
+                    val updatedRows = runCatching { JSONArray(body).length() }.getOrDefault(0)
+                    Result(
+                        true,
+                        message = if (updatedRows > 0) "Marked $updatedRows message receipt(s) as read."
+                            else "No unread message receipts required updating.",
+                        affectedRows = updatedRows
+                    )
+                }
+            }
+        }
     }
 
     private fun updateReceiptTimestamps(

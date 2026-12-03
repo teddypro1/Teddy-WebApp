@@ -1,7 +1,10 @@
 package com.teddy.bpositive.ui.screens.messaging.chatlist
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -37,6 +41,7 @@ private val ConversationPrimaryText = Color(0xFF111B21)
 private val ConversationSecondaryText = Color(0xFF667781)
 private val ConversationDraftGreen = Color(0xFF159B58)
 private val ConversationUnreadGreen = Color(0xFF1DAB61)
+private val ConversationReadBlue = Color(0xFF009DE2)
 private val ConversationAvatarPalette = listOf(
     Color(0xFFDCE8F5),
     Color(0xFFF5E4D7),
@@ -73,11 +78,23 @@ fun ConversationListItem(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
+    val interactionSource = androidx.compose.runtime.remember { MutableInteractionSource() }
+    val isPressed = interactionSource.collectIsPressedAsState().value
+    val pressedBackground = animateColorAsState(
+        targetValue = if (isPressed) Color(0xFFECEFEF) else Color.White,
+        label = "conversation-row-pressed-background"
+    ).value
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
             .height(76.dp)
+            .background(pressedBackground)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true, color = ConversationSecondaryText),
+                onClick = onClick
+            )
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -167,7 +184,8 @@ fun ConversationListItem(
                 if (messageStatus != null) {
                     MessageStatusIndicator(
                         status = messageStatus,
-                        modifier = Modifier.padding(end = 4.dp).size(width = 18.dp, height = 15.dp)
+                        readColor = ConversationReadBlue,
+                        modifier = Modifier.padding(end = 4.dp).size(width = 19.dp, height = 16.dp)
                     )
                 }
                 if (!messagePrefix.isNullOrBlank()) {
@@ -195,10 +213,10 @@ fun ConversationListItem(
                     Box(
                         modifier = Modifier
                             .padding(start = 6.dp)
+                            .widthIn(min = 20.dp)
                             .height(20.dp)
                             .background(ConversationUnreadGreen, CircleShape)
-                            .padding(horizontal = 6.dp)
-                            .widthIn(min = 20.dp),
+                            .padding(horizontal = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -262,7 +280,7 @@ fun ConversationList(
                 unreadCount = conversation.unreadCount,
                 isOnline = conversation.isOnline,
                 avatarUrl = conversation.avatarUrl,
-                messagePrefix = if (isOutgoing) "You:" else null,
+                messagePrefix = null,
                 messageStatus = if (isOutgoing) conversation.lastMessageStatus else null,
                 onClick = { onConversationClick(conversation) }
             )

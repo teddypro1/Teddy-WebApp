@@ -901,6 +901,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeChatProfile by remember { mutableStateOf<UserSearchApi.PublicProfile?>(null) }
     var activeMessageId by rememberSaveable { mutableStateOf<String?>(null) }
+    var messagingReadRefreshToken by rememberSaveable { mutableStateOf(0) }
 
     fun openNotificationConversation(
         conversation: com.teddy.bpositive.data.MessagingHomeRepository.ConversationSummary,
@@ -1715,6 +1716,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         username = activeChatProfile?.username.orEmpty(),
                         avatarUrl = activeChatProfile?.avatarUrl,
                         targetMessageId = activeMessageId,
+                        onMessagesMarkedRead = { messagingReadRefreshToken++ },
                         onBack = {
                             showChatScreen = false
                             sampleChatName = null
@@ -1778,6 +1780,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         context = context,
                         contentPadding = padding,
                         session = messagingSession,
+                        refreshToken = messagingReadRefreshToken,
                         onConversationClick = { conversation ->
                             activeConversationId = conversation.conversationId
                             activeMessageId = null

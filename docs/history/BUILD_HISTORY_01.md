@@ -802,3 +802,18 @@ Implemented in `NoteDetailScreen.kt`:
 - Outgoing bubble, messaging data flow, send behavior, realtime, Supabase and persistence were not changed. Teddy-UI does not contain a reusable outgoing-bubble component.
 - Source commits: `b18b0eadc9001adfd73d29bda30f78bfde37d966`, `e15c5ac7c7b9e795f367118c4ab43b95fc3758b5`, `55241c75508f300a2a59af1d6b96c9e6253fbced`, `c858d193a532fd98e3c4ec2c7d9db95dc4727dd2`, `f66943a4681ca32699362a11fb937b898f3f0861`.
 - **User confirmation:** CodeAssist Build completed successfully; user also reported that the incoming bubble now looks like WhatsApp. Live Preview/device test details were not separately specified.
+
+
+## Build 54 — Chat List ripple, exact tick vectors and confirmed read-state refresh (IMPLEMENTED; BUILD PENDING; 2026-12-03)
+
+- Ported the supplied HTML's exact single-tick, double-tick and pending-clock vector paths into the shared production `MessageStatusIndicator`.
+- Chat List uses read blue `#009DE2`, light neutral `#667781`, dark neutral `#8696A0`; outgoing message bubbles retain read blue `#53BDEB`.
+- Increased Chat List tick drawing size slightly to 19×16dp (from 18×15dp), keeping avatar at 48dp.
+- Added explicit bounded Compose ripple and animated pressed-row background `#ECEFEF`, matching Teddy-UI's row interaction.
+- Corrected unread badge modifier order: single-digit count is a centered 20dp circle; multi-digit count expands into a pill. Removed the outgoing `You:` preview prefix.
+- Fixed the read-state refresh path: the chat screen now PATCHes all unread receipt rows for the authenticated recipient/conversation (not just the latest 100 loaded message IDs), requests the changed-row representation, and notifies MainActivity only when at least one row was updated. Returning to Chat List triggers a fresh conversation-summary RPC and cache update.
+- No Supabase schema/migration, message send/outbox, notification, presence, realtime or authentication changes.
+- **Changed source files:** `ConversationListItem.kt`, `OutgoingMessageBubble.kt`, `MessagingRepository.kt`, `MessagingScreens.kt`, `MainActivity.kt`.
+- **Documentation:** `architecture.md`, `BUILD_HISTORY_01.md`, `PROJECT_CONTEXT.md`.
+- **Build / Preview / device:** Not yet run or confirmed for this revision. User must Pull in CodeAssist, Build, then test row ripple, tick states/size, badge geometry, outgoing preview and unread count clearing after opening a conversation and returning.
+- **Status:** Implemented-Unverified. No claim of compilation or runtime success.
