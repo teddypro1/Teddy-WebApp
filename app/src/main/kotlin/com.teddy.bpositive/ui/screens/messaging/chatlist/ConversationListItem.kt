@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -122,7 +123,7 @@ fun ConversationListItem(
                 Text(
                     text = date,
                     modifier = Modifier.padding(start = 8.dp),
-                    color = ConversationSecondaryText,
+                    color = if (unreadCount > 0) Color(0xFF25D366) else ConversationSecondaryText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                     letterSpacing = 0.sp,
@@ -157,7 +158,7 @@ fun ConversationListItem(
                 if (messageStatus != null) {
                     MessageStatusIndicator(
                         status = messageStatus,
-                        modifier = Modifier.size(width = 15.dp, height = 11.dp).padding(end = 3.dp)
+                        modifier = Modifier.padding(end = 4.dp).size(width = 15.dp, height = 11.dp)
                     )
                 }
 
@@ -176,9 +177,10 @@ fun ConversationListItem(
                     Box(
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .sizeIn(minWidth = 20.dp, minHeight = 20.dp)
+                            .height(20.dp)
+                            .widthIn(min = 20.dp)
                             .background(Color(0xFF25D366), CircleShape)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .padding(horizontal = 5.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -186,7 +188,8 @@ fun ConversationListItem(
                             color = Color.White,
                             fontSize = 11.sp,
                             lineHeight = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
                 }
