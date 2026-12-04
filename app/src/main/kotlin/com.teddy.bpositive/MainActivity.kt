@@ -167,6 +167,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Let Compose handle system-bar and IME insets, matching Teddy-UI's
+        // native keyboard animation behavior instead of relying on window resizing.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         pendingChatNotification = parseChatNotification(intent)
         FcmTokenManager.initialize(this)
         if (
