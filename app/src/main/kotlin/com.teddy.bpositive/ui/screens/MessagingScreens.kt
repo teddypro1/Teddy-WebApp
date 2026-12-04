@@ -277,8 +277,7 @@ fun MessagingUserSearchScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(profile.fullName.take(1).uppercase(), fontWeight = FontWeight.Bold)
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        }                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(profile.fullName, fontWeight = FontWeight.SemiBold)
                             Text("@${profile.username}", color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodySmall)
@@ -379,6 +378,7 @@ fun MessagingChatScreen(
         }
     }
     val currentIsAtBottom = androidx.compose.runtime.rememberUpdatedState(isAtBottom)
+    val currentAnchoredToBottom = androidx.compose.runtime.rememberUpdatedState(anchoredToBottom)
     var anchoredToBottom by remember(conversationId) { mutableStateOf(true) }
     var messageViewportHeight by remember(conversationId) { mutableStateOf(0) }
     var isRefreshingMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
@@ -557,8 +557,7 @@ fun MessagingChatScreen(
         if (isOtherTyping) {
             kotlinx.coroutines.delay(3_500L)
             isOtherTyping = false
-        }
-    }
+        }    }
 
     // Track the user's scroll intent separately from viewport resizing.
     // IME height changes must not turn an older-history position into a bottom anchor.
@@ -571,6 +570,24 @@ fun MessagingChatScreen(
             )
         }.collect { (isScrolling, _, _) ->
             if (isScrolling) anchoredToBottom = currentIsAtBottom.value
+        }
+    }
+
+    // Keep viewport compensation in one collector. Launching a new scrollBy coroutine
+    // from every onSizeChanged callback lets IME animation frames compete for LazyListState's
+    // scroll mutator, which can make keyboard transitions feel uneven.
+    androidx.compose.runtime.LaunchedEffect(listState) {
+        var previousViewportHeight = 0
+        androidx.compose.runtime.snapshotFlow { messageViewportHeight }.collect { viewportHeight ->
+            val previousHeight = previousViewportHeight
+            previousViewportHeight = viewportHeight
+            if (
+                previousHeight > 0 &&
+                viewportHeight < previousHeight &&
+                currentAnchoredToBottom.value
+            ) {
+                listState.scrollBy((previousHeight - viewportHeight).toFloat())
+            }
         }
     }
 
@@ -633,18 +650,9 @@ fun MessagingChatScreen(
                         modifier = Modifier.fillMaxSize()
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .onSizeChanged { size ->
-                                val previousHeight = messageViewportHeight
+                                // Publish the new viewport height. A single effect below applies
+                                // scroll compensation serially as IME insets animate.
                                 messageViewportHeight = size.height
-                                if (previousHeight > 0 && size.height < previousHeight && anchoredToBottom) {
-                                    // Compensate only when the viewport contracts (keyboard opens).
-                                    // When it expands (keyboard closes), LazyColumn already clamps its
-                                    // scroll range during layout; a second negative scrollBy would move
-                                    // the latest message down from the bottom a second time.
-                                    val viewportDelta = previousHeight - size.height
-                                    coroutineScope.launch {
-                                        listState.scrollBy(viewportDelta.toFloat())
-                                    }
-                                }
                             },
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(0.dp)
@@ -837,8 +845,7 @@ private fun MessagingComposeBar(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.Bottom
-    ) {
-        Surface(
+    ) {        Surface(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(24.dp),
             color = Color.White,
