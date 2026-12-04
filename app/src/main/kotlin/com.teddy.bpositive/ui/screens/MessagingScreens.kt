@@ -370,8 +370,6 @@ fun MessagingChatScreen(
                     listState.firstVisibleItemScrollOffset <= bottomAnchorThresholdPx)
         }
     }
-    val currentIsAtBottom = androidx.compose.runtime.rememberUpdatedState(isAtBottom)
-    var anchoredToBottom by remember(conversationId) { mutableStateOf(true) }
     var isRefreshingMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
     var refreshRequestedWhileLoading by remember(session.userId, conversationId) { mutableStateOf(false) }
     var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
@@ -426,7 +424,6 @@ fun MessagingChatScreen(
                         listState.firstVisibleItemIndex <= 1
                     if (hasInitialScroll && wasNearBottom) {
                         shouldAutoScrollToBottom = true
-                        anchoredToBottom = true
                     }
                     messages = updatedMessages
                 }
@@ -548,20 +545,6 @@ fun MessagingChatScreen(
             kotlinx.coroutines.delay(3_500L)
             isOtherTyping = false
         }    }
-    // Track the user's scroll intent separately from viewport resizing.
-    // IME height changes must not turn an older-history position into a bottom anchor.
-    androidx.compose.runtime.LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow {
-            Triple(
-                listState.isScrollInProgress,
-                listState.firstVisibleItemIndex,
-                listState.firstVisibleItemScrollOffset
-            )
-        }.collect { (isScrolling, _, _) ->
-            if (isScrolling) anchoredToBottom = currentIsAtBottom.value
-        }
-    }
-
     androidx.compose.runtime.LaunchedEffect(
         messages.size, targetMessageId, shouldAutoScrollToBottom
     ) {
@@ -589,7 +572,6 @@ fun MessagingChatScreen(
                 shouldAutoScrollToBottom = false
             }
             shouldAutoScrollToBottom -> {
-                anchoredToBottom = true
                 listState.animateScrollToItem(0)
                 shouldAutoScrollToBottom = false
             }
@@ -708,7 +690,6 @@ fun MessagingChatScreen(
                         Surface(
                             modifier = Modifier.size(36.dp).clickable {
                                 coroutineScope.launch {
-                                    anchoredToBottom = true
                                     listState.animateScrollToItem(0)
                                 }
                             },
@@ -746,7 +727,6 @@ fun MessagingChatScreen(
                 if (body.isNotEmpty() && !isSending) {
                     isSending = true
                     status = ""
-                    anchoredToBottom = true
                     val conversationSeed = MessagingHomeRepository.ConversationSummary(
                         conversationId = conversationId,
                         otherUserId = otherUserId,
@@ -767,7 +747,6 @@ fun MessagingChatScreen(
                                 .distinctBy { it.clientMessageId ?: it.id }
                                 .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
                             shouldAutoScrollToBottom = true
-                            anchoredToBottom = true
                             com.teddy.bpositive.data.MessagingRepository.cacheMessages(
                                 context, session.userId, conversationId, messages
                             )
