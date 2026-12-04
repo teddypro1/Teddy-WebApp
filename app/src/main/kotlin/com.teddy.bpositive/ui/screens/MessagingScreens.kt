@@ -1,7 +1,6 @@
 package com.teddy.bpositive.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -55,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
@@ -363,29 +361,17 @@ fun MessagingChatScreen(
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     val density = LocalDensity.current
     val bottomAnchorThresholdPx = with(density) { 60.dp.toPx() }
+    // With reverseLayout, item 0 is the newest message and stays at the bottom.
+    // Bottom detection therefore follows the list's start position, not its end.
     val isAtBottom by remember(listState, bottomAnchorThresholdPx) {
         androidx.compose.runtime.derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            val totalItems = layoutInfo.totalItemsCount
-            if (totalItems == 0) {
-                true
-            } else {
-                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()
-                lastVisible != null &&
-                    lastVisible.index >= totalItems - 1 &&
-                    lastVisible.offset + lastVisible.size <=
-                        layoutInfo.viewportEndOffset + bottomAnchorThresholdPx
-            }
+            listState.layoutInfo.totalItemsCount == 0 ||
+                (listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset <= bottomAnchorThresholdPx)
         }
     }
     val currentIsAtBottom = androidx.compose.runtime.rememberUpdatedState(isAtBottom)
     var anchoredToBottom by remember(conversationId) { mutableStateOf(true) }
-    val currentAnchoredToBottom = androidx.compose.runtime.rememberUpdatedState(anchoredToBottom)
-    // A conflated channel keeps IME viewport updates off the Compose state/recomposition path.
-    // The single collector below applies only the latest measured delta to the list.
-    val messageViewportHeightChanges = remember(conversationId) {
-        kotlinx.coroutines.channels.Channel<Int>(kotlinx.coroutines.channels.Channel.CONFLATED)
-    }
     var isRefreshingMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
     var refreshRequestedWhileLoading by remember(session.userId, conversationId) { mutableStateOf(false) }
     var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
@@ -436,9 +422,8 @@ fun MessagingChatScreen(
                     .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
                 if (updatedMessages != messages) {
                     val layoutInfo = listState.layoutInfo
-                    val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
                     val wasNearBottom = layoutInfo.totalItemsCount == 0 ||
-                        lastVisibleIndex >= layoutInfo.totalItemsCount - 2
+                        listState.firstVisibleItemIndex <= 1
                     if (hasInitialScroll && wasNearBottom) {
                         shouldAutoScrollToBottom = true
                         anchoredToBottom = true
@@ -577,35 +562,18 @@ fun MessagingChatScreen(
         }
     }
 
-    // Apply bottom-anchor compensation from the same measured viewport changes
-    // produced by imePadding's IME animation. A conflated channel avoids recomposing
-    // the entire chat screen for every animation frame, while this one collector keeps
-    // LazyListState mutations sequential and catches up to the latest viewport height.
-    androidx.compose.runtime.DisposableEffect(messageViewportHeightChanges) {
-        onDispose { messageViewportHeightChanges.close() }
-    }
-    androidx.compose.runtime.LaunchedEffect(listState, messageViewportHeightChanges) {
-        var previousViewportHeight = 0
-        for (viewportHeight in messageViewportHeightChanges) {
-            val previousHeight = previousViewportHeight
-            previousViewportHeight = viewportHeight
-            if (
-                previousHeight > 0 &&
-                viewportHeight < previousHeight &&
-                currentAnchoredToBottom.value
-            ) {
-                listState.scrollBy((previousHeight - viewportHeight).toFloat())
-            }
-        }
-    }
-
     androidx.compose.runtime.LaunchedEffect(
         messages.size, targetMessageId, shouldAutoScrollToBottom
     ) {
         if (messages.isEmpty()) return@LaunchedEffect
         val targetIndex = if (!targetMessageId.isNullOrBlank() && !hasScrolledToTarget) {
-            messages.indexOfFirst {
+            val chronologicalTargetIndex = messages.indexOfFirst {
                 it.id == targetMessageId || it.clientMessageId == targetMessageId
+            }
+            if (chronologicalTargetIndex >= 0) {
+                messages.lastIndex - chronologicalTargetIndex
+            } else {
+                -1
             }
         } else -1
         when {
@@ -616,13 +584,13 @@ fun MessagingChatScreen(
                 shouldAutoScrollToBottom = false
             }
             !hasInitialScroll -> {
-                listState.scrollToItem(messages.lastIndex)
+                listState.scrollToItem(0)
                 hasInitialScroll = true
                 shouldAutoScrollToBottom = false
             }
             shouldAutoScrollToBottom -> {
                 anchoredToBottom = true
-                listState.animateScrollToItem(messages.lastIndex)
+                listState.animateScrollToItem(0)
                 shouldAutoScrollToBottom = false
             }
         }
@@ -656,25 +624,22 @@ fun MessagingChatScreen(
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize()
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .onSizeChanged { size ->
-                                // Publish without Compose state writes so IME frames don't
-                                // trigger a full chat-screen recomposition.
-                                messageViewportHeightChanges.trySend(size.height)
-                            },
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         state = listState,
+                        reverseLayout = true,
                         verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         itemsIndexed(
-                            items = messages,
+                            items = messages.asReversed(),
                             key = { _, message -> message.id },
                             contentType = { _, message ->
                                 if (message.senderId == session.userId) "outgoing-message" else "incoming-message"
                             }
                         ) { index, message ->
                             val mine = message.senderId == session.userId
-                            val showTail = index == 0 ||
-                                messages[index - 1].senderId != message.senderId
+                            val chronologicalIndex = messages.lastIndex - index
+                            val showTail = chronologicalIndex == 0 ||
+                                messages[chronologicalIndex - 1].senderId != message.senderId
                             val groupTopSpacing = if (showTail) 8.dp else 3.dp
 
                             Row(
@@ -725,7 +690,7 @@ fun MessagingChatScreen(
                                 .coerceAtMost(size.height)
                             val maxTop = (size.height - thumbHeight).coerceAtLeast(0f)
                             val maxFirstIndex = (totalItems - visibleItems.size).coerceAtLeast(1)
-                            val scrollFraction = (visibleItems.first().index.toFloat() /
+                            val scrollFraction = (1f - visibleItems.first().index.toFloat() /
                                 maxFirstIndex).coerceIn(0f, 1f)
                             drawRoundRect(
                                 color = Color.White.copy(alpha = 0.30f),
@@ -744,7 +709,7 @@ fun MessagingChatScreen(
                             modifier = Modifier.size(36.dp).clickable {
                                 coroutineScope.launch {
                                     anchoredToBottom = true
-                                    listState.animateScrollToItem(messages.lastIndex)
+                                    listState.animateScrollToItem(0)
                                 }
                             },
                             shape = CircleShape,
