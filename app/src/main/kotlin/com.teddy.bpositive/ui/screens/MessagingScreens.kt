@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -365,7 +365,10 @@ fun MessagingChatScreen(
     val density = LocalDensity.current
     val nearBottomMinPx = with(density) { 96.dp.toPx() }
     val nearBottomMaxPx = with(density) { 168.dp.toPx() }
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val chatRootView = LocalView.current
+    val isImeVisible =
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+            chatRootView.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
     val isNearBottom by remember(listState, nearBottomMinPx, nearBottomMaxPx) {
         androidx.compose.runtime.derivedStateOf {
             val layoutInfo = listState.layoutInfo
@@ -700,7 +703,7 @@ fun MessagingChatScreen(
                                 val previousHeight = messageViewportHeight
                                 messageViewportHeight = size.height
                                 if (
-                                    imeBottomPx > 0 &&
+                                    isImeVisible &&
                                     previousHeight > 0 &&
                                     size.height < previousHeight &&
                                     anchoredToBottom
