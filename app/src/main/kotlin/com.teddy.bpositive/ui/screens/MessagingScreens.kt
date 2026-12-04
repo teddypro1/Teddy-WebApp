@@ -277,7 +277,9 @@ fun MessagingUserSearchScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(profile.fullName.take(1).uppercase(), fontWeight = FontWeight.Bold)
-                        }                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {                            Text(profile.fullName, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(profile.fullName, fontWeight = FontWeight.SemiBold)
                             Text("@${profile.username}", color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodySmall)
                             if (profile.bio.isNotBlank()) {
