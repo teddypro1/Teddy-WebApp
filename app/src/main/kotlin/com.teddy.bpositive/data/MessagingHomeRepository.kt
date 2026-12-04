@@ -53,6 +53,32 @@ object MessagingHomeRepository {
     )
 
     private val conversationCache = mutableMapOf<String, List<ConversationSummary>>()
+    private val conversationCacheExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "TeddyConversationCache").apply { isDaemon = true }
+    }
+
+    @Synchronized
+    fun inMemoryCachedConversations(userId: String?): List<ConversationSummary>? {
+        if (userId.isNullOrBlank()) return null
+        return conversationCache[userId]
+    }
+
+    fun loadCachedConversationsAsync(context: Context, userId: String?, onResult: (List<ConversationSummary>?) -> Unit) {
+        if (userId.isNullOrBlank()) {
+            mainHandler.post { onResult(null) }
+            return
+        }
+        conversationCacheExecutor.execute {
+            val persisted = runCatching {
+                MessagingLocalStore.loadConversations(context.applicationContext, userId)
+            }.getOrNull()
+            val cached = synchronized(this) {
+                if (persisted != null) conversationCache[userId] = persisted
+                conversationCache[userId]
+            }
+            mainHandler.post { onResult(cached) }
+        }
+    }
 
     @Synchronized
     fun cachedConversations(context: Context, userId: String?): List<ConversationSummary>? {

@@ -12,6 +12,31 @@ import com.google.firebase.messaging.RemoteMessage
 import com.teddy.bpositive.MainActivity
 
 /**
+ * Tracks the visible chat and suppresses duplicate/foreground chat alerts.
+ */
+object MessagingNotificationState {
+    @Volatile private var activeConversationId: String? = null
+    @Volatile private var appInForeground: Boolean = false
+
+    fun setActiveConversation(conversationId: String) { activeConversationId = conversationId }
+    fun clearActiveConversation(conversationId: String) {
+        if (activeConversationId == conversationId) activeConversationId = null
+    }
+    fun setAppInForeground(foreground: Boolean) { appInForeground = foreground }
+
+    @Synchronized
+    fun shouldDisplayChatNotification(context: Context, conversationId: String, messageId: String): Boolean {
+        if (messageId.isBlank()) return true
+        val preferences = context.getSharedPreferences("teddy_chat_notification_state", Context.MODE_PRIVATE)
+        val shownIds = preferences.getStringSet("shown_message_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (!shownIds.add(messageId)) return false
+        if (shownIds.size > 300) shownIds.remove(shownIds.first())
+        preferences.edit().putStringSet("shown_message_ids", HashSet(shownIds)).apply()
+        return !(appInForeground && activeConversationId == conversationId)
+    }
+}
+
+/**
  * Receives FCM token rotations and data-only chat messages.
  */
 class TeddyFirebaseMessagingService : FirebaseMessagingService() {
@@ -33,17 +58,14 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
 
-        val title = message.notification?.title
-            ?: message.data["title"]
-            ?: "Teddy-WebApp"
-        val body = message.notification?.body
-            ?: message.data["body"]
-            ?: return
-
         val messageId = message.data["message_id"].orEmpty()
         val conversationId = message.data["conversation_id"].orEmpty()
         val isChatMessage = message.data["type"] == "chat_message" &&
             messageId.isNotBlank() && conversationId.isNotBlank()
+        val title = if (isChatMessage) "New message" else
+            message.notification?.title ?: message.data["title"] ?: "Teddy-WebApp"
+        val body = if (isChatMessage) "You received a new message." else
+            message.notification?.body ?: message.data["body"] ?: return
 
         if (isChatMessage) {
             val session = SupabaseSessionManager.load(applicationContext)
@@ -61,6 +83,11 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 Log.w(TAG, "Chat notification received without an active Supabase session.")
             }
         }
+
+        if (isChatMessage && !MessagingNotificationState.shouldDisplayChatNotification(
+                applicationContext, conversationId, messageId
+            )
+        ) return
 
         showNotification(
             title = title,
@@ -105,6 +132,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()

@@ -31,7 +31,7 @@ private val EncryptionFooterGreen = Color(0xFF16865A)
 private val EncryptionFooterDivider = Color(0xFFE9EDEF)
 
 /**
- * WhatsApp-style end-to-end encryption notice at the end of the conversation list.
+ * Privacy notice describing account protection and on-device cache encryption.
  */
 @Composable
 fun EncryptionFooter(modifier: Modifier = Modifier) {
@@ -107,7 +107,7 @@ fun EncryptionFooter(modifier: Modifier = Modifier) {
                             fontWeight = FontWeight.Normal
                         )
                     ) {
-                        append("Your personal messages are ")
+                        append("Messages are protected by your account. ")
                     }
                     withStyle(
                         SpanStyle(
@@ -115,20 +115,20 @@ fun EncryptionFooter(modifier: Modifier = Modifier) {
                             fontWeight = FontWeight.SemiBold
                         )
                     ) {
-                        append("end-to-end encrypted")
+                        append("Local cache is encrypted on this device.")
                     }
                 },
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
-                maxLines = 1,
-                softWrap = false
+                maxLines = 2,
+                softWrap = true
             )
         }
     }
 }
 
 @Preview(
-    name = "WhatsApp Encryption Footer",
+    name = "Messaging Privacy Footer",
     showBackground = true,
     backgroundColor = 0xFFFFFFFF,
     widthDp = 360,

@@ -53,16 +53,29 @@ Deno.serve(async (req: Request) => {
 
     const { data: message, error: messageError } = await admin
       .from("messages")
-      .select("id,conversation_id,sender_id,body,deleted_at")
+      .select("id,conversation_id,sender_id,deleted_at")
       .eq("id", messageId)
       .maybeSingle();
     if (messageError) {
       console.error("Chat notification message lookup failed:", messageError.code, messageError.message);
       return json({ error: "Could not verify the message.", stage: "message_lookup" }, 502);
     }
-    if (!message || message.sender_id !== user.id || message.deleted_at || typeof message.body !== "string") {
+    if (!message || message.sender_id !== user.id || message.deleted_at) {
       return json({ error: "Message not found or not owned by the authenticated sender." }, 403);
     }
+
+    const { data: senderMembership, error: senderMembershipError } = await admin
+      .from("conversation_members")
+      .select("user_id")
+      .eq("conversation_id", message.conversation_id)
+      .eq("user_id", user.id)
+      .eq("membership_state", "active")
+      .maybeSingle();
+    if (senderMembershipError) {
+      console.error("Chat notification sender membership lookup failed:", senderMembershipError.code);
+      return json({ error: "Could not verify active conversation membership." }, 502);
+    }
+    if (!senderMembership) return json({ error: "Only active conversation members can send chat notifications." }, 403);
 
     const { data: members, error: memberError } = await admin
       .from("conversation_members")
@@ -93,16 +106,6 @@ Deno.serve(async (req: Request) => {
       console.log("No registered Android devices for chat recipients.", { recipient_count: recipientIds.length });
       return json({ success: true, sent: 0, total: 0, failed: 0 });
     }
-
-    const { data: profile, error: profileError } = await admin
-      .from("profiles")
-      .select("full_name")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (profileError) console.warn("Sender profile lookup failed; using fallback name:", profileError.code);
-    const senderName = typeof profile?.full_name === "string" && profile.full_name.trim()
-      ? profile.full_name.trim()
-      : "New message";
 
     const serviceAccount = JSON.parse(serviceAccountRaw);
     const projectId = serviceAccount.project_id;
@@ -136,8 +139,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Could not obtain Firebase access token.", stage: "firebase_oauth" }, 502);
     }
 
-    const title = senderName.slice(0, 100);
-    const body = message.body.slice(0, 500);
+    const title = "New message";
     const results = await Promise.all(devices.map(async (device: {
       id: string; user_id: string; fcm_token: string;
     }) => {
@@ -157,11 +159,8 @@ Deno.serve(async (req: Request) => {
                 data: {
                   type: "chat_message",
                   title,
-                  body,
                   message_id: message.id,
                   conversation_id: message.conversation_id,
-                  sender_id: user.id,
-                  sender_name: senderName,
                 },
                 android: {
                   priority: "HIGH",

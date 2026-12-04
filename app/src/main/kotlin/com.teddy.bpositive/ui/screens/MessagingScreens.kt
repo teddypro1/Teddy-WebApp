@@ -95,23 +95,19 @@ fun MessagingHomeScreen(
     refreshToken: Int = 0,
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
 ) {
+    val initialConversationCache = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
     var conversations by remember(session.userId) {
-        val cached = MessagingHomeRepository.cachedConversations(context, session.userId).orEmpty()
-        val visibleCache = if (com.teddy.bpositive.utils.hasValidatedInternet(context)) {
-            cached
-        } else {
-            cached.map { it.copy(isOnline = false) }
-        }
-        mutableStateOf(visibleCache)
+        mutableStateOf(initialConversationCache.orEmpty().let { cached ->
+            if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
+            else cached.map { it.copy(isOnline = false) }
+        })
     }
-    var isLoadingConversations by remember(session.userId) {
-        mutableStateOf(MessagingHomeRepository.cachedConversations(context, session.userId) == null)
-    }
+    var isLoadingConversations by remember(session.userId) { mutableStateOf(initialConversationCache == null) }
     var conversationStatus by remember(session.userId) { mutableStateOf("") }
 
     fun refreshConversations() {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
-            val cached = MessagingHomeRepository.cachedConversations(context, session.userId)
+            val cached = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
             conversations = cached.orEmpty().map { it.copy(isOnline = false) }
             conversationStatus = if (cached.isNullOrEmpty()) {
                 "Offline. No saved conversations are available on this device."
@@ -124,10 +120,23 @@ fun MessagingHomeScreen(
         MessagingHomeRepository.loadConversations(context, session) { result ->
             if (result.success) {
                 conversations = result.conversations
-                MessagingHomeRepository.cacheConversations(context, session.userId, result.conversations)
                 conversationStatus = result.message
             } else {
                 conversationStatus = result.message
+            }
+            isLoadingConversations = false
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(session.userId) {
+        MessagingHomeRepository.loadCachedConversationsAsync(context, session.userId) { cached ->
+            if (conversations.isEmpty() && cached != null) {
+                conversations = if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
+                    else cached.map { it.copy(isOnline = false) }
+            }
+            if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
+                conversationStatus = if (cached.isNullOrEmpty()) "Offline. No saved conversations are available on this device."
+                    else "Offline — showing saved conversations."
             }
             isLoadingConversations = false
         }
@@ -379,6 +388,18 @@ fun MessagingChatScreen(
     var shouldAutoScrollToBottom by remember(conversationId, targetMessageId) { mutableStateOf(false) }
     val latestIncomingMessageId = messages.lastOrNull { it.senderId != session.userId }?.id
     val currentOnMessagesMarkedRead by androidx.compose.runtime.rememberUpdatedState(onMessagesMarkedRead)
+
+    androidx.compose.runtime.DisposableEffect(conversationId) {
+        com.teddy.bpositive.data.MessagingNotificationState.setActiveConversation(conversationId)
+        onDispose { com.teddy.bpositive.data.MessagingNotificationState.clearActiveConversation(conversationId) }
+    }
+
+    androidx.compose.runtime.DisposableEffect(session.userId, conversationId) {
+        val stopObserving = com.teddy.bpositive.data.MessagingRepository.observeMessages(
+            session.userId, conversationId
+        ) { updatedMessages -> messages = updatedMessages }
+        onDispose { stopObserving() }
+    }
 
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->

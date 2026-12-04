@@ -55,11 +55,41 @@ object MessagingRepository {
     )
 
     private val messageCache = mutableMapOf<String, List<Message>>()
+    private val messageListeners = mutableMapOf<String, MutableSet<(List<Message>) -> Unit>>()
 
     @Synchronized
     fun inMemoryCachedMessages(userId: String?, conversationId: String): List<Message>? {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return null
         return messageCache["$userId|$conversationId"]
+    }
+
+    @Synchronized
+    fun observeMessages(
+        userId: String?,
+        conversationId: String,
+        listener: (List<Message>) -> Unit
+    ): () -> Unit {
+        if (userId.isNullOrBlank() || conversationId.isBlank()) return {}
+        val cacheKey = "$userId|$conversationId"
+        messageListeners.getOrPut(cacheKey) { linkedSetOf() }.add(listener)
+        messageCache[cacheKey]?.let { cached -> mainHandler.post { listener(cached) } }
+        return {
+            synchronized(this) {
+                messageListeners[cacheKey]?.let { listeners ->
+                    listeners.remove(listener)
+                    if (listeners.isEmpty()) messageListeners.remove(cacheKey)
+                }
+            }
+        }
+    }
+
+    private fun mergeMessages(messages: List<Message>): List<Message> {
+        val merged = linkedMapOf<String, Message>()
+        messages.forEach { message ->
+            val key = message.clientMessageId?.takeIf { it.isNotBlank() } ?: message.id
+            merged[key] = message
+        }
+        return merged.values.sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
     }
 
     @Synchronized
@@ -107,12 +137,16 @@ object MessagingRepository {
         val cacheKey = "$userId|$conversationId"
         if (messageCache[cacheKey] == ordered) return
         messageCache[cacheKey] = ordered
+        val observers = messageListeners[cacheKey]?.toList().orEmpty()
         messagePersistenceExecutor.execute {
             runCatching {
                 MessagingLocalStore.saveMessages(context.applicationContext, userId, conversationId, ordered)
             }.onFailure {
                 android.util.Log.w("TeddyMessagingCache", "Could not persist message history; keeping the in-memory copy.", it)
             }
+        }
+        if (observers.isNotEmpty()) {
+            mainHandler.post { observers.forEach { observer -> runCatching { observer(ordered) } } }
         }
     }
 
@@ -145,14 +179,17 @@ object MessagingRepository {
         requestWithRefresh(session, false, { result ->
             if (result.success) {
                 messagePersistenceExecutor.execute {
+                    val cached = session.userId?.let { userId ->
+                        runCatching {
+                            MessagingLocalStore.loadMessages(context.applicationContext, userId, conversationId)
+                        }.getOrDefault(emptyList())
+                    }.orEmpty()
                     val pending = session.userId?.let { userId ->
                         runCatching {
                             MessagingLocalStore.pendingMessages(context.applicationContext, userId, conversationId)
                         }.getOrDefault(emptyList())
                     }.orEmpty()
-                    val merged = (result.messages + pending)
-                        .distinctBy { it.clientMessageId ?: it.id }
-                        .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
+                    val merged = mergeMessages(cached + result.messages + pending)
                     mainHandler.post {
                         cacheMessages(context, session.userId, conversationId, merged)
                         onResult(result.copy(messages = merged))
@@ -281,9 +318,20 @@ object MessagingRepository {
         }
         requestWithRefresh(session, false, { result ->
             if (result.success) {
-                cacheMessages(context, session.userId, conversationId, result.messages)
+                messagePersistenceExecutor.execute {
+                    val cached = inMemoryCachedMessages(session.userId, conversationId)
+                        ?: runCatching {
+                            session.userId?.let { MessagingLocalStore.loadMessages(context.applicationContext, it, conversationId) }
+                        }.getOrNull().orEmpty()
+                    val merged = mergeMessages(cached + result.messages)
+                    mainHandler.post {
+                        cacheMessages(context, session.userId, conversationId, merged)
+                        onResult(result)
+                    }
+                }
+            } else {
+                onResult(result)
             }
-            onResult(result)
         }) { active ->
             val conv = URLEncoder.encode(conversationId, "UTF-8")
             val id = URLEncoder.encode(messageId, "UTF-8")
@@ -497,6 +545,10 @@ object MessagingRepository {
                                 clientId,
                                 serverMessageId
                             )
+                            val current = inMemoryCachedMessages(userId, queued.conversationId).orEmpty()
+                            val acknowledged = queued.copy(id = serverMessageId, deliveryStatus = MessageDeliveryStatus.SENT)
+                            cacheMessages(context.applicationContext, userId, queued.conversationId,
+                                mergeMessages(current + acknowledged))
                             mainHandler.post { syncAt(index + 1) }
                         }
                         return@sendQueuedMessage

@@ -146,7 +146,13 @@ class MainActivity : ComponentActivity() {
         pendingChatNotification = parseChatNotification(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        com.teddy.bpositive.data.MessagingNotificationState.setAppInForeground(true)
+    }
+
     override fun onStop() {
+        com.teddy.bpositive.data.MessagingNotificationState.setAppInForeground(false)
         // Never keep an unlocked Vault master key in memory while the app is backgrounded.
         com.teddy.bpositive.security.VaultSessionManager.lock()
         super.onStop()
