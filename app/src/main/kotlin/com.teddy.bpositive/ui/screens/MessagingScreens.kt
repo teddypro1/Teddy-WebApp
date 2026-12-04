@@ -599,6 +599,9 @@ fun MessagingChatScreen(
         when {
             targetIndex >= 0 -> {
                 listState.scrollToItem(targetIndex)
+                // Opening a notification for an older message is an intentional
+                // reading position, not a request to follow the latest message.
+                anchoredToBottom = targetIndex >= messages.lastIndex
                 hasScrolledToTarget = true
                 hasInitialScroll = true
                 shouldAutoScrollToBottom = false
