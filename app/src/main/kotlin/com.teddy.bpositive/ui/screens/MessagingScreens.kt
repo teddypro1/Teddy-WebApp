@@ -381,7 +381,11 @@ fun MessagingChatScreen(
     val currentIsAtBottom = androidx.compose.runtime.rememberUpdatedState(isAtBottom)
     var anchoredToBottom by remember(conversationId) { mutableStateOf(true) }
     val currentAnchoredToBottom = androidx.compose.runtime.rememberUpdatedState(anchoredToBottom)
-    var messageViewportHeight by remember(conversationId) { mutableStateOf(0) }
+    // A conflated channel keeps IME viewport updates off the Compose state/recomposition path.
+    // The single collector below applies only the latest measured delta to the list.
+    val messageViewportHeightChanges = remember(conversationId) {
+        kotlinx.coroutines.channels.Channel<Int>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    }
     var isRefreshingMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
     var refreshRequestedWhileLoading by remember(session.userId, conversationId) { mutableStateOf(false) }
     var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
@@ -573,12 +577,16 @@ fun MessagingChatScreen(
         }
     }
 
-    // Keep viewport compensation in one collector. Launching a new scrollBy coroutine
-    // from every onSizeChanged callback lets IME animation frames compete for LazyListState's
-    // scroll mutator, which can make keyboard transitions feel uneven.
-    androidx.compose.runtime.LaunchedEffect(listState) {
+    // Apply bottom-anchor compensation from the same measured viewport changes
+    // produced by imePadding's IME animation. A conflated channel avoids recomposing
+    // the entire chat screen for every animation frame, while this one collector keeps
+    // LazyListState mutations sequential and catches up to the latest viewport height.
+    androidx.compose.runtime.DisposableEffect(messageViewportHeightChanges) {
+        onDispose { messageViewportHeightChanges.close() }
+    }
+    androidx.compose.runtime.LaunchedEffect(listState, messageViewportHeightChanges) {
         var previousViewportHeight = 0
-        androidx.compose.runtime.snapshotFlow { messageViewportHeight }.collect { viewportHeight ->
+        for (viewportHeight in messageViewportHeightChanges) {
             val previousHeight = previousViewportHeight
             previousViewportHeight = viewportHeight
             if (
@@ -650,9 +658,9 @@ fun MessagingChatScreen(
                         modifier = Modifier.fillMaxSize()
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .onSizeChanged { size ->
-                                // Publish the new viewport height. A single effect below applies
-                                // scroll compensation serially as IME insets animate.
-                                messageViewportHeight = size.height
+                                // Publish without Compose state writes so IME frames don't
+                                // trigger a full chat-screen recomposition.
+                                messageViewportHeightChanges.trySend(size.height)
                             },
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(0.dp)
