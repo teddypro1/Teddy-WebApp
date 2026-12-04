@@ -277,8 +277,7 @@ fun MessagingUserSearchScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(profile.fullName.take(1).uppercase(), fontWeight = FontWeight.Bold)
-                        }                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(profile.fullName, fontWeight = FontWeight.SemiBold)
+                        }                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {                            Text(profile.fullName, fontWeight = FontWeight.SemiBold)
                             Text("@${profile.username}", color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodySmall)
                             if (profile.bio.isNotBlank()) {
@@ -378,8 +377,8 @@ fun MessagingChatScreen(
         }
     }
     val currentIsAtBottom = androidx.compose.runtime.rememberUpdatedState(isAtBottom)
-    val currentAnchoredToBottom = androidx.compose.runtime.rememberUpdatedState(anchoredToBottom)
     var anchoredToBottom by remember(conversationId) { mutableStateOf(true) }
+    val currentAnchoredToBottom = androidx.compose.runtime.rememberUpdatedState(anchoredToBottom)
     var messageViewportHeight by remember(conversationId) { mutableStateOf(0) }
     var isRefreshingMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
     var refreshRequestedWhileLoading by remember(session.userId, conversationId) { mutableStateOf(false) }
@@ -558,7 +557,6 @@ fun MessagingChatScreen(
             kotlinx.coroutines.delay(3_500L)
             isOtherTyping = false
         }    }
-
     // Track the user's scroll intent separately from viewport resizing.
     // IME height changes must not turn an older-history position into a bottom anchor.
     androidx.compose.runtime.LaunchedEffect(listState) {
@@ -837,8 +835,7 @@ private fun MessagingComposeBar(
     onAttachmentClick: () -> Unit,
     onCameraClick: () -> Unit,
     onVoiceClick: () -> Unit,
-    onSend: () -> Unit
-) {
+    onSend: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
