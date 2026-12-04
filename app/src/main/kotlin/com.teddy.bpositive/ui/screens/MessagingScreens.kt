@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -362,25 +363,38 @@ fun MessagingChatScreen(
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     val density = LocalDensity.current
-    val bottomAnchorThresholdPx = with(density) { 60.dp.toPx() }
-    val isAtBottom by remember(listState, bottomAnchorThresholdPx) {
+    val nearBottomMinPx = with(density) { 96.dp.toPx() }
+    val nearBottomMaxPx = with(density) { 168.dp.toPx() }
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val isNearBottom by remember(listState, nearBottomMinPx, nearBottomMaxPx) {
         androidx.compose.runtime.derivedStateOf {
             val layoutInfo = listState.layoutInfo
-            val totalItems = layoutInfo.totalItemsCount
-            if (totalItems == 0) {
+            val visibleItems = layoutInfo.visibleItemsInfo
+            val lastVisible = visibleItems.lastOrNull()
+            if (layoutInfo.totalItemsCount == 0 || lastVisible == null) {
                 true
             } else {
-                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()
-                lastVisible != null &&
-                    lastVisible.index >= totalItems - 1 &&
-                    lastVisible.offset + lastVisible.size <=
-                        layoutInfo.viewportEndOffset + bottomAnchorThresholdPx
+                val averageItemExtent = visibleItems.sumOf { it.size }.toFloat() / visibleItems.size
+                val remainingItems = (layoutInfo.totalItemsCount - lastVisible.index - 1).coerceAtLeast(0)
+                val trailingGap = (layoutInfo.viewportEndOffset - lastVisible.offset - lastVisible.size)
+                    .coerceAtLeast(0)
+                val estimatedDistanceToBottom = remainingItems * averageItemExtent + trailingGap
+                val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset)
+                    .coerceAtLeast(0)
+                val proximityWindow = (viewportHeight * 0.22f).coerceIn(nearBottomMinPx, nearBottomMaxPx)
+                estimatedDistanceToBottom <= proximityWindow
             }
         }
     }
-    val currentIsAtBottom = androidx.compose.runtime.rememberUpdatedState(isAtBottom)
+    val currentIsNearBottom = androidx.compose.runtime.rememberUpdatedState(isNearBottom)
     var anchoredToBottom by remember(conversationId) { mutableStateOf(true) }
+    val currentAnchoredToBottom = androidx.compose.runtime.rememberUpdatedState(anchoredToBottom)
     var messageViewportHeight by remember(conversationId) { mutableStateOf(0) }
+    var pendingViewportCompensationPx by remember(conversationId) {
+        androidx.compose.runtime.mutableFloatStateOf(0f)
+    }
+    var isAutomaticScrollInProgress by remember(conversationId) { mutableStateOf(false) }
+    var pendingBottomFollow by remember(conversationId) { mutableStateOf(false) }
     var isRefreshingMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
     var refreshRequestedWhileLoading by remember(session.userId, conversationId) { mutableStateOf(false) }
     var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
@@ -430,10 +444,7 @@ fun MessagingChatScreen(
                     .distinctBy { it.clientMessageId ?: it.id }
                     .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
                 if (updatedMessages != messages) {
-                    val layoutInfo = listState.layoutInfo
-                    val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                    val wasNearBottom = layoutInfo.totalItemsCount == 0 ||
-                        lastVisibleIndex >= layoutInfo.totalItemsCount - 2
+                    val wasNearBottom = currentIsNearBottom.value || currentAnchoredToBottom.value
                     if (hasInitialScroll && wasNearBottom) {
                         shouldAutoScrollToBottom = true
                         anchoredToBottom = true
@@ -560,17 +571,19 @@ fun MessagingChatScreen(
         }
     }
 
-    // Track the user's scroll intent separately from viewport resizing.
-    // IME height changes must not turn an older-history position into a bottom anchor.
+    // Track user scroll intent separately from IME resizing and automatic scrolling.
+    // A viewport-relative proximity window treats the latest few messages as bottom-anchored.
     androidx.compose.runtime.LaunchedEffect(listState) {
         androidx.compose.runtime.snapshotFlow {
             Triple(
                 listState.isScrollInProgress,
-                listState.firstVisibleItemIndex,
-                listState.firstVisibleItemScrollOffset
+                isAutomaticScrollInProgress,
+                listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
             )
-        }.collect { (isScrolling, _, _) ->
-            if (isScrolling) anchoredToBottom = currentIsAtBottom.value
+        }.collect { (isScrolling, isAutomaticScroll, _) ->
+            if (isScrolling && !isAutomaticScroll) {
+                anchoredToBottom = currentIsNearBottom.value
+            }
         }
     }
 
@@ -597,8 +610,56 @@ fun MessagingChatScreen(
             }
             shouldAutoScrollToBottom -> {
                 anchoredToBottom = true
-                listState.animateScrollToItem(messages.lastIndex)
+                pendingBottomFollow = true
                 shouldAutoScrollToBottom = false
+            }
+        }
+    }
+
+    // Serialize IME viewport compensation and message bottom-follow so they cannot
+    // issue competing scroll mutations during the keyboard transition.
+    androidx.compose.runtime.LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow {
+            pendingViewportCompensationPx > 0f || pendingBottomFollow
+        }.collect { hasPendingWork ->
+            if (hasPendingWork) {
+                androidx.compose.runtime.withFrameNanos { }
+                val viewportDelta = pendingViewportCompensationPx
+                pendingViewportCompensationPx = 0f
+                val shouldFollowLatest = pendingBottomFollow
+                pendingBottomFollow = false
+
+                if (anchoredToBottom && viewportDelta > 0f) {
+                    isAutomaticScrollInProgress = true
+                    try {
+                        val compensation = coroutineScope.launch {
+                            try {
+                                listState.scrollBy(viewportDelta)
+                            } catch (_: kotlinx.coroutines.CancellationException) {
+                                // A user gesture takes priority over automatic compensation.
+                            }
+                        }
+                        compensation.join()
+                    } finally {
+                        isAutomaticScrollInProgress = false
+                    }
+                }
+
+                if (anchoredToBottom && shouldFollowLatest && messages.isNotEmpty()) {
+                    isAutomaticScrollInProgress = true
+                    try {
+                        val follow = coroutineScope.launch {
+                            try {
+                                listState.animateScrollToItem(messages.lastIndex)
+                            } catch (_: kotlinx.coroutines.CancellationException) {
+                                // A user gesture takes priority over automatic bottom-follow.
+                            }
+                        }
+                        follow.join()
+                    } finally {
+                        isAutomaticScrollInProgress = false
+                    }
+                }
             }
         }
     }
@@ -635,15 +696,16 @@ fun MessagingChatScreen(
                             .onSizeChanged { size ->
                                 val previousHeight = messageViewportHeight
                                 messageViewportHeight = size.height
-                                if (previousHeight > 0 && size.height < previousHeight && anchoredToBottom) {
-                                    // Compensate only when the viewport contracts (keyboard opens).
-                                    // When it expands (keyboard closes), LazyColumn already clamps its
-                                    // scroll range during layout; a second negative scrollBy would move
-                                    // the latest message down from the bottom a second time.
-                                    val viewportDelta = previousHeight - size.height
-                                    coroutineScope.launch {
-                                        listState.scrollBy(viewportDelta.toFloat())
-                                    }
+                                if (
+                                    imeBottomPx > 0 &&
+                                    previousHeight > 0 &&
+                                    size.height < previousHeight &&
+                                    anchoredToBottom
+                                ) {
+                                    // Accumulate IME-only contractions while following the latest messages.
+                                    // The coordinator applies the total once per frame; older-history
+                                    // reading positions and keyboard-close expansion remain untouched.
+                                    pendingViewportCompensationPx += (previousHeight - size.height).toFloat()
                                 }
                             },
                         state = listState,
@@ -721,7 +783,7 @@ fun MessagingChatScreen(
                     }
 
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = !isAtBottom,
+                        visible = !anchoredToBottom,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
                     ) {
                         Surface(
