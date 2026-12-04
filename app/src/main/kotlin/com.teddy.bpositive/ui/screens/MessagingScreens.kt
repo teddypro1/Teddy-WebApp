@@ -1,6 +1,19 @@
 package com.teddy.bpositive.ui.screens
 
 import androidx.compose.foundation.background
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -337,16 +349,32 @@ fun MessagingChatScreen(
         )
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val latestMessageIndex by androidx.compose.runtime.rememberUpdatedState(messages.lastIndex)
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val density = LocalDensity.current
+    val bottomAnchorThresholdPx = with(density) { 60.dp.toPx() }
+    val isAtBottom by remember(listState, bottomAnchorThresholdPx) {
+        androidx.compose.runtime.derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            if (totalItems == 0) {
+                true
+            } else {
+                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()
+                lastVisible != null &&
+                    lastVisible.index >= totalItems - 1 &&
+                    lastVisible.offset + lastVisible.size <=
+                        layoutInfo.viewportEndOffset + bottomAnchorThresholdPx
+            }
+        }
+    }
+    val currentIsAtBottom = androidx.compose.runtime.rememberUpdatedState(isAtBottom)
+    var anchoredToBottom by remember(conversationId) { mutableStateOf(true) }
+    var messageViewportHeight by remember(conversationId) { mutableStateOf(0) }
     var isRefreshingMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
     var refreshRequestedWhileLoading by remember(session.userId, conversationId) { mutableStateOf(false) }
     var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
     var hasInitialScroll by remember(conversationId, targetMessageId) { mutableStateOf(false) }
     var shouldAutoScrollToBottom by remember(conversationId, targetMessageId) { mutableStateOf(false) }
-    var composerFocused by remember(conversationId) { mutableStateOf(false) }
-    var shouldScrollToLatestOnFocus by remember(conversationId) { mutableStateOf(false) }
-    var messageViewportHeight by remember(conversationId) { mutableStateOf(0) }
-    var keyboardResizeEvent by remember(conversationId) { mutableStateOf(0) }
     val latestIncomingMessageId = messages.lastOrNull { it.senderId != session.userId }?.id
     val currentOnMessagesMarkedRead by androidx.compose.runtime.rememberUpdatedState(onMessagesMarkedRead)
 
@@ -383,7 +411,10 @@ fun MessagingChatScreen(
                     val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
                     val wasNearBottom = layoutInfo.totalItemsCount == 0 ||
                         lastVisibleIndex >= layoutInfo.totalItemsCount - 2
-                    if (hasInitialScroll && wasNearBottom) shouldAutoScrollToBottom = true
+                    if (hasInitialScroll && wasNearBottom) {
+                        shouldAutoScrollToBottom = true
+                        anchoredToBottom = true
+                    }
                     messages = updatedMessages
                 }
                 com.teddy.bpositive.data.MessagingRepository.cacheMessages(
@@ -506,12 +537,17 @@ fun MessagingChatScreen(
         }
     }
 
-    // Wait for the chat viewport to actually shrink from the keyboard animation.
-    // Only follow the latest message when the user was already at the bottom.
-    androidx.compose.runtime.LaunchedEffect(keyboardResizeEvent) {
-        if (keyboardResizeEvent > 0 && latestMessageIndex >= 0) {
-            androidx.compose.runtime.withFrameNanos { }
-            listState.animateScrollToItem(latestMessageIndex)
+    // Track the user's scroll intent separately from viewport resizing.
+    // IME height changes must not turn an older-history position into a bottom anchor.
+    androidx.compose.runtime.LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow {
+            Triple(
+                listState.isScrollInProgress,
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset
+            )
+        }.collect { (isScrolling, _, _) ->
+            if (isScrolling) anchoredToBottom = currentIsAtBottom.value
         }
     }
 
@@ -537,6 +573,7 @@ fun MessagingChatScreen(
                 shouldAutoScrollToBottom = false
             }
             shouldAutoScrollToBottom -> {
+                anchoredToBottom = true
                 listState.animateScrollToItem(messages.lastIndex)
                 shouldAutoScrollToBottom = false
             }
@@ -568,60 +605,117 @@ fun MessagingChatScreen(
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .onSizeChanged { size ->
-                            val previousHeight = messageViewportHeight
-                            messageViewportHeight = size.height
-                            if (previousHeight > size.height && composerFocused && shouldScrollToLatestOnFocus) {
-                                shouldScrollToLatestOnFocus = false
-                                keyboardResizeEvent++
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .onSizeChanged { size ->
+                                val previousHeight = messageViewportHeight
+                                messageViewportHeight = size.height
+                                if (previousHeight > 0 && previousHeight != size.height && anchoredToBottom) {
+                                    // Compensate by the exact viewport delta. This works on every
+                                    // IME animation frame and on repeated keyboard open/close cycles.
+                                    val viewportDelta = previousHeight - size.height
+                                    coroutineScope.launch {
+                                        listState.scrollBy(viewportDelta.toFloat())
+                                    }
+                                }
+                            },
+                        state = listState,
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        itemsIndexed(
+                            items = messages,
+                            key = { _, message -> message.id },
+                            contentType = { _, message ->
+                                if (message.senderId == session.userId) "outgoing-message" else "incoming-message"
                             }
-                        },
-                    state = listState,
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    itemsIndexed(
-                        items = messages,
-                        key = { _, message -> message.id },
-                        contentType = { _, message ->
-                            if (message.senderId == session.userId) "outgoing-message" else "incoming-message"
-                        }
-                    ) { index, message ->
-                        val mine = message.senderId == session.userId
-                        val showTail = index == 0 ||
-                            messages[index - 1].senderId != message.senderId
-                        val groupTopSpacing = if (showTail) 8.dp else 3.dp
+                        ) { index, message ->
+                            val mine = message.senderId == session.userId
+                            val showTail = index == 0 ||
+                                messages[index - 1].senderId != message.senderId
+                            val groupTopSpacing = if (showTail) 8.dp else 3.dp
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = groupTopSpacing),
-                            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
-                        ) {
-                            if (mine) {
-                                // The tail occupies 8dp on the right. Keep following
-                                // bubbles aligned with the first bubble's body edge.
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .then(if (showTail) Modifier else Modifier.padding(end = 8.dp)),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    OutgoingMessageBubble(
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = groupTopSpacing),
+                                horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                            ) {
+                                if (mine) {
+                                    // The tail occupies 8dp on the right. Keep following
+                                    // bubbles aligned with the first bubble's body edge.
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (showTail) Modifier else Modifier.padding(end = 8.dp)),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        OutgoingMessageBubble(
+                                            message = message.body,
+                                            timestamp = formatMessageTimestamp(message.createdAt),
+                                            showTail = showTail,
+                                            deliveryStatus = message.deliveryStatus
+                                        )
+                                    }
+                                } else {
+                                    IncomingMessageBubble(
                                         message = message.body,
                                         timestamp = formatMessageTimestamp(message.createdAt),
                                         showTail = showTail,
-                                        deliveryStatus = if (mine) message.deliveryStatus else null
+                                        modifier = if (showTail) Modifier
+                                            else Modifier.offset(x = 8.dp)
                                     )
                                 }
-                            } else {
-                                IncomingMessageBubble(
-                                    message = message.body,
-                                    timestamp = formatMessageTimestamp(message.createdAt),
-                                    showTail = showTail,
-                                    modifier = if (showTail) Modifier
-                                        else Modifier.offset(x = 8.dp)
-                                )
+                            }
+                        }
+                    }
+
+                    // Subtle 4dp scrollbar from the supplied prototype.
+                    Canvas(
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                            .fillMaxHeight().width(4.dp).padding(end = 1.dp)
+                    ) {
+                        val layoutInfo = listState.layoutInfo
+                        val totalItems = layoutInfo.totalItemsCount
+                        val visibleItems = layoutInfo.visibleItemsInfo
+                        if (totalItems > visibleItems.size && visibleItems.isNotEmpty()) {
+                            val thumbWidth = 3.dp.toPx()
+                            val thumbHeight = (size.height * visibleItems.size / totalItems.toFloat())
+                                .coerceAtLeast(20.dp.toPx())
+                                .coerceAtMost(size.height)
+                            val maxTop = (size.height - thumbHeight).coerceAtLeast(0f)
+                            val maxFirstIndex = (totalItems - visibleItems.size).coerceAtLeast(1)
+                            val scrollFraction = (layoutInfo.firstVisibleItemIndex.toFloat() /
+                                maxFirstIndex).coerceIn(0f, 1f)
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.30f),
+                                topLeft = Offset((size.width - thumbWidth) / 2f, maxTop * scrollFraction),
+                                size = Size(thumbWidth, thumbHeight),
+                                cornerRadius = CornerRadius(thumbWidth / 2f)
+                            )
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !isAtBottom,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(36.dp).clickable {
+                                coroutineScope.launch {
+                                    anchoredToBottom = true
+                                    listState.animateScrollToItem(messages.lastIndex)
+                                }
+                            },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.96f),
+                            shadowElevation = 3.dp,
+                            border = androidx.compose.foundation.BorderStroke(
+                                0.7.dp, Color.Black.copy(alpha = 0.06f)
+                            )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                MessagingComposerGlyph(kind = ComposerGlyph.DoubleChevron,
+                                    tint = Color(0xFF54656F), modifier = Modifier.size(19.dp))
                             }
                         }
                     }
@@ -633,87 +727,299 @@ fun MessagingChatScreen(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = messageText,
-                onValueChange = { if (it.length <= 10000) messageText = it },
-                modifier = Modifier.weight(1f).onFocusChanged { focusState ->
-                    if (focusState.isFocused && !composerFocused) {
-                        val layoutInfo = listState.layoutInfo
-                        val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                        shouldScrollToLatestOnFocus =
-                            layoutInfo.totalItemsCount == 0 || lastVisibleIndex == layoutInfo.totalItemsCount - 1
-                    }
-                    composerFocused = focusState.isFocused
-                },
-                placeholder = { Text("Write a message") },
-                shape = RoundedCornerShape(24.dp),
-                maxLines = 4,
-                enabled = !isSending
-            )
-            Button(
-                onClick = {
-                    val body = messageText.trim()
-                    if (body.isNotEmpty() && !isSending) {
-                        isSending = true
-                        status = ""
-                        val conversationSeed = MessagingHomeRepository.ConversationSummary(
-                            conversationId = conversationId,
-                            otherUserId = otherUserId,
-                            displayName = displayName,
-                            username = username,
-                            avatarUrl = avatarUrl,
-                            lastMessageBody = null,
-                            lastMessageSenderId = null,
-                            lastMessageAt = null,
-                            unreadCount = 0,
-                            isOnline = false,
-                            lastSeenAt = null
-                        )
-                        com.teddy.bpositive.data.MessagingRepository.sendMessage(
-                            context, session, conversationId, body, conversationSeed,
-                            onOptimistic = { optimisticMessage ->
-                                messages = (messages + optimisticMessage)
-                                    .distinctBy { it.clientMessageId ?: it.id }
-                                    .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
-                                shouldAutoScrollToBottom = true
+        MessagingComposeBar(
+            text = messageText,
+            isSending = isSending,
+            onTextChange = { if (it.length <= 10000) messageText = it },
+            onInsertEmoji = { messageText = (messageText + "😊").take(10000) },
+            onAttachmentClick = { status = "File attachments are not available yet." },
+            onCameraClick = { status = "Camera sharing is not available yet." },
+            onVoiceClick = { status = "Voice messages are not available yet." },
+            onSend = {
+                val body = messageText.trim()
+                if (body.isNotEmpty() && !isSending) {
+                    isSending = true
+                    status = ""
+                    anchoredToBottom = true
+                    val conversationSeed = MessagingHomeRepository.ConversationSummary(
+                        conversationId = conversationId,
+                        otherUserId = otherUserId,
+                        displayName = displayName,
+                        username = username,
+                        avatarUrl = avatarUrl,
+                        lastMessageBody = null,
+                        lastMessageSenderId = null,
+                        lastMessageAt = null,
+                        unreadCount = 0,
+                        isOnline = false,
+                        lastSeenAt = null
+                    )
+                    com.teddy.bpositive.data.MessagingRepository.sendMessage(
+                        context, session, conversationId, body, conversationSeed,
+                        onOptimistic = { optimisticMessage ->
+                            messages = (messages + optimisticMessage)
+                                .distinctBy { it.clientMessageId ?: it.id }
+                                .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
+                            shouldAutoScrollToBottom = true
+                            anchoredToBottom = true
+                            com.teddy.bpositive.data.MessagingRepository.cacheMessages(
+                                context, session.userId, conversationId, messages
+                            )
+                        }
+                    ) { result ->
+                        val wasSending = isSending
+                        isSending = false
+                        if (result.success) {
+                            if (wasSending) messageText = ""
+                            status = if (result.pending) "" else result.message
+                            if (!result.pending) refreshMessages()
+                        } else {
+                            val optimisticId = result.messageId
+                            if (!optimisticId.isNullOrBlank()) {
+                                messages = messages.filterNot { it.id == optimisticId }
                                 com.teddy.bpositive.data.MessagingRepository.cacheMessages(
                                     context, session.userId, conversationId, messages
                                 )
                             }
-                        ) { result ->
-                            val wasSending = isSending
-                            isSending = false
-                            if (result.success) {
-                                if (wasSending) messageText = ""
-                                status = if (result.pending) "" else result.message
-                                if (!result.pending) refreshMessages()
-                            } else {
-                                val optimisticId = result.messageId
-                                if (!optimisticId.isNullOrBlank()) {
-                                    messages = messages.filterNot { it.id == optimisticId }
-                                    com.teddy.bpositive.data.MessagingRepository.cacheMessages(
-                                        context, session.userId, conversationId, messages
-                                    )
-                                }
-                                status = result.message
-                            }
+                            status = result.message
                         }
                     }
-                },
-                enabled = messageText.isNotBlank() && !isSending,
-                shape = CircleShape,
-                modifier = Modifier.size(52.dp)
+                }
+            }
+        )
+    }
+}
+
+
+private enum class ComposerGlyph {
+    Emoji, Attachment, Camera, Send, Microphone, DoubleChevron
+}
+
+@Composable
+private fun MessagingComposeBar(
+    text: String,
+    isSending: Boolean,
+    onTextChange: (String) -> Unit,
+    onInsertEmoji: () -> Unit,
+    onAttachmentClick: () -> Unit,
+    onCameraClick: () -> Unit,
+    onVoiceClick: () -> Unit,
+    onSend: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Surface(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(24.dp),
+            color = Color.White,
+            shadowElevation = 1.dp
+        ) {
+            Row(
+                modifier = Modifier.heightIn(min = 42.dp, max = 116.dp)
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isSending) CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp), strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary
-                ) else Text("➤", fontSize = 20.sp)
+                ComposerIconButton(
+                    kind = ComposerGlyph.Emoji,
+                    contentDescription = "Insert emoji",
+                    onClick = onInsertEmoji
+                )
+                BasicTextField(
+                    value = text,
+                    onValueChange = onTextChange,
+                    modifier = Modifier.weight(1f).heightIn(min = 28.dp, max = 88.dp)
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                    enabled = !isSending,
+                    maxLines = 4,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = Color(0xFF111B21),
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp
+                    ),
+                    cursorBrush = SolidColor(Color(0xFF1DAB61)),
+                    decorationBox = { innerTextField ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (text.isEmpty()) {
+                                Text(
+                                    "Message",
+                                    color = Color(0xFF667781),
+                                    fontSize = 15.sp
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
+                )
+                ComposerIconButton(
+                    kind = ComposerGlyph.Attachment,
+                    contentDescription = "Attach file",
+                    onClick = onAttachmentClick
+                )
+                ComposerIconButton(
+                    kind = ComposerGlyph.Camera,
+                    contentDescription = "Open camera",
+                    onClick = onCameraClick
+                )
+            }
+        }
+
+        Surface(
+            modifier = Modifier.size(42.dp).clickable(enabled = !isSending) {
+                if (text.isBlank()) onVoiceClick() else onSend()
+            },
+            shape = CircleShape,
+            color = Color(0xFF1DAB61),
+            shadowElevation = 2.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (isSending) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(19.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                } else {
+                    MessagingComposerGlyph(
+                        kind = if (text.isBlank()) ComposerGlyph.Microphone else ComposerGlyph.Send,
+                        tint = Color.White,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComposerIconButton(
+    kind: ComposerGlyph,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier.size(30.dp).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        MessagingComposerGlyph(
+            kind = kind,
+            tint = Color(0xFF54656F),
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun MessagingComposerGlyph(
+    kind: ComposerGlyph,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val strokeWidth = 1.8.dp.toPx()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        when (kind) {
+            ComposerGlyph.Emoji -> {
+                drawCircle(tint, radius = size.minDimension * 0.43f,
+                    center = Offset(cx, cy), style = Stroke(strokeWidth))
+                drawCircle(tint, radius = strokeWidth * 0.65f,
+                    center = Offset(cx - size.width * 0.15f, cy - size.height * 0.10f))
+                drawCircle(tint, radius = strokeWidth * 0.65f,
+                    center = Offset(cx + size.width * 0.15f, cy - size.height * 0.10f))
+                val smile = Path().apply {
+                    moveTo(cx - size.width * 0.20f, cy + size.height * 0.10f)
+                    quadraticTo(cx, cy + size.height * 0.34f,
+                        cx + size.width * 0.20f, cy + size.height * 0.10f)
+                }
+                drawPath(smile, tint, style = Stroke(strokeWidth))
+            }
+            ComposerGlyph.Attachment -> {
+                val path = Path().apply {
+                    moveTo(size.width * 0.72f, size.height * 0.30f)
+                    lineTo(size.width * 0.40f, size.height * 0.70f)
+                    cubicTo(size.width * 0.22f, size.height * 0.90f,
+                        size.width * 0.02f, size.height * 0.66f,
+                        size.width * 0.20f, size.height * 0.46f)
+                    lineTo(size.width * 0.52f, size.height * 0.12f)
+                    cubicTo(size.width * 0.72f, -size.height * 0.05f,
+                        size.width * 0.98f, size.height * 0.20f,
+                        size.width * 0.78f, size.height * 0.40f)
+                    lineTo(size.width * 0.43f, size.height * 0.77f)
+                    cubicTo(size.width * 0.32f, size.height * 0.88f,
+                        size.width * 0.18f, size.height * 0.72f,
+                        size.width * 0.30f, size.height * 0.60f)
+                    lineTo(size.width * 0.62f, size.height * 0.27f)
+                }
+                drawPath(path, tint, style = Stroke(strokeWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            }
+            ComposerGlyph.Camera -> {
+                drawRoundRect(
+                    tint,
+                    topLeft = Offset(size.width * 0.08f, size.height * 0.28f),
+                    size = Size(size.width * 0.84f, size.height * 0.58f),
+                    cornerRadius = CornerRadius(size.width * 0.10f),
+                    style = Stroke(strokeWidth)
+                )
+                drawRoundRect(
+                    tint,
+                    topLeft = Offset(size.width * 0.31f, size.height * 0.14f),
+                    size = Size(size.width * 0.30f, size.height * 0.16f),
+                    cornerRadius = CornerRadius(size.width * 0.04f),
+                    style = Stroke(strokeWidth)
+                )
+                drawCircle(tint, radius = size.width * 0.15f,
+                    center = Offset(cx, size.height * 0.57f), style = Stroke(strokeWidth))
+            }
+            ComposerGlyph.Send -> {
+                val path = Path().apply {
+                    moveTo(size.width * 0.10f, size.height * 0.12f)
+                    lineTo(size.width * 0.91f, size.height * 0.50f)
+                    lineTo(size.width * 0.10f, size.height * 0.88f)
+                    lineTo(size.width * 0.27f, size.height * 0.55f)
+                    lineTo(size.width * 0.63f, size.height * 0.50f)
+                    lineTo(size.width * 0.27f, size.height * 0.45f)
+                    close()
+                }
+                drawPath(path, tint)
+            }
+            ComposerGlyph.Microphone -> {
+                drawRoundRect(
+                    tint,
+                    topLeft = Offset(size.width * 0.36f, size.height * 0.08f),
+                    size = Size(size.width * 0.28f, size.height * 0.54f),
+                    cornerRadius = CornerRadius(size.width * 0.14f)
+                )
+                val arc = Path().apply {
+                    moveTo(size.width * 0.20f, size.height * 0.48f)
+                    cubicTo(size.width * 0.20f, size.height * 0.95f,
+                        size.width * 0.80f, size.height * 0.95f,
+                        size.width * 0.80f, size.height * 0.48f)
+                }
+                drawPath(arc, tint, style = Stroke(strokeWidth,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                drawLine(tint, Offset(cx, size.height * 0.86f),
+                    Offset(cx, size.height * 0.98f), strokeWidth)
+                drawLine(tint, Offset(size.width * 0.36f, size.height * 0.98f),
+                    Offset(size.width * 0.64f, size.height * 0.98f), strokeWidth)
+            }
+            ComposerGlyph.DoubleChevron -> {
+                val path = Path().apply {
+                    moveTo(size.width * 0.20f, size.height * 0.28f)
+                    lineTo(cx, size.height * 0.56f)
+                    lineTo(size.width * 0.80f, size.height * 0.28f)
+                    moveTo(size.width * 0.20f, size.height * 0.53f)
+                    lineTo(cx, size.height * 0.81f)
+                    lineTo(size.width * 0.80f, size.height * 0.53f)
+                }
+                drawPath(path, tint, style = Stroke(strokeWidth,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
         }
     }
