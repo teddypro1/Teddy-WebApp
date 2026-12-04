@@ -1,6 +1,7 @@
 package com.teddy.bpositive.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -684,7 +686,7 @@ fun MessagingChatScreen(
                                 .coerceAtMost(size.height)
                             val maxTop = (size.height - thumbHeight).coerceAtLeast(0f)
                             val maxFirstIndex = (totalItems - visibleItems.size).coerceAtLeast(1)
-                            val scrollFraction = (layoutInfo.firstVisibleItemIndex.toFloat() /
+                            val scrollFraction = (visibleItems.first().index.toFloat() /
                                 maxFirstIndex).coerceIn(0f, 1f)
                             drawRoundRect(
                                 color = Color.White.copy(alpha = 0.30f),
