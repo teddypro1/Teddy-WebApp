@@ -635,9 +635,11 @@ fun MessagingChatScreen(
                             .onSizeChanged { size ->
                                 val previousHeight = messageViewportHeight
                                 messageViewportHeight = size.height
-                                if (previousHeight > 0 && previousHeight != size.height && anchoredToBottom) {
-                                    // Compensate by the exact viewport delta. This works on every
-                                    // IME animation frame and on repeated keyboard open/close cycles.
+                                if (previousHeight > 0 && size.height < previousHeight && anchoredToBottom) {
+                                    // Compensate only when the viewport contracts (keyboard opens).
+                                    // When it expands (keyboard closes), LazyColumn already clamps its
+                                    // scroll range during layout; a second negative scrollBy would move
+                                    // the latest message down from the bottom a second time.
                                     val viewportDelta = previousHeight - size.height
                                     coroutineScope.launch {
                                         listState.scrollBy(viewportDelta.toFloat())
