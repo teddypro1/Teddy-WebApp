@@ -1,6 +1,6 @@
 # Teddy-WebApp Messaging Architecture
 
-Status: incremental architecture foundation committed; migration remains in progress.
+Status: domain foundation and first outbox/realtime latency improvements committed; migration remains in progress.
 
 ## Scope and non-goals
 
@@ -84,6 +84,18 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - Preserve the current RPC, storage schema, realtime frames, screen composables and
   outbox lifecycle.
 
+### Completed in this slice
+
+- Isolate durable outbox enqueue and pending-queue scans on a dedicated single-thread
+  executor, so bulk encrypted history-cache writes cannot queue ahead of a new send.
+- Keep the existing durable-before-network guarantee and stable client_message_id.
+- Keep server acknowledgement persistence ordered through the existing cache writer to
+  avoid races between queued cache snapshots and the durable SENT transition.
+- Reduce conversation Realtime invalidation coalescing from 300 ms to 75 ms while still
+  merging bursts of Postgres Changes events.
+- Add lightweight timing logs for local enqueue, pending-queue scan, send attempt and
+  Realtime event arrival. Logs contain timings/counts only, not message bodies or tokens.
+
 ### Next slices
 
 1. Extract message identity, delivery state and synchronization contracts from the
@@ -91,7 +103,7 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 2. Introduce a single coordinator for send/ack/retry/reconcile, preserving the durable
    outbox and idempotency key.
 3. Separate transport adapters (Supabase RPC/REST and Realtime) from use-case policy.
-4. Make realtime events update targeted state and avoid redundant history/receipt reads.
+4. Make realtime receipt events update targeted state and avoid redundant history/receipt reads.
 5. Add focused automated tests for state transitions, duplicate acknowledgements,
    retry ordering, stale events and account isolation before replacing legacy paths.
 6. Remove compatibility adapters only after all callers are migrated and regression

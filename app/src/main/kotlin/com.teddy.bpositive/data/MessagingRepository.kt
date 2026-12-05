@@ -25,6 +25,10 @@ object MessagingRepository {
     private val messagePersistenceExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "TeddyMessageCache").apply { isDaemon = true }
     }
+    // Keep durable send/queue work independent from bulk history-cache writes.
+    private val messageOutboxExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "TeddyMessageOutbox").apply { isDaemon = true }
+    }
 
     data class Message(
         val id: String,
@@ -427,6 +431,7 @@ object MessagingRepository {
         }
 
         val clientMessageId = UUID.randomUUID().toString()
+        val enqueueStartedAt = android.os.SystemClock.elapsedRealtime()
         val localMessage = Message(
             id = "local:$clientMessageId",
             conversationId = conversationId,
@@ -440,13 +445,17 @@ object MessagingRepository {
         // Publish immediately so Compose can render the pending bubble while
         // SQLite/Keystore-backed outbox persistence continues on the worker.
         onOptimistic(localMessage)
-        messagePersistenceExecutor.execute {
+        messageOutboxExecutor.execute {
             try {
                 MessagingLocalStore.enqueueMessage(
                     context.applicationContext,
                     userId,
                     localMessage,
                     conversationSeed
+                )
+                android.util.Log.i(
+                    "TeddyMessagingTiming",
+                    "outbox_enqueue_ms=${android.os.SystemClock.elapsedRealtime() - enqueueStartedAt}"
                 )
                 val currentMessages = inMemoryCachedMessages(userId, conversationId).orEmpty()
                 cacheMessages(
@@ -505,10 +514,15 @@ object MessagingRepository {
             return
         }
 
-        Thread {
+        messageOutboxExecutor.execute {
+            val pendingScanStartedAt = android.os.SystemClock.elapsedRealtime()
             val pending = runCatching {
                 MessagingLocalStore.pendingMessages(context, userId, conversationId)
             }.getOrDefault(emptyList())
+            android.util.Log.i(
+                "TeddyMessagingTiming",
+                "outbox_scan_ms=${android.os.SystemClock.elapsedRealtime() - pendingScanStartedAt}, pending_count=${pending.size}"
+            )
 
             fun syncAt(index: Int) {
                 if (index >= pending.size) {
@@ -555,7 +569,7 @@ object MessagingRepository {
             }
 
             syncAt(0)
-        }.start()
+        }
     }
 
     private fun sendQueuedMessage(
@@ -564,7 +578,14 @@ object MessagingRepository {
         onResult: (Result) -> Unit
     ) {
         val clientMessageId = queued.clientMessageId ?: queued.id.removePrefix("local:")
-        requestWithRefresh(session, false, onResult) { active ->
+        val sendStartedAt = android.os.SystemClock.elapsedRealtime()
+        requestWithRefresh(session, false, { result ->
+            android.util.Log.i(
+                "TeddyMessagingTiming",
+                "send_attempt_total_ms=${android.os.SystemClock.elapsedRealtime() - sendStartedAt}, success=${result.success}"
+            )
+            onResult(result)
+        }) { active ->
             val payload = JSONObject()
                 .put("p_conversation_id", queued.conversationId)
                 .put("p_client_message_id", clientMessageId)

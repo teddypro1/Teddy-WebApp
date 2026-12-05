@@ -37,7 +37,7 @@ class MessagingRealtimeSubscription(
 
     private fun scheduleMessageRefresh() {
         handler.removeCallbacks(debouncedMessageRefresh)
-        handler.postDelayed(debouncedMessageRefresh, 300L)
+        handler.postDelayed(debouncedMessageRefresh, 75L)
     }
     private var reconnectDelayMs = 2_000L
     private var heartbeatRef = 0
@@ -166,6 +166,7 @@ class MessagingRealtimeSubscription(
                             if (table == "user_presence") {
                                 handler.post { if (!stopped) onPresenceChanged() }
                             } else {
+                                Log.d("TeddyMessagingTiming", "realtime_change_received table=$table")
                                 scheduleMessageRefresh()
                             }
                         }
