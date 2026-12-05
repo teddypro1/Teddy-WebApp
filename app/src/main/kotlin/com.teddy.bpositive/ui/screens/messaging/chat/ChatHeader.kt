@@ -1,7 +1,7 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -57,11 +57,13 @@ fun ChatHeader(
     onMore: () -> Unit = {}
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth().drawBehind {
-            val strokeWidth = 1.dp.toPx()
+        modifier = modifier.fillMaxWidth().drawWithContent {
+            // Draw after the Surface content so its opaque background cannot cover the divider.
+            drawContent()
+            val strokeWidth = 0.7.dp.toPx()
             val y = size.height - strokeWidth / 2f
             drawLine(
-                color = Color(0xFFBDBDBD),
+                color = Color(0xFFE5E7EB),
                 start = androidx.compose.ui.geometry.Offset(0f, y),
                 end = androidx.compose.ui.geometry.Offset(size.width, y),
                 strokeWidth = strokeWidth
