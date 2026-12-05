@@ -5,8 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,7 +16,6 @@ import com.teddy.bpositive.messaging.domain.MessageDeliveryStateMachine
 
 /** Authenticated conversation summaries and shared-conversation presence. */
 object MessagingHomeRepository {
-    private val client = OkHttpClient()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
@@ -125,14 +122,11 @@ object MessagingHomeRepository {
     ) {
         Thread {
             val result = try {
-                val request = Request.Builder()
-                    .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/list_my_conversations_with_receipts")
-                    .addHeader("apikey", SupabaseConfig.API_KEY)
-                    .addHeader("Authorization", "Bearer ${session.accessToken}")
-                    .addHeader("Accept", "application/json")
+                val request = MessagingSupabaseTransport
+                    .authenticatedRequest(session, "${SupabaseConfig.BASE_URL}/rest/v1/rpc/list_my_conversations_with_receipts")
                     .post("{}".toRequestBody(jsonType))
                     .build()
-                client.newCall(request).execute().use { response ->
+                MessagingSupabaseTransport.execute(request).use { response ->
                     val body = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
                         val detail = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()
@@ -247,11 +241,10 @@ object MessagingHomeRepository {
                 val id = URLEncoder.encode(otherUserId, "UTF-8")
                 val url =
                     "${SupabaseConfig.BASE_URL}/rest/v1/user_presence?select=is_online,last_seen_at,updated_at&user_id=eq.$id&limit=1"
-                val request = Request.Builder().url(url)
-                    .addHeader("apikey", SupabaseConfig.API_KEY)
-                    .addHeader("Authorization", "Bearer ${session.accessToken}")
+                val request = MessagingSupabaseTransport
+                    .authenticatedRequest(session, url)
                     .get().build()
-                client.newCall(request).execute().use { response ->
+                MessagingSupabaseTransport.execute(request).use { response ->
                     if (!response.isSuccessful) null
                     else {
                         val rows = JSONArray(response.body?.string().orEmpty())
@@ -312,13 +305,11 @@ object MessagingHomeRepository {
     ): Int {
         return try {
             val payload = JSONObject().put("p_is_online", isOnline).toString().toRequestBody(jsonType)
-            val request = Request.Builder()
-                .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/set_my_presence")
-                .addHeader("apikey", SupabaseConfig.API_KEY)
-                .addHeader("Authorization", "Bearer ${session.accessToken}")
+            val request = MessagingSupabaseTransport
+                .authenticatedRequest(session, "${SupabaseConfig.BASE_URL}/rest/v1/rpc/set_my_presence")
                 .addHeader("Content-Type", "application/json")
                 .post(payload).build()
-            client.newCall(request).execute().use { it.code }
+            MessagingSupabaseTransport.execute(request).use { it.code }
         } catch (error: Exception) {
             Log.w("TeddyPresence", "Presence request failed", error)
             0

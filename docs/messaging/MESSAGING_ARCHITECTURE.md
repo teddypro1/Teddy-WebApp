@@ -1,6 +1,6 @@
 # Teddy-WebApp Messaging Architecture
 
-Status: domain foundation, durable sync coordination, focused domain tests, and targeted realtime receipt reconciliation committed; transport extraction and Android integration coverage remain in progress.
+Status: domain foundation, durable sync coordination, focused domain tests, targeted realtime receipt reconciliation, and a shared authenticated HTTP transport boundary committed; endpoint-specific transport extraction and Android instrumentation coverage remain in progress.
 
 ## Scope and non-goals
 
@@ -28,6 +28,12 @@ The current production implementation already contains:
 - Session refresh handling for authenticated HTTP and Realtime operations.
 
 These are retained foundations, not replacement targets.
+
+The current `MessagingSupabaseTransport` centralizes authenticated OkHttp request creation
+and execution for message history, send RPC, receipt operations, conversation summaries,
+and presence REST/RPC calls. A focused JUnit test verifies the shared API-key, bearer-token,
+Accept headers, and request URL. Existing repositories still own endpoint paths, payloads,
+response mapping, and session-refresh policy; those contracts are intentionally unchanged.
 
 ## Target ownership boundaries
 
@@ -128,10 +134,12 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 
 ### Remaining migration work
 
-1. Extract the remaining Supabase RPC/REST operations behind focused transport adapters
-   without changing their existing request/response contracts.
-2. Add Android integration coverage for durable queue recovery, encrypted persistence,
-   and reconnect/session-refresh behavior.
+1. Move endpoint-specific REST/RPC methods and response mapping behind focused messaging
+   transport interfaces while preserving the current request/response contracts.
+2. Add Android instrumentation coverage for durable queue recovery, encrypted
+   persistence, and reconnect/session-refresh behavior. The current module configuration
+   declares an `androidTest` source set but does not yet declare instrumentation test
+   dependencies or a test runner, so this slice does not add unverified test wiring.
 3. Remove compatibility adapters only after all callers are migrated and regression
    behavior is demonstrated.
 
