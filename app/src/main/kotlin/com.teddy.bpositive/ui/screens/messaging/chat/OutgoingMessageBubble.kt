@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
 import com.teddy.bpositive.data.MessageDeliveryStatus
@@ -74,11 +75,10 @@ fun OutgoingMessageBubble(
     deliveryStatus: MessageDeliveryStatus? = null,
     tailWidth: Dp = 8.dp,
     tailHeight: Dp = 13.dp,
-    cornerRadius: Dp = 12.dp
+    cornerRadius: Dp = 18.dp
 ) {
-    val isDark = isSystemInDarkTheme()
-    val bubbleColor = if (isDark) Color(0xFF005C4B) else Color(0xFFD9FDD3)
-    val textColor = if (isDark) Color(0xFFE9EDEF) else Color(0xFF111B21)
+    val bubbleColor = Color(0xFF333333)
+    val textColor = Color(0xFFFFFFFF)
     val timestampColor = if (isDark) Color(0xFF8696A0) else Color(0xFF667781)
     val tickColor = statusTickColor
     val shape = remember(cornerRadius, tailWidth, tailHeight, showTail) {
@@ -225,7 +225,11 @@ private fun OutgoingMessageWithTimestamp(
     showStatusTicks: Boolean,
     deliveryStatus: MessageDeliveryStatus?
 ) {
-    val messageStyle = TextStyle(fontSize = 14.sp, lineHeight = 16.sp)
+    val messageStyle = TextStyle(
+        fontSize = 15.5.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.008).em
+    )
     val timestampStyle = TextStyle(fontSize = 11.sp, lineHeight = 16.sp)
 
     SubcomposeLayout { constraints ->
