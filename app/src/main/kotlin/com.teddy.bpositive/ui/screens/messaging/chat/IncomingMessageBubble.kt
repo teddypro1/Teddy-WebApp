@@ -28,9 +28,9 @@ fun IncomingMessageBubble(
     showTail: Boolean = true,
     tailWidth: androidx.compose.ui.unit.Dp = 8.dp
 ) {
-    val bubbleColor = androidx.compose.ui.graphics.Color(0xFFF1F3F5)
-    val messageColor = androidx.compose.ui.graphics.Color(0xFF111B21)
-    val timestampColor = androidx.compose.ui.graphics.Color(0xFF667781)
+    val bubbleColor = androidx.compose.ui.graphics.Color(0xFFEAF3FF)
+    val messageColor = androidx.compose.ui.graphics.Color(0xFF182638)
+    val timestampColor = androidx.compose.ui.graphics.Color(0xFF71859B)
 
     BoxWithConstraints(modifier = modifier) {
         val widthFraction = when {
