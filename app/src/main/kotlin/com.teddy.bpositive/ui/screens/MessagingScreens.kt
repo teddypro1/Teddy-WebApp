@@ -809,7 +809,7 @@ private fun MessagingComposeBar(
             .background(Color.White)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Bottom
+        verticalAlignment = Alignment.CenterVertically
     ) {        Surface(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(24.dp),
