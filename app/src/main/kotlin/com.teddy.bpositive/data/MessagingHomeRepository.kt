@@ -122,10 +122,7 @@ object MessagingHomeRepository {
     ) {
         Thread {
             val result = try {
-                val request = MessagingSupabaseTransport
-                    .authenticatedRequest(session, "${SupabaseConfig.BASE_URL}/rest/v1/rpc/list_my_conversations_with_receipts")
-                    .post("{}".toRequestBody(jsonType))
-                    .build()
+                val request = MessagingSupabaseTransport.conversationSummaries(session)
                 MessagingSupabaseTransport.execute(request).use { response ->
                     val body = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
@@ -238,12 +235,7 @@ object MessagingHomeRepository {
     ) {
         Thread {
             val result = try {
-                val id = URLEncoder.encode(otherUserId, "UTF-8")
-                val url =
-                    "${SupabaseConfig.BASE_URL}/rest/v1/user_presence?select=is_online,last_seen_at,updated_at&user_id=eq.$id&limit=1"
-                val request = MessagingSupabaseTransport
-                    .authenticatedRequest(session, url)
-                    .get().build()
+                val request = MessagingSupabaseTransport.presence(session, otherUserId)
                 MessagingSupabaseTransport.execute(request).use { response ->
                     if (!response.isSuccessful) null
                     else {
@@ -304,11 +296,7 @@ object MessagingHomeRepository {
         isOnline: Boolean
     ): Int {
         return try {
-            val payload = JSONObject().put("p_is_online", isOnline).toString().toRequestBody(jsonType)
-            val request = MessagingSupabaseTransport
-                .authenticatedRequest(session, "${SupabaseConfig.BASE_URL}/rest/v1/rpc/set_my_presence")
-                .addHeader("Content-Type", "application/json")
-                .post(payload).build()
+            val request = MessagingSupabaseTransport.setPresence(session, isOnline)
             MessagingSupabaseTransport.execute(request).use { it.code }
         } catch (error: Exception) {
             Log.w("TeddyPresence", "Presence request failed", error)

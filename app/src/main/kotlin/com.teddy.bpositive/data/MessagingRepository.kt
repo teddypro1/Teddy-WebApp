@@ -210,14 +210,8 @@ object MessagingRepository {
                 }
             }
         }) { active ->
-            val encodedId = URLEncoder.encode(conversationId, "UTF-8")
-            // Fetch the newest page first, then restore chronological display order locally.
-            val messagesUrl =
-                "${SupabaseConfig.BASE_URL}/rest/v1/messages?select=id,conversation_id,sender_id,client_message_id,body,created_at" +
-                    "&conversation_id=eq.$encodedId&deleted_at=is.null&order=created_at.desc,id.desc&limit=100"
-            val messagesRequest = MessagingSupabaseTransport
-                .authenticatedRequest(active, messagesUrl)
-                .get().build()
+            // Fetch the newest page first; the transport preserves the existing query contract.
+            val messagesRequest = MessagingSupabaseTransport.messagePage(active, conversationId)
             MessagingSupabaseTransport.execute(messagesRequest).use { messageResponse ->
                 val messageBody = messageResponse.body?.string().orEmpty()
                 if (!messageResponse.isSuccessful) {
@@ -234,13 +228,9 @@ object MessagingRepository {
                             val messageIds = (0 until messageArray.length()).map { index ->
                                 messageArray.getJSONObject(index).optString("id")
                             }.filter { it.isNotBlank() }.distinct()
-                            val encodedMessageIds = URLEncoder.encode("(${messageIds.joinToString(",")})", "UTF-8")
-                            val receiptsUrl =
-                                "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?select=message_id,user_id,delivered_at,read_at" +
-                                    "&conversation_id=eq.$encodedId&message_id=in.$encodedMessageIds"
-                            val receiptsRequest = MessagingSupabaseTransport
-                                .authenticatedRequest(active, receiptsUrl)
-                                .get().build()
+                            val receiptsRequest = MessagingSupabaseTransport.messagePageReceipts(
+                                active, conversationId, messageIds
+                            )
                             MessagingSupabaseTransport.execute(receiptsRequest).use { receiptResponse ->
                                 val receiptBody = receiptResponse.body?.string().orEmpty()
                                 if (!receiptResponse.isSuccessful) {
@@ -329,14 +319,7 @@ object MessagingRepository {
                 onResult(result)
             }
         }) { active ->
-            val conv = URLEncoder.encode(conversationId, "UTF-8")
-            val id = URLEncoder.encode(messageId, "UTF-8")
-            val url =
-                "${SupabaseConfig.BASE_URL}/rest/v1/messages?select=id,conversation_id,sender_id,client_message_id,body,created_at" +
-                    "&id=eq.$id&conversation_id=eq.$conv&deleted_at=is.null&limit=1"
-            val request = MessagingSupabaseTransport
-                .authenticatedRequest(active, url)
-                .get().build()
+            val request = MessagingSupabaseTransport.messageById(active, conversationId, messageId)
             MessagingSupabaseTransport.execute(request).use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
@@ -347,12 +330,8 @@ object MessagingRepository {
                         Result(false, message = "The notification message is no longer available.")
                     } else {
                         val item = rows.getJSONObject(0)
-                        val receiptUrl =
-                            "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?select=user_id,delivered_at,read_at" +
-                                "&conversation_id=eq.$conv&message_id=eq.$id"
                         val receiptRequest = MessagingSupabaseTransport
-                            .authenticatedRequest(active, receiptUrl)
-                            .get().build()
+                            .receiptsForMessage(active, conversationId, messageId)
                         MessagingSupabaseTransport.execute(receiptRequest).use { receiptResponse ->
                             if (!receiptResponse.isSuccessful) {
                                 Result(false, message = "Could not load the notification message receipt.")
@@ -582,14 +561,9 @@ object MessagingRepository {
             )
             onResult(result)
         }) { active ->
-            val payload = JSONObject()
-                .put("p_conversation_id", queued.conversationId)
-                .put("p_client_message_id", clientMessageId)
-                .put("p_body", queued.body)
-                .toString().toRequestBody(jsonType)
-            val request = MessagingSupabaseTransport
-                .authenticatedRequest(active, "${SupabaseConfig.BASE_URL}/rest/v1/rpc/send_message")
-                .post(payload).build()
+            val request = MessagingSupabaseTransport.sendMessage(
+                active, queued.conversationId, clientMessageId, queued.body
+            )
             MessagingSupabaseTransport.execute(request).use { response ->
                 val responseBody = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
@@ -685,14 +659,9 @@ object MessagingRepository {
                 mainHandler.post { onComplete(true) }
             }
         }) { active ->
-            val encodedConversationId = URLEncoder.encode(conversationId, "UTF-8")
-            val encodedMessageIds = URLEncoder.encode("(${uniqueIds.joinToString(",")})", "UTF-8")
-            val url =
-                "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?select=message_id,user_id,delivered_at,read_at" +
-                    "&conversation_id=eq.$encodedConversationId&message_id=in.$encodedMessageIds"
-            val request = MessagingSupabaseTransport
-                .authenticatedRequest(active, url)
-                .get().build()
+            val request = MessagingSupabaseTransport.receiptsForMessages(
+                active, conversationId, uniqueIds
+            )
 
             MessagingSupabaseTransport.execute(request).use { response ->
                 val body = response.body?.string().orEmpty()
@@ -767,18 +736,9 @@ object MessagingRepository {
             if (userId.isNullOrBlank()) {
                 return@requestWithRefresh Result(false, message = "Authenticated user is unavailable for receipt update.")
             }
-            val encodedConversationId = URLEncoder.encode(conversationId, "UTF-8")
-            val encodedUserId = URLEncoder.encode(userId, "UTF-8")
-            val url =
-                "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?conversation_id=eq.$encodedConversationId" +
-                    "&user_id=eq.$encodedUserId&read_at=is.null"
-            val timestamp = Instant.now().toString()
-            val payload = JSONObject().put("delivered_at", timestamp).put("read_at", timestamp)
-            val request = MessagingSupabaseTransport
-                .authenticatedRequest(active, url)
-                .addHeader("Prefer", "return=representation")
-                .patch(payload.toString().toRequestBody(jsonType))
-                .build()
+            val request = MessagingSupabaseTransport.markConversationRead(
+                active, conversationId, userId, Instant.now().toString()
+            )
             MessagingSupabaseTransport.execute(request).use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
@@ -817,21 +777,9 @@ object MessagingRepository {
             if (userId.isNullOrBlank()) {
                 return@requestWithRefresh Result(false, message = "Authenticated user is unavailable for receipt update.")
             }
-            val encodedConversationId = URLEncoder.encode(conversationId, "UTF-8")
-            val encodedUserId = URLEncoder.encode(userId, "UTF-8")
-            val encodedIds = URLEncoder.encode("(${uniqueIds.joinToString(",")})", "UTF-8")
-            val timestamp = Instant.now().toString()
-            val filter = if (markRead) "read_at=is.null" else "delivered_at=is.null"
-            val url =
-                "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?conversation_id=eq.$encodedConversationId" +
-                    "&user_id=eq.$encodedUserId&message_id=in.$encodedIds&$filter"
-            val payload = JSONObject().put("delivered_at", timestamp)
-            if (markRead) payload.put("read_at", timestamp)
-            val request = MessagingSupabaseTransport
-                .authenticatedRequest(active, url)
-                .addHeader("Prefer", "return=minimal")
-                .patch(payload.toString().toRequestBody(jsonType))
-                .build()
+            val request = MessagingSupabaseTransport.updateMessageReceipts(
+                active, conversationId, userId, uniqueIds, markRead, Instant.now().toString()
+            )
             MessagingSupabaseTransport.execute(request).use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {

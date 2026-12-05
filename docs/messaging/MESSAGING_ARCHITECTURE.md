@@ -29,11 +29,11 @@ The current production implementation already contains:
 
 These are retained foundations, not replacement targets.
 
-The current `MessagingSupabaseTransport` centralizes authenticated OkHttp request creation
-and execution for message history, send RPC, receipt operations, conversation summaries,
-and presence REST/RPC calls. A focused JUnit test verifies the shared API-key, bearer-token,
-Accept headers, and request URL. Existing repositories still own endpoint paths, payloads,
-response mapping, and session-refresh policy; those contracts are intentionally unchanged.
+The `MessagingSupabaseTransport` now owns authenticated HTTP, all messaging REST/RPC
+endpoint paths and query construction, request payloads, and OkHttp execution for message
+history, send, receipts, conversation summaries, and presence. Repositories retain response
+mapping, cache/outbox orchestration, and session-refresh policy. JUnit tests cover endpoint
+paths, filters, HTTP verbs, authentication headers, and payload contracts.
 
 ## Target ownership boundaries
 
