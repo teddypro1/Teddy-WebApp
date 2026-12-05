@@ -814,11 +814,10 @@ private fun MessagingComposeBar(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(24.dp),
             color = Color.White,
-            shadowElevation = 1.dp,
             border = BorderStroke(1.dp, Color(0xFFE5E7EB))
         ) {
             Row(
-                modifier = Modifier.heightIn(min = 42.dp, max = 116.dp)
+                modifier = Modifier.heightIn(min = 46.dp, max = 116.dp)
                     .padding(horizontal = 7.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
