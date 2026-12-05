@@ -1,6 +1,5 @@
 package com.teddy.bpositive.ui.screens.messaging.chatlist
 
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
@@ -41,18 +40,7 @@ fun ChatListHeader(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth().drawWithContent {
-            // Keep the thin WhatsApp-style separator visible above the Surface background.
-            drawContent()
-            val strokeWidth = 0.7.dp.toPx()
-            val y = size.height - strokeWidth / 2f
-            drawLine(
-                color = Color(0xFFE5E7EB),
-                start = androidx.compose.ui.geometry.Offset(0f, y),
-                end = androidx.compose.ui.geometry.Offset(size.width, y),
-                strokeWidth = strokeWidth
-            )
-        },
+        modifier = modifier.fillMaxWidth(),
         color = Color.White,
         shadowElevation = 0.dp
     ) {
