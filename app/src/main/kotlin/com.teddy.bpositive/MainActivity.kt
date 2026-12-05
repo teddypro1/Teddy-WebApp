@@ -226,6 +226,13 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     val originalLightStatusBarIcons = remember(statusBarController) {
         statusBarController?.isAppearanceLightStatusBars ?: false
     }
+    val originalRootBackground = remember(view) { view.background }
+    val originalDecorBackground = remember(activityWindow) { activityWindow?.decorView?.background }
+    val originalStatusBarContrastEnforced = remember(activityWindow) {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            activityWindow?.isStatusBarContrastEnforced ?: false
+        } else false
+    }
 
     var isCheckingSession by remember { mutableStateOf(true) }
     var activeSession by remember { mutableStateOf<SupabaseSessionManager.Session?>(null) }
@@ -909,10 +916,22 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
 
     SideEffect {
         if (selectedTab == "Messages") {
+            // Draw white behind the transparent status bar on edge-to-edge devices,
+            // including Android 15+, where Window.statusBarColor is not authoritative.
+            view.setBackgroundColor(android.graphics.Color.WHITE)
+            activityWindow?.decorView?.setBackgroundColor(android.graphics.Color.WHITE)
             activityWindow?.writeStatusBarColorCompat(android.graphics.Color.WHITE)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                activityWindow?.isStatusBarContrastEnforced = false
+            }
             statusBarController?.isAppearanceLightStatusBars = true
         } else {
+            view.background = originalRootBackground
+            activityWindow?.decorView?.background = originalDecorBackground
             activityWindow?.writeStatusBarColorCompat(originalStatusBarColor)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                activityWindow?.isStatusBarContrastEnforced = originalStatusBarContrastEnforced
+            }
             statusBarController?.isAppearanceLightStatusBars = originalLightStatusBarIcons
         }
     }
