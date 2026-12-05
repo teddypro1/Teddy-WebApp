@@ -25,8 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
 
-private val IncomingBubbleColor = Color(0xFFEDEDED)
-private val OutgoingBubbleColor = Color(0xFFD9FDD3)
+private val IncomingBubbleColor = Color(0xFFF1F3F5)
+private val OutgoingBubbleColor = Color(0xFF333333)
 private val MessageTextColor = Color(0xFF111B21)
 private val MessageTimeColor = Color(0xFF667781)
 private val MessageTickColor = Color(0xFF53BDEB)
@@ -123,9 +123,9 @@ private fun MessageBubble(
     ) {
         Text(
             text = text,
-            color = MessageTextColor,
-            fontSize = 16.sp,
-            lineHeight = 21.sp
+            color = if (outgoing) Color.White else MessageTextColor,
+            fontSize = 15.5.sp,
+            lineHeight = 20.sp
         )
 
         Row(
@@ -134,7 +134,7 @@ private fun MessageBubble(
         ) {
             Text(
                 text = time,
-                color = MessageTimeColor,
+                color = if (outgoing) Color(0xFFB3B3B3) else MessageTimeColor,
                 fontSize = 11.sp
             )
             if (outgoing) {

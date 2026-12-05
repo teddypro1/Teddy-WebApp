@@ -12,8 +12,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-private val ChatWallpaperBase = Color(0xFFF7F2EA)
-private val ChatWallpaperDoodle = Color(0xFFE7DED2)
+private val ChatWallpaperBase = Color.White
+private val ChatWallpaperDoodle = Color(0xFFF0F2F5)
 
 /**
  * Subtle WhatsApp-inspired chat wallpaper made entirely with Compose Canvas.

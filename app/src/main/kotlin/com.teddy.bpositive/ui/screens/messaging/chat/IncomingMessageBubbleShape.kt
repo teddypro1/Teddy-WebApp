@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.LayoutDirection
  * A tail-less bubble keeps a fully rounded body for consecutive messages.
  */
 class IncomingMessageBubbleShape(
-    private val cornerRadius: Dp = 12.dp,
+    private val cornerRadius: Dp = 18.dp,
     private val tailWidth: Dp = 8.dp,
     private val tailHeight: Dp = 13.dp,
     private val hasTail: Boolean = true

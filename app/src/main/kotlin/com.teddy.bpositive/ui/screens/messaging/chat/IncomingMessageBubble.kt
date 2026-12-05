@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -28,7 +28,9 @@ fun IncomingMessageBubble(
     showTail: Boolean = true,
     tailWidth: androidx.compose.ui.unit.Dp = 8.dp
 ) {
-    val colors = MaterialTheme.colorScheme
+    val bubbleColor = androidx.compose.ui.graphics.Color(0xFFF1F3F5)
+    val messageColor = androidx.compose.ui.graphics.Color(0xFF111B21)
+    val timestampColor = androidx.compose.ui.graphics.Color(0xFF667781)
 
     BoxWithConstraints(modifier = modifier) {
         val widthFraction = when {
@@ -43,7 +45,7 @@ fun IncomingMessageBubble(
             modifier = Modifier
                 .widthIn(max = responsiveMaxWidth)
                 .background(
-                    color = colors.surface,
+                    color = bubbleColor,
                     shape = IncomingMessageBubbleShape(tailWidth = tailWidth, hasTail = showTail)
                 )
                 .padding(
@@ -56,8 +58,8 @@ fun IncomingMessageBubble(
             MessageWithTimestamp(
                 message = message,
                 timestamp = timestamp,
-                messageColor = colors.onSurface,
-                timestampColor = colors.onSurfaceVariant
+                messageColor = messageColor,
+                timestampColor = timestampColor
             )
         }
     }
@@ -74,7 +76,11 @@ private fun MessageWithTimestamp(
     messageColor: androidx.compose.ui.graphics.Color,
     timestampColor: androidx.compose.ui.graphics.Color
 ) {
-    val messageStyle = TextStyle(fontSize = 14.sp, lineHeight = 16.sp)
+    val messageStyle = TextStyle(
+        fontSize = 15.5.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.008).em
+    )
     val timestampStyle = TextStyle(fontSize = 11.sp, lineHeight = 16.sp)
 
     SubcomposeLayout { constraints ->

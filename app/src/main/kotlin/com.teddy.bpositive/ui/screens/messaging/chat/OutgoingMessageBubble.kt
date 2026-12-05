@@ -137,9 +137,8 @@ fun MessageStatusIndicator(
     modifier: Modifier = Modifier,
     readColor: Color = Color(0xFF53BDEB)
 ) {
-    val isDark = isSystemInDarkTheme()
     val tickColor = if (status == MessageDeliveryStatus.READ) readColor
-        else if (isDark) Color(0xFF8696A0) else Color(0xFF667781)
+        else Color(0xFF8696A0)
     val pathData = when (status) {
         MessageDeliveryStatus.PENDING -> WHATSAPP_PENDING_CLOCK_PATH
         MessageDeliveryStatus.SENT -> WHATSAPP_SINGLE_TICK_PATH
@@ -284,7 +283,7 @@ private fun OutgoingMessageWithTimestamp(
 
 /** Mirrored top-right tail with a rounded no-tail variant for grouped messages. */
 class OutgoingBubbleShape(
-    private val cornerRadius: Dp = 12.dp,
+    private val cornerRadius: Dp = 18.dp,
     private val tailWidth: Dp = 8.dp,
     private val tailHeight: Dp = 13.dp,
     private val hasTail: Boolean = true

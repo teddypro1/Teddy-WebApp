@@ -1,5 +1,6 @@
 package com.teddy.bpositive.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
@@ -589,7 +590,10 @@ fun MessagingChatScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(contentPadding).imePadding(),
+        modifier = Modifier.fillMaxSize()
+            .background(Color.White)
+            .padding(contentPadding)
+            .imePadding(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -608,7 +612,7 @@ fun MessagingChatScreen(
                 Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
                         if (status.isNotBlank()) status else "No messages yet. Say hello!",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFF667781),
                         textAlign = TextAlign.Center
                     )
                 }
@@ -802,7 +806,7 @@ private fun MessagingComposeBar(
     onSend: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(Color.White)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.Bottom
@@ -810,7 +814,8 @@ private fun MessagingComposeBar(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(24.dp),
             color = Color.White,
-            shadowElevation = 1.dp
+            shadowElevation = 1.dp,
+            border = BorderStroke(1.dp, Color(0xFFE5E7EB))
         ) {
             Row(
                 modifier = Modifier.heightIn(min = 42.dp, max = 116.dp)
@@ -867,7 +872,7 @@ private fun MessagingComposeBar(
                 if (text.isBlank()) onVoiceClick() else onSend()
             },
             shape = CircleShape,
-            color = Color(0xFF1DAB61),
+            color = Color(0xFF333333),
             shadowElevation = 2.dp
         ) {
             Box(contentAlignment = Alignment.Center) {

@@ -82,6 +82,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -907,7 +908,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var selectedTab by rememberSaveable { mutableStateOf("Home") }
 
     SideEffect {
-        if (selectedTab == "Messages" && !darkMode) {
+        if (selectedTab == "Messages") {
             activityWindow?.writeStatusBarColorCompat(android.graphics.Color.WHITE)
             statusBarController?.isAppearanceLightStatusBars = true
         } else {
@@ -1585,7 +1586,8 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         TeddyAppTheme(darkMode = darkMode) {
 
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = if (selectedTab == "Messages") Color.White
+                else MaterialTheme.colorScheme.background,
             bottomBar = {
                 if (openedNoteId == null && !(selectedTab == "Messages" && showChatScreen)) {
                     if (selectedTab == "Messages" && !showUserSearch) {
