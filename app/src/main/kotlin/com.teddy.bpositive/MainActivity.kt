@@ -915,8 +915,10 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             view.setBackgroundColor(android.graphics.Color.WHITE)
             activityWindow?.decorView?.setBackgroundColor(android.graphics.Color.WHITE)
             activityWindow?.writeStatusBarColorCompat(android.graphics.Color.WHITE)
-            WindowCompat.getInsetsController(activityWindow ?: return@SideEffect, activityWindow.decorView)
-                .isAppearanceLightStatusBars = true
+            activityWindow?.let { window ->
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .isAppearanceLightStatusBars = true
+            }
             statusBarController?.isAppearanceLightStatusBars = true
         } else {
             view.background = originalRootBackground
