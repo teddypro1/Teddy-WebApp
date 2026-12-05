@@ -228,12 +228,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     }
     val originalRootBackground = remember(view) { view.background }
     val originalDecorBackground = remember(activityWindow) { activityWindow?.decorView?.background }
-    val originalStatusBarContrastEnforced = remember(activityWindow) {
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            activityWindow?.isStatusBarContrastEnforced ?: false
-        } else false
-    }
-
     var isCheckingSession by remember { mutableStateOf(true) }
     var activeSession by remember { mutableStateOf<SupabaseSessionManager.Session?>(null) }
 
@@ -921,17 +915,13 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             view.setBackgroundColor(android.graphics.Color.WHITE)
             activityWindow?.decorView?.setBackgroundColor(android.graphics.Color.WHITE)
             activityWindow?.writeStatusBarColorCompat(android.graphics.Color.WHITE)
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                activityWindow?.isStatusBarContrastEnforced = false
-            }
+            WindowCompat.getInsetsController(activityWindow ?: return@SideEffect, activityWindow.decorView)
+                .isAppearanceLightStatusBars = true
             statusBarController?.isAppearanceLightStatusBars = true
         } else {
             view.background = originalRootBackground
             activityWindow?.decorView?.background = originalDecorBackground
             activityWindow?.writeStatusBarColorCompat(originalStatusBarColor)
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                activityWindow?.isStatusBarContrastEnforced = originalStatusBarContrastEnforced
-            }
             statusBarController?.isAppearanceLightStatusBars = originalLightStatusBarIcons
         }
     }
