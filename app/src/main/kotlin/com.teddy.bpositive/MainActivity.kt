@@ -101,6 +101,81 @@ import java.util.Date
 import java.util.Locale
 
 
+/**
+ * Owns the messaging status-bar appearance independently of the app theme.
+ *
+ * The status bar stays white with dark system icons in both app theme modes.
+ * The configuration is reapplied after Activity resume because Android may
+ * restore system-bar appearance while the app is backgrounded.
+ */
+@Composable
+private fun MessagingSystemBarEffect(
+    enabled: Boolean,
+    activity: Activity?,
+    composeView: android.view.View
+) {
+    val window = activity?.window
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val latestEnabled = rememberUpdatedState(enabled)
+
+    val originalStatusBarColor = remember(window) {
+        window?.readStatusBarColorCompat() ?: android.graphics.Color.TRANSPARENT
+    }
+    val originalStatusBarIconsAreLight = remember(window) {
+        window?.let {
+            WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightStatusBars
+        } ?: false
+    }
+    val originalComposeBackground = remember(composeView) { composeView.background }
+    val originalDecorBackground = remember(window) { window?.decorView?.background }
+
+    val applyAppearance = remember(window, composeView) {
+        {
+            val currentWindow = window
+            if (currentWindow != null) {
+                if (latestEnabled.value) {
+                    // Android 15+ draws the transparent status bar over app content.
+                    // Keep both the Compose host and decor backgrounds white beneath it.
+                    composeView.setBackgroundColor(android.graphics.Color.WHITE)
+                    currentWindow.decorView.setBackgroundColor(android.graphics.Color.WHITE)
+                    currentWindow.writeStatusBarColorCompat(android.graphics.Color.WHITE)
+                    WindowCompat.getInsetsController(currentWindow, currentWindow.decorView)
+                        .isAppearanceLightStatusBars = true
+                } else {
+                    composeView.background = originalComposeBackground
+                    currentWindow.decorView.background = originalDecorBackground
+                    currentWindow.writeStatusBarColorCompat(originalStatusBarColor)
+                    WindowCompat.getInsetsController(currentWindow, currentWindow.decorView)
+                        .isAppearanceLightStatusBars = originalStatusBarIconsAreLight
+                }
+            }
+        }
+    }
+
+    // Apply immediately after each relevant Compose state/theme update.
+    SideEffect { applyAppearance() }
+
+    // Reapply on resume so system UI changes cannot leave stale dark-mode icons.
+    DisposableEffect(window, lifecycleOwner, applyAppearance) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                applyAppearance()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            if (window != null) {
+                composeView.background = originalComposeBackground
+                window.decorView.background = originalDecorBackground
+                window.writeStatusBarColorCompat(originalStatusBarColor)
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .isAppearanceLightStatusBars = originalStatusBarIconsAreLight
+            }
+        }
+    }
+}
+
 private tailrec fun Context.findMainActivity(): MainActivity? = when (this) {
     is MainActivity -> this
     is ContextWrapper -> baseContext.findMainActivity()
@@ -216,18 +291,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     val hostActivity = remember(context) { context.findMainActivity() }
     val pendingChatNotification = hostActivity?.pendingChatNotification
     val view = LocalView.current
-    val activityWindow = (context as? Activity)?.window
-    val originalStatusBarColor = remember(activityWindow) {
-        activityWindow?.readStatusBarColorCompat() ?: android.graphics.Color.TRANSPARENT
-    }
-    val statusBarController = remember(activityWindow, view) {
-        activityWindow?.let { WindowCompat.getInsetsController(it, view) }
-    }
-    val originalLightStatusBarIcons = remember(statusBarController) {
-        statusBarController?.isAppearanceLightStatusBars ?: false
-    }
-    val originalRootBackground = remember(view) { view.background }
-    val originalDecorBackground = remember(activityWindow) { activityWindow?.decorView?.background }
     var isCheckingSession by remember { mutableStateOf(true) }
     var activeSession by remember { mutableStateOf<SupabaseSessionManager.Session?>(null) }
 
@@ -908,25 +971,11 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var showConflicts by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableStateOf("Home") }
 
-    SideEffect {
-        if (selectedTab == "Messages") {
-            // Draw white behind the transparent status bar on edge-to-edge devices,
-            // including Android 15+, where Window.statusBarColor is not authoritative.
-            view.setBackgroundColor(android.graphics.Color.WHITE)
-            activityWindow?.decorView?.setBackgroundColor(android.graphics.Color.WHITE)
-            activityWindow?.writeStatusBarColorCompat(android.graphics.Color.WHITE)
-            activityWindow?.let { window ->
-                WindowCompat.getInsetsController(window, window.decorView)
-                    .isAppearanceLightStatusBars = true
-            }
-            statusBarController?.isAppearanceLightStatusBars = true
-        } else {
-            view.background = originalRootBackground
-            activityWindow?.decorView?.background = originalDecorBackground
-            activityWindow?.writeStatusBarColorCompat(originalStatusBarColor)
-            statusBarController?.isAppearanceLightStatusBars = originalLightStatusBarIcons
-        }
-    }
+    MessagingSystemBarEffect(
+        enabled = selectedTab == "Messages",
+        activity = hostActivity,
+        composeView = view
+    )
     var showUserSearch by rememberSaveable { mutableStateOf(false) }
     var showChatScreen by rememberSaveable { mutableStateOf(false) }
     var sampleChatName by rememberSaveable { mutableStateOf<String?>(null) }
