@@ -867,7 +867,7 @@ private fun MessagingComposeBar(
         }
 
         Surface(
-            modifier = Modifier.size(45.dp).clickable(enabled = !isSending) {
+            modifier = Modifier.size(47.dp).clickable(enabled = !isSending) {
                 if (text.isBlank()) onVoiceClick() else onSend()
             },
             shape = CircleShape,
