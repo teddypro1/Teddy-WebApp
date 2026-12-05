@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -79,7 +78,7 @@ fun OutgoingMessageBubble(
 ) {
     val bubbleColor = Color(0xFF333333)
     val textColor = Color(0xFFFFFFFF)
-    val timestampColor = if (isDark) Color(0xFF8696A0) else Color(0xFF667781)
+    val timestampColor = Color(0xFFB3B3B3)
     val tickColor = statusTickColor
     val shape = remember(cornerRadius, tailWidth, tailHeight, showTail) {
         OutgoingBubbleShape(cornerRadius, tailWidth, tailHeight, showTail)
