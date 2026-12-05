@@ -91,7 +91,7 @@ fun OutgoingMessageBubble(
         Box(
             modifier = Modifier
                 .widthIn(max = maxWidth * fraction)
-                .padding(end = if (showTail) tailWidth - 1.dp else 0.dp)
+                .padding(end = if (showTail) tailWidth else 0.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -126,8 +126,10 @@ fun OutgoingMessageBubble(
                 Canvas(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = tailWidth - 1.dp)
-                        .size(width = tailWidth, height = tailHeight)
+                        // Overlap the 4dp rounded corner so the tail's flat top
+                        // continues the bubble's top edge without a visible step.
+                        .offset(x = tailWidth)
+                        .size(width = tailWidth + 4.dp, height = tailHeight)
                 ) {
                     val path = Path().apply {
                         moveTo(0f, 0f)
