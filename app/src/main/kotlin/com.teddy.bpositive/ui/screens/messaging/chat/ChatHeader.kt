@@ -61,7 +61,7 @@ fun ChatHeader(
             val strokeWidth = 1.dp.toPx()
             val y = size.height - strokeWidth / 2f
             drawLine(
-                color = Color(0xFFE5E7EB),
+                color = Color(0xFFBDBDBD),
                 start = androidx.compose.ui.geometry.Offset(0f, y),
                 end = androidx.compose.ui.geometry.Offset(size.width, y),
                 strokeWidth = strokeWidth
