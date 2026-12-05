@@ -14,13 +14,14 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
 import com.teddy.bpositive.messaging.domain.MessageDeliveryStateMachine
+import com.teddy.bpositive.messaging.domain.MessageSyncAction
+import com.teddy.bpositive.messaging.domain.MessageSyncCoordinator
 
 /** Authenticated message history, durable local outbox and receipt updates. */
 object MessagingRepository {
     private val client = OkHttpClient()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val jsonType = "application/json; charset=utf-8".toMediaType()
-    private val inFlightMessageIds = mutableSetOf<String>()
     // Keep SQLite and Keystore work off the Compose/UI thread; serialize writes.
     private val messagePersistenceExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "TeddyMessageCache").apply { isDaemon = true }
@@ -49,7 +50,8 @@ object MessagingRepository {
         val message: String,
         val messageId: String? = null,
         val pending: Boolean = false,
-        val affectedRows: Int = 0
+        val affectedRows: Int = 0,
+        val retryable: Boolean = false
     )
 
     private val messageCache = mutableMapOf<String, List<Message>>()
@@ -531,40 +533,42 @@ object MessagingRepository {
                 }
                 val queued = pending[index]
                 val clientId = queued.clientMessageId ?: queued.id.removePrefix("local:")
-                val lockKey = "$userId|$clientId"
-                val acquired = synchronized(inFlightMessageIds) {
-                    inFlightMessageIds.add(lockKey)
-                }
+                val acquired = MessageSyncCoordinator.tryAcquire(userId, clientId)
                 if (!acquired) {
                     syncAt(index + 1)
                     return
                 }
 
                 sendQueuedMessage(session, queued) { result ->
-                    synchronized(inFlightMessageIds) {
-                        inFlightMessageIds.remove(lockKey)
-                    }
-                    if (result.success && !result.messageId.isNullOrBlank()) {
-                        val serverMessageId = result.messageId
-                        messagePersistenceExecutor.execute {
-                            MessagingLocalStore.markMessageSent(
-                                context.applicationContext,
-                                userId,
-                                clientId,
-                                serverMessageId
-                            )
-                            val current = inMemoryCachedMessages(userId, queued.conversationId).orEmpty()
-                            val acknowledged = queued.copy(id = serverMessageId, deliveryStatus = MessageDeliveryStatus.SENT)
-                            cacheMessages(context.applicationContext, userId, queued.conversationId,
-                                mergeMessages(current + acknowledged))
-                            mainHandler.post { syncAt(index + 1) }
+                    MessageSyncCoordinator.release(userId, clientId)
+                    when (MessageSyncCoordinator.nextAction(
+                        success = result.success,
+                        serverMessageId = result.messageId,
+                        retryable = result.retryable
+                    )) {
+                        MessageSyncAction.ACKNOWLEDGE -> {
+                            val serverMessageId = requireNotNull(result.messageId)
+                            messagePersistenceExecutor.execute {
+                                MessagingLocalStore.markMessageSent(
+                                    context.applicationContext,
+                                    userId,
+                                    clientId,
+                                    serverMessageId
+                                )
+                                val current = inMemoryCachedMessages(userId, queued.conversationId).orEmpty()
+                                val acknowledged = queued.copy(id = serverMessageId, deliveryStatus = MessageDeliveryStatus.SENT)
+                                cacheMessages(context.applicationContext, userId, queued.conversationId,
+                                    mergeMessages(current + acknowledged))
+                                mainHandler.post { syncAt(index + 1) }
+                            }
+                            return@sendQueuedMessage
                         }
-                        return@sendQueuedMessage
-                    } else if (result.message.startsWith("Network error", true)) {
-                        mainHandler.post(onComplete)
-                        return@sendQueuedMessage
+                        MessageSyncAction.PAUSE_AND_RETRY -> {
+                            mainHandler.post(onComplete)
+                            return@sendQueuedMessage
+                        }
+                        MessageSyncAction.CONTINUE -> syncAt(index + 1)
                     }
-                    syncAt(index + 1)
                 }
             }
 
@@ -749,7 +753,11 @@ object MessagingRepository {
             val result = try {
                 operation(session)
             } catch (error: Exception) {
-                Result(false, message = "Network error: ${error.message ?: "Unknown error"}")
+                Result(
+                    success = false,
+                    message = "Network error: ${error.message ?: "Unknown error"}",
+                    retryable = true
+                )
             }
             val expired = result.message.contains("JWT expired", true) ||
                 result.message.contains("token is expired", true) ||

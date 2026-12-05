@@ -1,6 +1,6 @@
 # Teddy-WebApp Messaging Architecture
 
-Status: domain foundation and first outbox/realtime latency improvements committed; migration remains in progress.
+Status: domain foundation, outbox/realtime latency improvements, sync coordination policy and focused domain tests committed; migration remains in progress.
 
 ## Scope and non-goals
 
@@ -96,17 +96,29 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - Add lightweight timing logs for local enqueue, pending-queue scan, send attempt and
   Realtime event arrival. Logs contain timings/counts only, not message bodies or tokens.
 
+### Completed in this slice
+
+- Extract per-message in-flight ownership and send-result policy into a pure Kotlin
+  messaging-domain coordinator. The lock key is account-scoped and uses the stable
+  client_message_id, so simultaneous sync triggers cannot submit the same queued item
+  twice within the process.
+- Replace fragile user-facing error-text matching for network failures with an explicit
+  retryable result flag. Retryable transport failures pause the current queue pass;
+  the existing persistent JobScheduler/connectivity retry path remains responsible
+  for the next attempt.
+- Keep permanent/non-retryable item failures from blocking later queued messages.
+- Add JUnit coverage for delivery-state monotonicity, receipt count sanitization,
+  per-account in-flight isolation, duplicate acquisition and sync outcome policy.
+- Preserve the existing send RPC, client_message_id idempotency, encrypted SQLite
+  outbox, acknowledgement persistence ordering, Realtime protocol and UI call sites.
+
 ### Next slices
 
-1. Extract message identity, delivery state and synchronization contracts from the
-   current large repositories without changing their public call sites.
-2. Introduce a single coordinator for send/ack/retry/reconcile, preserving the durable
-   outbox and idempotency key.
-3. Separate transport adapters (Supabase RPC/REST and Realtime) from use-case policy.
-4. Make realtime receipt events update targeted state and avoid redundant history/receipt reads.
-5. Add focused automated tests for state transitions, duplicate acknowledgements,
-   retry ordering, stale events and account isolation before replacing legacy paths.
-6. Remove compatibility adapters only after all callers are migrated and regression
+1. Separate Supabase RPC/REST and Realtime transport adapters from use-case policy.
+2. Make realtime receipt events update targeted state and avoid redundant history/receipt reads.
+3. Add integration coverage for durable queue recovery, stale acknowledgements,
+   account-scoped encrypted persistence and reconnect/session-refresh behavior.
+4. Remove compatibility adapters only after all callers are migrated and regression
    behavior is demonstrated.
 
 ## Explicit change-control guardrails
