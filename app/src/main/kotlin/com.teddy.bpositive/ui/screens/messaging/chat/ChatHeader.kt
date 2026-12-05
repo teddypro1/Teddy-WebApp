@@ -161,7 +161,7 @@ fun ChatHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(0.7.dp)
-                    .background(Color(0xFFE5E7EB))
+                    .background(Color(0xFFBDBDBD))
             )
         }
     }
