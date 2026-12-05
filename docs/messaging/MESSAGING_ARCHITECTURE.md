@@ -1,6 +1,6 @@
 # Teddy-WebApp Messaging Architecture
 
-Status: domain foundation, outbox/realtime latency improvements, sync coordination policy and focused domain tests committed; migration remains in progress.
+Status: domain foundation, durable sync coordination, focused domain tests, and targeted realtime receipt reconciliation committed; transport extraction and Android integration coverage remain in progress.
 
 ## Scope and non-goals
 
@@ -112,13 +112,27 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - Preserve the existing send RPC, client_message_id idempotency, encrypted SQLite
   outbox, acknowledgement persistence ordering, Realtime protocol and UI call sites.
 
-### Next slices
+### Completed in this slice
 
-1. Separate Supabase RPC/REST and Realtime transport adapters from use-case policy.
-2. Make realtime receipt events update targeted state and avoid redundant history/receipt reads.
-3. Add integration coverage for durable queue recovery, stale acknowledgements,
-   account-scoped encrypted persistence and reconnect/session-refresh behavior.
-4. Remove compatibility adapters only after all callers are migrated and regression
+- Route `message_receipts` Realtime events through a separate trailing-edge batcher.
+  Receipt events for multiple message IDs arriving in one burst are coalesced over the
+  existing 75 ms window.
+- Fetch receipt rows only for the affected message IDs, rather than reloading the full
+  newest-message page and its entire receipt set for every receipt event.
+- Reconcile returned server aggregates against cached delivery snapshots through the
+  domain state machine, preserving monotonic delivery status and updating active chat
+  observers plus the encrypted local cache.
+- Fall back to the existing full message refresh only when targeted reconciliation fails.
+- Keep `messages` INSERT refresh behavior, the existing Supabase REST shape, RLS,
+  receipt columns, RPCs, and all Compose visuals unchanged.
+
+### Remaining migration work
+
+1. Extract the remaining Supabase RPC/REST operations behind focused transport adapters
+   without changing their existing request/response contracts.
+2. Add Android integration coverage for durable queue recovery, encrypted persistence,
+   and reconnect/session-refresh behavior.
+3. Remove compatibility adapters only after all callers are migrated and regression
    behavior is demonstrated.
 
 ## Explicit change-control guardrails

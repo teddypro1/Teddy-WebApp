@@ -512,6 +512,16 @@ fun MessagingChatScreen(
             conversationId = conversationId,
             otherUserId = otherUserId,
             onMessagesChanged = { refreshMessages() },
+            onReceiptsChanged = { messageIds ->
+                com.teddy.bpositive.data.MessagingRepository.refreshMessageReceipts(
+                    context = context,
+                    session = session,
+                    conversationId = conversationId,
+                    messageIds = messageIds
+                ) { refreshed ->
+                    if (!refreshed) refreshMessages()
+                }
+            },
             onPresenceChanged = { refreshPresence() },
             onTypingChanged = { senderId, typing ->
                 if (senderId == otherUserId) {

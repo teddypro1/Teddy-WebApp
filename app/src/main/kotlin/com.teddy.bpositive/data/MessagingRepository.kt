@@ -13,6 +13,8 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
+import com.teddy.bpositive.messaging.domain.MessageDeliveryEvent
+import com.teddy.bpositive.messaging.domain.MessageDeliverySnapshot
 import com.teddy.bpositive.messaging.domain.MessageDeliveryStateMachine
 import com.teddy.bpositive.messaging.domain.MessageSyncAction
 import com.teddy.bpositive.messaging.domain.MessageSyncCoordinator
@@ -51,7 +53,8 @@ object MessagingRepository {
         val messageId: String? = null,
         val pending: Boolean = false,
         val affectedRows: Int = 0,
-        val retryable: Boolean = false
+        val retryable: Boolean = false,
+        val receiptSnapshots: Map<String, MessageDeliverySnapshot> = emptyMap()
     )
 
     private val messageCache = mutableMapOf<String, List<Message>>()
@@ -617,6 +620,126 @@ object MessagingRepository {
                         ChatNotificationRepository.notifyMessage(active, serverMessageId)
                         Result(true, message = "Message sent.", messageId = serverMessageId)
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Reconciles receipt aggregates for only the messages reported by Realtime.
+     * This avoids reloading the conversation's full message page for every receipt
+     * insert/update while keeping server receipt rows authoritative.
+     */
+    fun refreshMessageReceipts(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        messageIds: Set<String>,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val uniqueIds = messageIds.filter { it.isNotBlank() }.toSet()
+        if (conversationId.isBlank() || uniqueIds.isEmpty()) {
+            mainHandler.post { onComplete(true) }
+            return
+        }
+
+        requestWithRefresh(session, false, { result ->
+            val userId = session.userId
+            if (!result.success || userId.isNullOrBlank()) {
+                onComplete(false)
+                return@requestWithRefresh
+            }
+
+            messagePersistenceExecutor.execute {
+                val cached = inMemoryCachedMessages(userId, conversationId)
+                    ?: runCatching {
+                        MessagingLocalStore.loadMessages(
+                            context.applicationContext,
+                            userId,
+                            conversationId
+                        )
+                    }.getOrNull().orEmpty()
+
+                if (cached.isNotEmpty() && result.receiptSnapshots.isNotEmpty()) {
+                    val updated = cached.map { message ->
+                        val serverMessageId = message.id.takeUnless { it.startsWith("local:") }
+                        val snapshot = serverMessageId?.let(result.receiptSnapshots::get)
+                            ?: message.clientMessageId?.let(result.receiptSnapshots::get)
+                        if (snapshot == null) {
+                            message
+                        } else {
+                            val merged = MessageDeliveryStateMachine.transition(
+                                current = MessageDeliverySnapshot(
+                                    status = message.deliveryStatus,
+                                    recipientCount = message.recipientCount,
+                                    deliveredCount = message.deliveredCount,
+                                    readCount = message.readCount
+                                ),
+                                event = MessageDeliveryEvent.ReceiptsObserved(
+                                    recipientCount = snapshot.recipientCount,
+                                    deliveredCount = snapshot.deliveredCount,
+                                    readCount = snapshot.readCount
+                                )
+                            )
+                            message.copy(
+                                recipientCount = merged.recipientCount,
+                                deliveredCount = merged.deliveredCount,
+                                readCount = merged.readCount,
+                                deliveryStatus = merged.status
+                            )
+                        }
+                    }
+                    cacheMessages(
+                        context.applicationContext,
+                        userId,
+                        conversationId,
+                        updated
+                    )
+                }
+                mainHandler.post { onComplete(true) }
+            }
+        }) { active ->
+            val encodedConversationId = URLEncoder.encode(conversationId, "UTF-8")
+            val encodedMessageIds = URLEncoder.encode("(${uniqueIds.joinToString(",")})", "UTF-8")
+            val url =
+                "${SupabaseConfig.BASE_URL}/rest/v1/message_receipts?select=message_id,user_id,delivered_at,read_at" +
+                    "&conversation_id=eq.$encodedConversationId&message_id=in.$encodedMessageIds"
+            val request = Request.Builder().url(url)
+                .addHeader("apikey", SupabaseConfig.API_KEY)
+                .addHeader("Authorization", "Bearer ${active.accessToken}")
+                .addHeader("Accept", "application/json")
+                .get().build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val detail = try { JSONObject(body).optString("message") } catch (_: Exception) { "" }
+                    Result(false, message = detail.ifBlank {
+                        "Could not reconcile message receipts. HTTP ${response.code}"
+                    })
+                } else {
+                    val rows = JSONArray(body)
+                    val grouped = mutableMapOf<String, MutableList<JSONObject>>()
+                    for (index in 0 until rows.length()) {
+                        val row = rows.getJSONObject(index)
+                        val messageId = row.optString("message_id")
+                        if (messageId.isNotBlank()) {
+                            grouped.getOrPut(messageId) { mutableListOf() }.add(row)
+                        }
+                    }
+                    val snapshots = uniqueIds.associateWith { messageId ->
+                        val receipts = grouped[messageId].orEmpty()
+                        MessageDeliveryStateMachine.fromServerReceipts(
+                            recipientCount = receipts.size,
+                            deliveredCount = receipts.count { it.hasReceiptTimestamp("delivered_at") },
+                            readCount = receipts.count { it.hasReceiptTimestamp("read_at") }
+                        )
+                    }
+                    Result(
+                        success = true,
+                        message = "Message receipts reconciled.",
+                        receiptSnapshots = snapshots
+                    )
                 }
             }
         }

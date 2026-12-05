@@ -23,7 +23,8 @@ class MessagingRealtimeSubscription(
     private val onMessagesChanged: () -> Unit,
     private val otherUserId: String? = null,
     private val onPresenceChanged: () -> Unit = {},
-    private val onTypingChanged: (String, Boolean) -> Unit = { _, _ -> }
+    private val onTypingChanged: (String, Boolean) -> Unit = { _, _ -> },
+    private val onReceiptsChanged: (Set<String>) -> Unit = {}
 ) {
     @Volatile private var currentSession = session
     @Volatile private var stopped = false
@@ -33,11 +34,27 @@ class MessagingRealtimeSubscription(
     private val debouncedMessageRefresh = Runnable {
         if (!stopped) onMessagesChanged()
     }
+    private val pendingReceiptMessageIds = linkedSetOf<String>()
+    private val debouncedReceiptRefresh = Runnable {
+        val messageIds = synchronized(pendingReceiptMessageIds) {
+            pendingReceiptMessageIds.toSet().also { pendingReceiptMessageIds.clear() }
+        }
+        if (!stopped && messageIds.isNotEmpty()) onReceiptsChanged(messageIds)
+    }
     private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
 
     private fun scheduleMessageRefresh() {
         handler.removeCallbacks(debouncedMessageRefresh)
         handler.postDelayed(debouncedMessageRefresh, 75L)
+    }
+
+    private fun scheduleReceiptRefresh(messageId: String) {
+        if (messageId.isBlank() || stopped) return
+        synchronized(pendingReceiptMessageIds) {
+            pendingReceiptMessageIds.add(messageId)
+        }
+        handler.removeCallbacks(debouncedReceiptRefresh)
+        handler.postDelayed(debouncedReceiptRefresh, 75L)
     }
     private var reconnectDelayMs = 2_000L
     private var heartbeatRef = 0
@@ -93,6 +110,8 @@ class MessagingRealtimeSubscription(
         pendingTyping = null
         handler.removeCallbacks(heartbeat)
         handler.removeCallbacks(debouncedMessageRefresh)
+        handler.removeCallbacks(debouncedReceiptRefresh)
+        synchronized(pendingReceiptMessageIds) { pendingReceiptMessageIds.clear() }
         socket?.close(1000, "Conversation screen closed")
         socket = null
         client.dispatcher.cancelAll()
@@ -159,15 +178,27 @@ class MessagingRealtimeSubscription(
                     val message = JSONObject(text)
                     when (message.optString("event")) {
                         "postgres_changes" -> {
-                            val table = message.optJSONObject("payload")
-                                ?.optJSONObject("data")
-                                ?.optString("table")
-                                .orEmpty()
-                            if (table == "user_presence") {
-                                handler.post { if (!stopped) onPresenceChanged() }
-                            } else {
-                                Log.d("TeddyMessagingTiming", "realtime_change_received table=$table")
-                                scheduleMessageRefresh()
+                            val data = message.optJSONObject("payload")?.optJSONObject("data")
+                            val table = data?.optString("table").orEmpty()
+                            when (table) {
+                                "user_presence" -> handler.post {
+                                    if (!stopped) onPresenceChanged()
+                                }
+                                "message_receipts" -> {
+                                    val record = data?.optJSONObject("record")
+                                        ?: data?.optJSONObject("new")
+                                    val messageId = record?.optString("message_id").orEmpty()
+                                    if (messageId.isNotBlank()) {
+                                        Log.d("TeddyMessagingTiming", "realtime_receipt_received")
+                                        scheduleReceiptRefresh(messageId)
+                                    } else {
+                                        scheduleMessageRefresh()
+                                    }
+                                }
+                                else -> {
+                                    Log.d("TeddyMessagingTiming", "realtime_change_received table=$table")
+                                    scheduleMessageRefresh()
+                                }
                             }
                         }
                         "broadcast" -> {
