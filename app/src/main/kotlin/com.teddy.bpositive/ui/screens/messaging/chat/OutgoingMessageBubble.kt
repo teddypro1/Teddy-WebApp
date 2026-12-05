@@ -10,6 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,21 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -80,9 +78,6 @@ fun OutgoingMessageBubble(
     val textColor = Color(0xFFFFFFFF)
     val timestampColor = Color(0xFFB3B3B3)
     val tickColor = statusTickColor
-    val shape = remember(cornerRadius, tailWidth, tailHeight, showTail) {
-        OutgoingBubbleShape(cornerRadius, tailWidth, tailHeight, showTail)
-    }
 
     BoxWithConstraints(modifier = modifier) {
         val fraction = when {
@@ -91,26 +86,66 @@ fun OutgoingMessageBubble(
             maxWidth < 1200.dp -> 0.63f
             else -> 0.55f
         }
+
+        // The first message in a group has a 4dp top-right corner and a
+        // separately drawn tail. Following messages use 18dp on every corner.
         Box(
             modifier = Modifier
                 .widthIn(max = maxWidth * fraction)
-                .background(bubbleColor, shape)
-                .padding(
-                    start = 9.dp,
-                    top = 7.dp,
-                    end = 9.dp + if (showTail) tailWidth else 0.dp,
-                    bottom = 7.dp
-                )
+                .padding(end = if (showTail) tailWidth else 0.dp)
         ) {
-            OutgoingMessageWithTimestamp(
-                message = message,
-                timestamp = timestamp,
-                messageColor = textColor,
-                timestampColor = timestampColor,
-                tickColor = tickColor,
-                showStatusTicks = showStatusTicks,
-                deliveryStatus = deliveryStatus
-            )
+            Box(
+                modifier = Modifier
+                    .background(
+                        bubbleColor,
+                        RoundedCornerShape(
+                            topStart = cornerRadius,
+                            topEnd = if (showTail) 4.dp else cornerRadius,
+                            bottomStart = cornerRadius,
+                            bottomEnd = cornerRadius
+                        )
+                    )
+                    .padding(
+                        start = 9.dp,
+                        top = 7.dp,
+                        end = 9.dp,
+                        bottom = 7.dp
+                    )
+            ) {
+                OutgoingMessageWithTimestamp(
+                    message = message,
+                    timestamp = timestamp,
+                    messageColor = textColor,
+                    timestampColor = timestampColor,
+                    tickColor = tickColor,
+                    showStatusTicks = showStatusTicks,
+                    deliveryStatus = deliveryStatus
+                )
+            }
+
+            if (showTail) {
+                Canvas(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = tailWidth)
+                        .size(width = tailWidth, height = tailHeight)
+                ) {
+                    val path = Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(size.width, 0f)
+                        cubicTo(
+                            size.width * 0.72f,
+                            size.height * 0.25f,
+                            size.width * 0.30f,
+                            size.height * 0.60f,
+                            0f,
+                            size.height
+                        )
+                        close()
+                    }
+                    drawPath(path = path, color = bubbleColor)
+                }
+            }
         }
     }
 }
@@ -278,57 +313,5 @@ private fun OutgoingMessageWithTimestamp(
             messagePlaceable.placeRelative(0, 0)
             footerPlaceable.placeRelative(footerX, footerY)
         }
-    }
-}
-
-/** Mirrored top-right tail with a rounded no-tail variant for grouped messages. */
-class OutgoingBubbleShape(
-    private val cornerRadius: Dp = 18.dp,
-    private val tailWidth: Dp = 8.dp,
-    private val tailHeight: Dp = 13.dp,
-    private val hasTail: Boolean = true
-) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val tailW = if (hasTail) with(density) { tailWidth.toPx() }.coerceIn(1f, size.width / 3f) else 0f
-        val tailH = with(density) { tailHeight.toPx() }.coerceIn(1f, size.height * 0.7f)
-        val radius = with(density) { cornerRadius.toPx() }
-            .coerceAtMost(minOf(size.width - tailW, size.height) / 2f)
-
-        if (!hasTail) {
-            val roundedPath = Path().apply {
-                moveTo(radius, 0f)
-                lineTo(size.width - radius, 0f)
-                quadraticTo(size.width, 0f, size.width, radius)
-                lineTo(size.width, size.height - radius)
-                quadraticTo(size.width, size.height, size.width - radius, size.height)
-                lineTo(radius, size.height)
-                quadraticTo(0f, size.height, 0f, size.height - radius)
-                lineTo(0f, radius)
-                quadraticTo(0f, 0f, radius, 0f)
-                close()
-            }
-            return Outline.Generic(roundedPath)
-        }
-
-        val sx = tailW / 8f
-        val sy = tailH / 13f
-        val path = Path().apply {
-            moveTo(radius, 0f)
-            lineTo(size.width - 2.812f * sx, 0f)
-            cubicTo(
-                size.width - 1.042f * sx, 0f,
-                size.width - 0.474f * sx, 1.156f * sy,
-                size.width - 1.533f * sx, 2.568f * sy
-            )
-            lineTo(size.width - tailW, 11.193f * sy)
-            lineTo(size.width - tailW, size.height - radius)
-            quadraticTo(size.width - tailW, size.height, size.width - tailW - radius, size.height)
-            lineTo(radius, size.height)
-            quadraticTo(0f, size.height, 0f, size.height - radius)
-            lineTo(0f, radius)
-            quadraticTo(0f, 0f, radius, 0f)
-            close()
-        }
-        return Outline.Generic(path)
     }
 }
