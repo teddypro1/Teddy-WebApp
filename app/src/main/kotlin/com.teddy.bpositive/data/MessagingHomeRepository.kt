@@ -14,6 +14,7 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import com.teddy.bpositive.messaging.domain.MessageDeliveryStateMachine
 
 /** Authenticated conversation summaries and shared-conversation presence. */
 object MessagingHomeRepository {
@@ -149,11 +150,11 @@ object MessagingHomeRepository {
                             val readCount = item.optInt("last_message_read_count", 0)
                             val outgoingStatus = if (
                                 senderId == session.userId && lastMessageId != null
-                            ) when {
-                                recipientCount > 0 && readCount >= recipientCount -> MessageDeliveryStatus.READ
-                                recipientCount > 0 && deliveredCount >= recipientCount -> MessageDeliveryStatus.DELIVERED
-                                else -> MessageDeliveryStatus.SENT
-                            } else null
+                            ) MessageDeliveryStateMachine.fromServerReceipts(
+                                recipientCount = recipientCount,
+                                deliveredCount = deliveredCount,
+                                readCount = readCount
+                            ).status else null
 
                             ConversationSummary(
                                 conversationId = item.getString("conversation_id"),

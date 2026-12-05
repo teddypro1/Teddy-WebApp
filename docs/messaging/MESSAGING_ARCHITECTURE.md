@@ -1,0 +1,119 @@
+# Teddy-WebApp Messaging Architecture
+
+Status: incremental architecture foundation committed; migration remains in progress.
+
+## Scope and non-goals
+
+This architecture applies only to the Android messaging subsystem in Teddy-WebApp.
+It does not redesign the app, alter Compose layouts, change navigation, or introduce a
+runtime dependency on Teddy-UI. The existing Supabase schema, RPC names, RLS policies,
+Realtime channel protocol, authentication/session handling, and push-notification
+contracts are compatibility boundaries.
+
+No database migration, Edge Function, Supabase setting, dependency, or UI file is
+changed by the domain-foundation step.
+
+## Verified current building blocks
+
+The current production implementation already contains:
+
+- A Compose chat screen and Chat List connected to messaging repositories.
+- Optimistic outgoing message rendering.
+- An account-scoped encrypted SQLite message cache and durable outbox, using an
+  Android Keystore AES-GCM key.
+- A stable client_message_id used by the send_message RPC for retry idempotency.
+- A persistent JobScheduler retry path and an app-lifetime connectivity observer.
+- Conversation-scoped and user-scoped Supabase Realtime subscriptions.
+- Message receipt reads/updates and conversation summary RPC integration.
+- Session refresh handling for authenticated HTTP and Realtime operations.
+
+These are retained foundations, not replacement targets.
+
+## Target ownership boundaries
+
+```text
+Compose Messaging UI
+  - renders screen state and forwards user intents
+  - owns no transport, SQL, retry or receipt aggregation rules
+
+Messaging Domain
+  - delivery state and legal state transitions
+  - message identity / ordering invariants
+  - use-case contracts (introduced incrementally)
+
+Messaging Coordination
+  - send orchestration and synchronization lifecycle
+  - coalescing, in-flight deduplication and reconciliation
+  - owns no UI rendering
+
+Messaging Data
+  - Supabase HTTP/RPC and Realtime adapters
+  - encrypted local cache and durable outbox
+  - maps external records/events into domain facts
+
+Supabase (existing contract)
+  - authenticated RPC, PostgreSQL, RLS and Realtime
+  - remains authoritative for server acceptance and receipts
+```
+
+The intended dependency direction is UI -> coordination -> domain contracts, with data
+adapters implementing the required persistence/transport operations. Domain code must
+not depend on Android, Compose, OkHttp, SQLite or Supabase.
+
+## State invariants
+
+1. A locally queued message is PENDING until server acceptance is confirmed.
+2. Server acceptance advances the message to at least SENT.
+3. DELIVERED requires all current recipients to have a delivered receipt.
+4. READ requires all current recipients to have a read receipt.
+5. A read receipt implies delivery for that recipient.
+6. Delayed or out-of-order observations must never regress READ/DELIVERED to SENT.
+7. A retry retains the same client_message_id; retries must not create duplicate rows.
+8. User/account scoping remains mandatory for cache, outbox and sync work.
+9. Local durability must not be removed merely to optimize perceived send latency.
+10. Server receipt data remains authoritative; local UI optimism is not a server acknowledgement.
+
+## Incremental migration plan
+
+### Foundation — this commit
+
+- Introduce a pure Kotlin Messaging Domain delivery state model/reducer.
+- Keep the existing data/UI import path through a typealias.
+- Route the existing message-history and Chat List receipt aggregation through the
+  canonical reducer.
+- Preserve the current RPC, storage schema, realtime frames, screen composables and
+  outbox lifecycle.
+
+### Next slices
+
+1. Extract message identity, delivery state and synchronization contracts from the
+   current large repositories without changing their public call sites.
+2. Introduce a single coordinator for send/ack/retry/reconcile, preserving the durable
+   outbox and idempotency key.
+3. Separate transport adapters (Supabase RPC/REST and Realtime) from use-case policy.
+4. Make realtime events update targeted state and avoid redundant history/receipt reads.
+5. Add focused automated tests for state transitions, duplicate acknowledgements,
+   retry ordering, stale events and account isolation before replacing legacy paths.
+6. Remove compatibility adapters only after all callers are migrated and regression
+   behavior is demonstrated.
+
+## Explicit change-control guardrails
+
+- No edits to non-messaging UI or navigation as part of this refactor.
+- No Chat List or Chat Screen visual changes unless separately requested.
+- No Supabase schema/RLS/RPC/Edge Function changes without a demonstrated requirement,
+  reviewed migration and separate approval.
+- No new cloud service or alternate backend as an architectural default.
+- Keep changes small enough to review and roll back independently.
+- Do not claim runtime/build verification until a real Android build and device test pass.
+
+## Validation checklist for each migration slice
+
+- Existing app compiles with CodeAssist/Gradle.
+- Send while online: optimistic bubble appears, server acknowledgement maps to SENT.
+- Send offline: durable PENDING item survives process restart and retries on reconnect.
+- Duplicate/late acknowledgement does not duplicate or regress a message.
+- Delivered/read receipts advance monotonically and match server aggregates.
+- Two accounts cannot read or sync each other's local records.
+- Realtime reconnect/session refresh still works.
+- Chat UI, Chat List visuals, navigation and unrelated screens remain unchanged.

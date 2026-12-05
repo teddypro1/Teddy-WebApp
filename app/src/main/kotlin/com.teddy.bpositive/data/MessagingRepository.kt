@@ -13,13 +13,7 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
-
-enum class MessageDeliveryStatus {
-    PENDING,
-    SENT,
-    DELIVERED,
-    READ
-}
+import com.teddy.bpositive.messaging.domain.MessageDeliveryStateMachine
 
 /** Authenticated message history, durable local outbox and receipt updates. */
 object MessagingRepository {
@@ -398,11 +392,11 @@ object MessagingRepository {
         recipientCount: Int,
         deliveredCount: Int,
         readCount: Int
-    ): MessageDeliveryStatus = when {
-        recipientCount > 0 && readCount >= recipientCount -> MessageDeliveryStatus.READ
-        recipientCount > 0 && deliveredCount >= recipientCount -> MessageDeliveryStatus.DELIVERED
-        else -> MessageDeliveryStatus.SENT
-    }
+    ): MessageDeliveryStatus = MessageDeliveryStateMachine.fromServerReceipts(
+        recipientCount = recipientCount,
+        deliveredCount = deliveredCount,
+        readCount = readCount
+    ).status
 
     private fun JSONObject.hasReceiptTimestamp(key: String): Boolean =
         !isNull(key) && optString(key).isNotBlank() && optString(key) != "null"

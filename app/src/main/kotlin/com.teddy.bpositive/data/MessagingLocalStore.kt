@@ -9,6 +9,9 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import org.json.JSONObject
+import com.teddy.bpositive.messaging.domain.MessageDeliveryEvent
+import com.teddy.bpositive.messaging.domain.MessageDeliverySnapshot
+import com.teddy.bpositive.messaging.domain.MessageDeliveryStateMachine
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
@@ -282,9 +285,13 @@ object MessagingLocalStore {
                 runCatching {
                     decodeMessage(decrypt(userId, conversationId, clientMessageId, encrypted))
                 }.onSuccess { message ->
+                    val acceptedState = MessageDeliveryStateMachine.transition(
+                        MessageDeliverySnapshot(status = message.deliveryStatus),
+                        MessageDeliveryEvent.ServerAccepted
+                    )
                     updated = message.copy(
                         id = serverMessageId,
-                        deliveryStatus = MessageDeliveryStatus.SENT
+                        deliveryStatus = acceptedState.status
                     )
                 }.onFailure {
                     Log.w(TAG, "Could not decrypt queued message after server acknowledgement.", it)
