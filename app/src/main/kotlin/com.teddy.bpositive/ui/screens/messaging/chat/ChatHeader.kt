@@ -1,7 +1,6 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -57,28 +56,18 @@ fun ChatHeader(
     onMore: () -> Unit = {}
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth().drawWithContent {
-            // Draw after the Surface content so its opaque background cannot cover the divider.
-            drawContent()
-            val strokeWidth = 0.7.dp.toPx()
-            val y = size.height - strokeWidth / 2f
-            drawLine(
-                color = Color(0xFFE5E7EB),
-                start = androidx.compose.ui.geometry.Offset(0f, y),
-                end = androidx.compose.ui.geometry.Offset(size.width, y),
-                strokeWidth = strokeWidth
-            )
-        },
+        modifier = modifier.fillMaxWidth(),
         color = Color.White,
         shadowElevation = 0.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(start = 4.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        androidx.compose.foundation.layout.Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(start = 4.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             IconButton(
                 onClick = onBack,
                 modifier = Modifier.size(40.dp)
@@ -166,6 +155,14 @@ fun ChatHeader(
                     ChatHeaderMoreIcon()
                 }
             }
+            }
+            // A single, thin separator at the exact bottom edge of the header.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.7.dp)
+                    .background(Color(0xFFE5E7EB))
+            )
         }
     }
 }
