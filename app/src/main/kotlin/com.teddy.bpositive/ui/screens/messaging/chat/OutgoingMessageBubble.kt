@@ -87,20 +87,20 @@ fun OutgoingMessageBubble(
 
     BoxWithConstraints(modifier = modifier) {
         val fraction = when {
-            maxWidth < 600.dp -> 0.88f
-            maxWidth < 840.dp -> 0.72f
-            maxWidth < 1200.dp -> 0.60f
-            else -> 0.52f
+            maxWidth < 600.dp -> 0.92f
+            maxWidth < 840.dp -> 0.76f
+            maxWidth < 1200.dp -> 0.63f
+            else -> 0.55f
         }
         Box(
             modifier = Modifier
                 .widthIn(max = maxWidth * fraction)
                 .background(bubbleColor, shape)
                 .padding(
-                    start = 7.dp,
-                    top = 5.dp,
-                    end = 7.dp + if (showTail) tailWidth else 0.dp,
-                    bottom = 5.dp
+                    start = 9.dp,
+                    top = 7.dp,
+                    end = 9.dp + if (showTail) tailWidth else 0.dp,
+                    bottom = 7.dp
                 )
         ) {
             OutgoingMessageWithTimestamp(

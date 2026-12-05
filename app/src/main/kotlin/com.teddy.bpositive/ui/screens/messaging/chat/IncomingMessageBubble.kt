@@ -32,10 +32,10 @@ fun IncomingMessageBubble(
 
     BoxWithConstraints(modifier = modifier) {
         val widthFraction = when {
-            maxWidth < 600.dp -> 0.88f
-            maxWidth < 840.dp -> 0.72f
-            maxWidth < 1200.dp -> 0.60f
-            else -> 0.52f
+            maxWidth < 600.dp -> 0.92f
+            maxWidth < 840.dp -> 0.76f
+            maxWidth < 1200.dp -> 0.63f
+            else -> 0.55f
         }
         val responsiveMaxWidth = maxWidth * widthFraction
 
@@ -47,10 +47,10 @@ fun IncomingMessageBubble(
                     shape = IncomingMessageBubbleShape(tailWidth = tailWidth, hasTail = showTail)
                 )
                 .padding(
-                    start = 7.dp + if (showTail) tailWidth else 0.dp,
-                    top = 5.dp,
-                    end = 7.dp,
-                    bottom = 5.dp
+                    start = 9.dp + if (showTail) tailWidth else 0.dp,
+                    top = 7.dp,
+                    end = 9.dp,
+                    bottom = 7.dp
                 )
         ) {
             MessageWithTimestamp(
