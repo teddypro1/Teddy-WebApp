@@ -60,8 +60,7 @@ fun ChatHeader(
         color = Color.White,
         shadowElevation = 0.dp
     ) {
-        androidx.compose.foundation.layout.Column {
-            Row(
+        Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
@@ -156,14 +155,6 @@ fun ChatHeader(
                 }
             }
             }
-            // A single, thin separator at the exact bottom edge of the header.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(0.7.dp)
-                    .background(Color(0xFFBDBDBD))
-            )
-        }
     }
 }
 
