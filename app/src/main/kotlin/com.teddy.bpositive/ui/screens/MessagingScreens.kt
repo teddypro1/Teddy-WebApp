@@ -230,6 +230,7 @@ fun MessagingHomeScreen(
                     isLoading = isLoadingConversations,
                     status = conversationStatus,
                     currentUserId = session.userId,
+                    onStartFirstChat = onFindPeople,
                     onConversationClick = onConversationClick
                 )
                 ChatListFloatingActions(
