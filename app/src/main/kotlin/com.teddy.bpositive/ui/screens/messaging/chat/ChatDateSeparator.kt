@@ -15,7 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val ChatDateTextColor = Color(0xFF667781)
-private val ChatDatePillColor = Color(0xFFFFFFFF)
+// Sampled from the supplied WhatsApp reference screenshot.
+private val ChatDatePillColor = Color(0xFFF6F6F4)
 
 /**
  * Compact centered date marker for the individual conversation timeline.
