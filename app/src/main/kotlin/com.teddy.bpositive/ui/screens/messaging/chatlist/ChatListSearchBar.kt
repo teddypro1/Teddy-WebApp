@@ -1,14 +1,17 @@
 package com.teddy.bpositive.ui.screens.messaging.chatlist
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -25,14 +29,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
 
-/**
- * Static, UI-only Chat List search field based on the supplied reference screenshot.
- *
- * The search icon and placeholder are visual only; no input state, click action,
- * search logic, navigation, repository, API or backend integration is included.
- */
+/** Search input styled to preserve the existing Chat List search bar design. */
 @Composable
 fun ChatListSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -87,15 +88,48 @@ fun ChatListSearchBar(
                 )
             }
 
-            Text(
-                text = "Ask Meta AI or Search",
-                modifier = Modifier.padding(start = 6.dp),
-                color = Color(0xFF62686D),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Normal,
-                letterSpacing = 0.sp,
-                maxLines = 1
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 6.dp),
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = Color(0xFF62686D),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 0.sp
+                ),
+                cursorBrush = SolidColor(Color(0xFF62686D)),
+                decorationBox = { innerTextField ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = "Ask Meta AI or Search",
+                                color = Color(0xFF62686D),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Normal,
+                                letterSpacing = 0.sp,
+                                maxLines = 1
+                            )
+                        }
+                        innerTextField()
+                    }
+                }
             )
+            if (query.isNotEmpty()) {
+                Text(
+                    text = "×",
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .clickable { onQueryChange("") },
+                    color = Color(0xFF62686D),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -117,7 +151,7 @@ private fun ChatListSearchBarPreview() {
                 .padding(top = 24.dp)
         ) {
             ChatListHeader()
-            ChatListSearchBar()
+            ChatListSearchBar(query = "", onQueryChange = {})
         }
     }
 }

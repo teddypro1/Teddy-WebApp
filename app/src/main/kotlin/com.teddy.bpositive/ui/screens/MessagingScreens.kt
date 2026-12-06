@@ -66,6 +66,7 @@ import java.util.Locale
 import com.teddy.bpositive.data.UserSearchApi
 import com.teddy.bpositive.data.MessagingHomeRepository
 import com.teddy.bpositive.data.MessagingHomeRealtimeSubscription
+import com.teddy.bpositive.messaging.domain.ConversationSearch
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListHeader
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListFloatingActions
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListSearchBar
@@ -120,6 +121,26 @@ fun MessagingHomeScreen(
     }
     var isLoadingConversations by remember(session.userId) { mutableStateOf(initialConversationCache == null) }
     var conversationStatus by remember(session.userId) { mutableStateOf("") }
+    var conversationSearchQuery by remember(session.userId) { mutableStateOf("") }
+    val filteredConversations = remember(conversations, conversationSearchQuery) {
+        conversations.filter { conversation ->
+            ConversationSearch.matches(
+                query = conversationSearchQuery,
+                displayName = conversation.displayName,
+                username = conversation.username,
+                lastMessageBody = conversation.lastMessageBody
+            )
+        }
+    }
+    val listStatus = if (
+        conversationSearchQuery.isNotBlank() &&
+        conversations.isNotEmpty() &&
+        filteredConversations.isEmpty()
+    ) {
+        "No chats found"
+    } else {
+        conversationStatus
+    }
 
     fun refreshConversations() {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
@@ -179,7 +200,10 @@ fun MessagingHomeScreen(
             .padding(contentPadding)
     ) {
         ChatListHeader()
-        ChatListSearchBar()
+        ChatListSearchBar(
+            query = conversationSearchQuery,
+            onQueryChange = { conversationSearchQuery = it }
+        )
         Spacer(modifier = Modifier.height(8.dp))
 
         Box(
@@ -189,9 +213,9 @@ fun MessagingHomeScreen(
         ) {
             ConversationList(
                 modifier = Modifier.fillMaxSize(),
-                conversations = conversations,
+                conversations = filteredConversations,
                 isLoading = isLoadingConversations,
-                status = conversationStatus,
+                status = listStatus,
                 currentUserId = session.userId,
                 onConversationClick = onConversationClick
             )
