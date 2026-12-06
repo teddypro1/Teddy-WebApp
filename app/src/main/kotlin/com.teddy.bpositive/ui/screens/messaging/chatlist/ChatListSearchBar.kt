@@ -1,6 +1,9 @@
 package com.teddy.bpositive.ui.screens.messaging.chatlist
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -30,7 +34,10 @@ import com.teddy.bpositive.ui.theme.TeddyAppTheme
 @Composable
 fun ChatListSearchBar(
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    query: String? = null,
+    onQueryChange: ((String) -> Unit)? = null,
+    focusRequester: FocusRequester? = null
 ) {
     Box(
         modifier = modifier
@@ -38,7 +45,7 @@ fun ChatListSearchBar(
             .padding(horizontal = 9.dp)
             .height(46.dp)
             .background(Color(0xFFF5F4F2), RoundedCornerShape(percent = 50))
-            .clickable(onClick = onClick),
+            .then(if (query == null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
@@ -64,15 +71,42 @@ fun ChatListSearchBar(
                     cap = StrokeCap.Round
                 )
             }
-            Text(
-                text = "Ask Meta AI or Search",
-                modifier = Modifier.padding(start = 6.dp),
-                color = Color(0xFF62686D),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Normal,
-                letterSpacing = 0.sp,
-                maxLines = 1
-            )
+            if (query != null && onQueryChange != null) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp)
+                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = Color(0xFF202124), fontSize = 17.sp
+                    ),
+                    cursorBrush = SolidColor(Color(0xFF62686D)),
+                    decorationBox = { innerTextField ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) Text(
+                                text = "Ask Meta AI or Search",
+                                color = Color(0xFF62686D),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Normal,
+                                letterSpacing = 0.sp,
+                                maxLines = 1
+                            )
+                            innerTextField()
+                        }
+                    }
+                )
+            } else {
+                Text(
+                    text = "Ask Meta AI or Search",
+                    modifier = Modifier.padding(start = 6.dp),
+                    color = Color(0xFF62686D),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 0.sp,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

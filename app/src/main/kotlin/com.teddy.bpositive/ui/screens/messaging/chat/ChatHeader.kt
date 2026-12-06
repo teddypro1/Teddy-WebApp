@@ -53,7 +53,9 @@ fun ChatHeader(
     onBack: () -> Unit = {},
     onVideoCall: () -> Unit = {},
     onVoiceCall: () -> Unit = {},
-    onMore: () -> Unit = {}
+    onMore: () -> Unit = {},
+    showAvatar: Boolean = true,
+    showActions: Boolean = true
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -79,28 +81,30 @@ fun ChatHeader(
                 ChatHeaderBackIcon()
             }
 
-            Box(
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(ChatHeaderAvatarFallback),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!avatarUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = avatarUrl,
-                        contentDescription = "$displayName profile photo",
-                        modifier = Modifier.matchParentSize().clip(CircleShape),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Text(
-                        text = displayName.trim().firstOrNull()?.uppercase() ?: "?",
-                        color = Color(0xFF493C36),
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+            if (showAvatar) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(ChatHeaderAvatarFallback),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!avatarUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = "$displayName profile photo",
+                            modifier = Modifier.matchParentSize().clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Text(
+                            text = displayName.trim().firstOrNull()?.uppercase() ?: "?",
+                            color = Color(0xFF493C36),
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
 
@@ -134,29 +138,31 @@ fun ChatHeader(
                 }
             }
 
-            IconButton(onClick = onVideoCall, modifier = Modifier.size(40.dp)) {
-                ChatHeaderVideoIcon()
-            }
-
-            Spacer(modifier = Modifier.width(11.dp))
-
-            IconButton(onClick = onVoiceCall, modifier = Modifier.size(40.dp)) {
-                ChatHeaderPhoneIcon()
-            }
-
-            Spacer(modifier = Modifier.width(9.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .offset(x = (-4).dp),
-                contentAlignment = Alignment.Center
-            ) {
-                IconButton(
-                    onClick = onMore,
-                    modifier = Modifier.requiredSize(40.dp)
+            if (showActions) {
+                IconButton(onClick = onVideoCall, modifier = Modifier.size(40.dp)) {
+                    ChatHeaderVideoIcon()
+                }
+    
+                Spacer(modifier = Modifier.width(11.dp))
+    
+                IconButton(onClick = onVoiceCall, modifier = Modifier.size(40.dp)) {
+                    ChatHeaderPhoneIcon()
+                }
+    
+                Spacer(modifier = Modifier.width(9.dp))
+    
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .offset(x = (-4).dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    ChatHeaderMoreIcon()
+                    IconButton(
+                        onClick = onMore,
+                        modifier = Modifier.requiredSize(40.dp)
+                    ) {
+                        ChatHeaderMoreIcon()
+                    }
                 }
             }
             }

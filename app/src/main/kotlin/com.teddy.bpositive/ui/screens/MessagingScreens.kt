@@ -11,9 +11,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Path
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -274,47 +272,22 @@ private fun MessagingConversationSearchScreen(
     Column(
         modifier = Modifier.fillMaxSize().background(Color.White).padding(contentPadding)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp)
-                .height(64.dp)
-                .background(Color(0xFFF5F4F2), RoundedCornerShape(36.dp)),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "‹",
-                modifier = Modifier.clickable {
-                    keyboardController?.hide()
-                    onBack()
-                }.padding(start = 18.dp, end = 14.dp),
-                color = Color(0xFF111111),
-                fontSize = 36.sp,
-                lineHeight = 40.sp
-            )
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.weight(1f).focusRequester(focusRequester).padding(end = 18.dp),
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    color = Color(0xFF202124), fontSize = 17.sp
-                ),
-                cursorBrush = SolidColor(Color(0xFF62686D)),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = "Ask Meta AI or Search",
-                                color = Color(0xFF62686D),
-                                fontSize = 17.sp,
-                                maxLines = 1
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
-            )
-        }
+        ChatHeader(
+            displayName = "Search",
+            onBack = {
+                keyboardController?.hide()
+                onBack()
+            },
+            showAvatar = false,
+            showActions = false
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        ChatListSearchBar(
+            onClick = {},
+            query = query,
+            onQueryChange = onQueryChange,
+            focusRequester = focusRequester
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth()
