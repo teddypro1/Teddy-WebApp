@@ -274,21 +274,15 @@ private fun MessagingConversationSearchScreen(
     Column(
         modifier = Modifier.fillMaxSize().background(Color.White).padding(contentPadding)
     ) {
-        ChatHeader(
-            displayName = "Search",
-            onBack = {
-                keyboardController?.hide()
-                onBack()
-            },
-            showAvatar = false,
-            showActions = false
-        )
-        Spacer(modifier = Modifier.height(8.dp))
         ChatListSearchBar(
             onClick = {},
             query = query,
             onQueryChange = onQueryChange,
-            focusRequester = focusRequester
+            focusRequester = focusRequester,
+            onBack = {
+                keyboardController?.hide()
+                onBack()
+            }
         )
 
         Row(
@@ -336,12 +330,6 @@ private fun MessagingConversationSearchScreen(
         ) {
             when {
                 isLoading && conversations.isEmpty() -> CircularProgressIndicator()
-                hasSearch && matchingConversations.isEmpty() -> Text(
-                    text = "No results found",
-                    color = Color(0xFF62686D),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Normal
-                )
                 matchingConversations.isNotEmpty() && hasSearch -> ConversationList(
                     modifier = Modifier.fillMaxSize(),
                     conversations = matchingConversations,

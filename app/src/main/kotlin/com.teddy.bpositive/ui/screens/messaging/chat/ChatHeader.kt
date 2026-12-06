@@ -1,6 +1,7 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -175,6 +176,19 @@ fun ChatHeader(
                     .background(Color(0xFFD6D6D6))
             )
         }
+    }
+}
+
+@Composable
+fun ChatHeaderBackButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(40.dp)
+    ) {
+        ChatHeaderBackIcon()
     }
 }
 

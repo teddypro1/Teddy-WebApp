@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
+import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeaderBackButton
 
 /** Opens the dedicated conversation-search screen when tapped. */
 @Composable
@@ -37,7 +38,8 @@ fun ChatListSearchBar(
     modifier: Modifier = Modifier,
     query: String? = null,
     onQueryChange: ((String) -> Unit)? = null,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    onBack: (() -> Unit)? = null
 ) {
     Box(
         modifier = modifier
@@ -45,31 +47,47 @@ fun ChatListSearchBar(
             .padding(horizontal = 9.dp)
             .height(46.dp)
             .background(Color(0xFFF5F4F2), RoundedCornerShape(percent = 50))
-            .then(if (query == null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (query == null) Modifier.clickable(
+                    interactionSource = null,
+                    indication = null,
+                    onClick = onClick
+                ) else Modifier
+            ),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(
+                start = if (onBack == null) 14.dp else 5.dp,
+                end = 16.dp
+            ),
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Canvas(modifier = Modifier.size(22.dp)) {
-                val strokeWidth = 2.dp.toPx()
-                val lensRadius = 5.9.dp.toPx()
-                val lensCenter = Offset(size.width * 0.43f, size.height * 0.42f)
-                drawCircle(
-                    color = Color(0xFF62686D),
-                    radius = lensRadius,
-                    center = lensCenter,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth)
+            if (onBack != null) {
+                ChatHeaderBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(40.dp)
                 )
-                drawLine(
-                    color = Color(0xFF62686D),
-                    start = Offset(lensCenter.x + lensRadius * 0.72f, lensCenter.y + lensRadius * 0.72f),
-                    end = Offset(size.width * 0.88f, size.height * 0.88f),
-                    strokeWidth = strokeWidth,
-                    cap = StrokeCap.Round
-                )
+            } else {
+                Canvas(modifier = Modifier.size(22.dp)) {
+                    val strokeWidth = 2.dp.toPx()
+                    val lensRadius = 5.9.dp.toPx()
+                    val lensCenter = Offset(size.width * 0.43f, size.height * 0.42f)
+                    drawCircle(
+                        color = Color(0xFF62686D),
+                        radius = lensRadius,
+                        center = lensCenter,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth)
+                    )
+                    drawLine(
+                        color = Color(0xFF62686D),
+                        start = Offset(lensCenter.x + lensRadius * 0.72f, lensCenter.y + lensRadius * 0.72f),
+                        end = Offset(size.width * 0.88f, size.height * 0.88f),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                }
             }
             if (query != null && onQueryChange != null) {
                 BasicTextField(
