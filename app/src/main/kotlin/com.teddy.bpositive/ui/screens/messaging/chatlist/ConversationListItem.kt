@@ -242,6 +242,7 @@ fun ConversationList(
     isLoading: Boolean = false,
     status: String = "",
     currentUserId: String? = null,
+    showEncryptionFooter: Boolean = true,
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
 ) {
     LazyColumn(
@@ -286,16 +287,18 @@ fun ConversationList(
             )
         }
 
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Color(0xFFE9EDEF))
-            )
-        }
-        item {
-            EncryptionFooter(modifier = Modifier.fillMaxWidth())
+        if (showEncryptionFooter) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color(0xFFE9EDEF))
+                )
+            }
+            item {
+                EncryptionFooter(modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }
