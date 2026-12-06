@@ -672,34 +672,34 @@ fun MessagingChatScreen(
                                 }
 
                                 Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = groupTopSpacing),
-                                horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
-                            ) {
-                                if (mine) {
-                                    // The tail occupies 8dp on the right. Keep following
-                                    // bubbles aligned with the first bubble's body edge.
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(if (showTail) Modifier else Modifier.padding(end = 8.dp)),
-                                        horizontalArrangement = Arrangement.End
-                                    ) {
-                                        OutgoingMessageBubble(
+                                    modifier = Modifier.fillMaxWidth().padding(top = groupTopSpacing),
+                                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                                ) {
+                                    if (mine) {
+                                        // The tail occupies 8dp on the right. Keep following
+                                        // bubbles aligned with the first bubble's body edge.
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(if (showTail) Modifier else Modifier.padding(end = 8.dp)),
+                                            horizontalArrangement = Arrangement.End
+                                        ) {
+                                            OutgoingMessageBubble(
+                                                message = message.body,
+                                                timestamp = formatMessageTimestamp(message.createdAt),
+                                                showTail = showTail,
+                                                deliveryStatus = message.deliveryStatus
+                                            )
+                                        }
+                                    } else {
+                                        IncomingMessageBubble(
                                             message = message.body,
                                             timestamp = formatMessageTimestamp(message.createdAt),
                                             showTail = showTail,
-                                            deliveryStatus = message.deliveryStatus
+                                            modifier = if (showTail) Modifier
+                                                else Modifier.offset(x = 8.dp)
                                         )
                                     }
-                                } else {
-                                    IncomingMessageBubble(
-                                        message = message.body,
-                                        timestamp = formatMessageTimestamp(message.createdAt),
-                                        showTail = showTail,
-                                        modifier = if (showTail) Modifier
-                                            else Modifier.offset(x = 8.dp)
-                                    )
-                                }
                                 }
                             }
                         }
