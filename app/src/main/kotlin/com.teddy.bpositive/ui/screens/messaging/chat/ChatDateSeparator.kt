@@ -1,7 +1,5 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,10 +10,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.teddy.bpositive.ui.theme.TeddyAppTheme
 
 private val ChatDateTextColor = Color(0xFF667781)
 private val ChatDatePillColor = Color(0xFFFFFFFF)
@@ -53,25 +49,6 @@ fun ChatDateSeparator(
                 letterSpacing = 0.sp,
                 maxLines = 1
             )
-        }
-    }
-}
-
-@Preview(
-    name = "Chat Date Separator",
-    showBackground = true,
-    backgroundColor = 0xFFF7F2EA,
-    widthDp = 360
-)
-@Composable
-private fun ChatDateSeparatorPreview() {
-    TeddyAppTheme(darkMode = false) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFFF7F2EA))
-        ) {
-            ChatDateSeparator(date = "Today")
         }
     }
 }
