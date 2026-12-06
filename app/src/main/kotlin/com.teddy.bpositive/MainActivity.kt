@@ -976,6 +976,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         composeView = view
     )
     var showUserSearch by rememberSaveable { mutableStateOf(false) }
+    var showMessageSearchScreen by remember { mutableStateOf(false) }
     var showChatScreen by rememberSaveable { mutableStateOf(false) }
     var isCreatingConversation by remember { mutableStateOf(false) }
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1646,7 +1647,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             containerColor = if (selectedTab == "Messages") Color.White
                 else MaterialTheme.colorScheme.background,
             bottomBar = {
-                if (openedNoteId == null && !(selectedTab == "Messages" && showChatScreen)) {
+                if (openedNoteId == null && !(selectedTab == "Messages" && (showChatScreen || showMessageSearchScreen))) {
                     if (selectedTab == "Messages" && !showUserSearch) {
                         Box(
                             modifier = Modifier
@@ -1850,6 +1851,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         contentPadding = padding,
                         session = messagingSession,
                         refreshToken = messagingReadRefreshToken,
+                        onSearchScreenVisibilityChange = { showMessageSearchScreen = it },
                         onConversationClick = { conversation ->
                             activeConversationId = conversation.conversationId
                             activeMessageId = null

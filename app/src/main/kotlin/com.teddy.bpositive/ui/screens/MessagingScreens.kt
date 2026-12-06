@@ -115,6 +115,7 @@ fun MessagingHomeScreen(
     session: com.teddy.bpositive.data.SupabaseSessionManager.Session,
     onFindPeople: () -> Unit,
     refreshToken: Int = 0,
+    onSearchScreenVisibilityChange: (Boolean) -> Unit = {},
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
 ) {
     val initialConversationCache = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
@@ -129,6 +130,15 @@ fun MessagingHomeScreen(
     var conversationSearchQuery by remember(session.userId) { mutableStateOf("") }
     var isSearchScreenOpen by remember(session.userId) { mutableStateOf(false) }
     var selectedSearchFilter by remember(session.userId) { mutableStateOf("All") }
+
+    fun setSearchScreenOpen(open: Boolean) {
+        isSearchScreenOpen = open
+        onSearchScreenVisibilityChange(open)
+    }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onSearchScreenVisibilityChange(false) }
+    }
 
     fun refreshConversations() {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
@@ -182,7 +192,7 @@ fun MessagingHomeScreen(
     }
 
     androidx.activity.compose.BackHandler(enabled = isSearchScreenOpen) {
-        isSearchScreenOpen = false
+        setSearchScreenOpen(false)
     }
 
     if (isSearchScreenOpen) {
@@ -195,7 +205,7 @@ fun MessagingHomeScreen(
             currentUserId = session.userId,
             selectedFilter = selectedSearchFilter,
             onFilterChange = { selectedSearchFilter = it },
-            onBack = { isSearchScreenOpen = false },
+            onBack = { setSearchScreenOpen(false) },
             onConversationClick = onConversationClick
         )
     } else {
@@ -209,7 +219,7 @@ fun MessagingHomeScreen(
                 onClick = {
                     conversationSearchQuery = ""
                     selectedSearchFilter = "All"
-                    isSearchScreenOpen = true
+                    setSearchScreenOpen(true)
                 }
             )
             Spacer(modifier = Modifier.height(8.dp))
