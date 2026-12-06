@@ -55,7 +55,6 @@ import com.teddy.bpositive.ui.screens.HomeScreen
 import com.teddy.bpositive.ui.screens.MessagingHomeScreen
 import com.teddy.bpositive.ui.screens.MessagingUserSearchScreen
 import com.teddy.bpositive.ui.screens.MessagingChatScreen
-import com.teddy.bpositive.ui.screens.MessagingChatPreviewScreen
 import com.teddy.bpositive.ui.screens.NotesScreen
 import com.teddy.bpositive.ui.screens.NoteDetailScreen
 import com.teddy.bpositive.ui.screens.NotificationInboxScreen
@@ -978,7 +977,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     )
     var showUserSearch by rememberSaveable { mutableStateOf(false) }
     var showChatScreen by rememberSaveable { mutableStateOf(false) }
-    var sampleChatName by rememberSaveable { mutableStateOf<String?>(null) }
     var isCreatingConversation by remember { mutableStateOf(false) }
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeChatProfile by remember { mutableStateOf<UserSearchApi.PublicProfile?>(null) }
@@ -992,7 +990,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         selectedTab = "Messages"
         showUserSearch = false
         showChatScreen = true
-        sampleChatName = null
         activeConversationId = conversation.conversationId
         activeChatProfile = UserSearchApi.PublicProfile(
             id = conversation.otherUserId,
@@ -1776,15 +1773,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                     contentPadding = padding,
                     onOpenNotes = { showNotesFeature = true }
                 )
-            } else if (selectedTab == "Messages" && showChatScreen && sampleChatName != null) {
-                MessagingChatPreviewScreen(
-                    displayName = sampleChatName.orEmpty(),
-                    contentPadding = padding,
-                    onBack = {
-                        showChatScreen = false
-                        sampleChatName = null
-                    }
-                )
             } else if (selectedTab == "Messages" && showChatScreen && activeChatProfile != null) {
                 val chatSession = activeSession
                 val chatConversationId = activeConversationId
@@ -1802,7 +1790,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         onMessagesMarkedRead = { messagingReadRefreshToken++ },
                         onBack = {
                             showChatScreen = false
-                            sampleChatName = null
                             activeConversationId = null
                             activeChatProfile = null
                             activeMessageId = null
@@ -1845,7 +1832,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                                 activeConversationId = result.conversationId
                                 activeChatProfile = profile
                                 activeMessageId = null
-                                sampleChatName = null
                                 showUserSearch = false
                                 showChatScreen = true
                                 userSearchStatus = ""
@@ -1874,7 +1860,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                                 bio = "",
                                 avatarUrl = conversation.avatarUrl
                             )
-                            sampleChatName = null
                             showChatScreen = true
                         },
                         onFindPeople = {
@@ -2114,7 +2099,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         selectedTab = "Home"
                         showUserSearch = false
                         showChatScreen = false
-                        sampleChatName = null
                         activeConversationId = null
                         activeChatProfile = null
                         activeMessageId = null
