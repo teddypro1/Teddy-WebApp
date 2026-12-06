@@ -358,7 +358,7 @@ private fun MessagingConversationSearchScreen(
                 )
                 showNoResults -> Text(
                     text = "No results found",
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, top = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp),
                     color = Color(0xFF667781),
                     fontSize = 15.sp,
                     textAlign = TextAlign.Center
