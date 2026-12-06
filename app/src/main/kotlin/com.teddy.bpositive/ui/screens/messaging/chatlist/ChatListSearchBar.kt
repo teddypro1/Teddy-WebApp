@@ -75,7 +75,7 @@ fun ChatListSearchBar(
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
-                    modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp)
+                    modifier = Modifier.weight(1f).padding(start = 6.dp, end = 4.dp)
                         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
                     singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(
