@@ -1,0 +1,4 @@
+#v2
+1
+/storage/emulated/0/Android/data/com.tyron.code/files/codeassist/projects/epp/app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chatlist/ChatListFloatingActions.kt	0	0	text
+/storage/emulated/0/Android/data/com.tyron.code/files/codeassist/projects/epp/app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/chatlist/EncryptionFooter.kt	0	0	text
