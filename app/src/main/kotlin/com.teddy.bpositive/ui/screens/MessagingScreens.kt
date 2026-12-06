@@ -336,10 +336,18 @@ private fun MessagingConversationSearchScreen(
                     isLoading = false,
                     status = "",
                     currentUserId = currentUserId,
+                    showEncryptionFooter = false,
                     onConversationClick = {
                         keyboardController?.hide()
                         onConversationClick(it)
                     }
+                )
+                hasSearch -> Text(
+                    text = "No results found",
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    color = Color(0xFF667781),
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -1194,4 +1202,3 @@ private fun MessagingComposerGlyph(
         }
     }
 }
-
