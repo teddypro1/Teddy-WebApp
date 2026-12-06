@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -70,6 +71,7 @@ import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListFloatingActions
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListSearchBar
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ConversationList
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeader
+import com.teddy.bpositive.ui.screens.messaging.chat.ChatDateSeparator
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatWallpaper
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatMessageArea
 import com.teddy.bpositive.ui.screens.messaging.chat.IncomingMessageBubble
@@ -83,6 +85,23 @@ private fun formatMessageTimestamp(rawTimestamp: String): String {
         ?: runCatching { OffsetDateTime.parse(rawTimestamp).toInstant() }.getOrNull()
         ?: return rawTimestamp
     return messageTimestampFormatter.format(instant)
+}
+
+private fun parseMessageLocalDate(rawTimestamp: String): LocalDate? {
+    val instant = runCatching { Instant.parse(rawTimestamp) }.getOrNull()
+        ?: runCatching { OffsetDateTime.parse(rawTimestamp).toInstant() }.getOrNull()
+        ?: return null
+    return instant.atZone(ZoneId.systemDefault()).toLocalDate()
+}
+
+private fun formatMessageDateSeparator(rawTimestamp: String): String {
+    val date = parseMessageLocalDate(rawTimestamp) ?: return rawTimestamp
+    val today = LocalDate.now(ZoneId.systemDefault())
+    return when (date) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH).format(date)
+    }
 }
 
 @Composable
@@ -637,8 +656,22 @@ fun MessagingChatScreen(
                             val showTail = chronologicalIndex == 0 ||
                                 messages[chronologicalIndex - 1].senderId != message.senderId
                             val groupTopSpacing = if (showTail) 8.dp else 3.dp
+                            val olderMessage = messages.getOrNull(chronologicalIndex - 1)
+                            val currentMessageDate = parseMessageLocalDate(message.createdAt)
+                            val olderMessageDate = olderMessage?.let {
+                                parseMessageLocalDate(it.createdAt)
+                            }
+                            val showDateSeparator = olderMessage == null ||
+                                currentMessageDate != olderMessageDate
 
-                            Row(
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (showDateSeparator) {
+                                    ChatDateSeparator(
+                                        date = formatMessageDateSeparator(message.createdAt)
+                                    )
+                                }
+
+                                Row(
                                 modifier = Modifier.fillMaxWidth().padding(top = groupTopSpacing),
                                 horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                             ) {
@@ -666,6 +699,7 @@ fun MessagingChatScreen(
                                         modifier = if (showTail) Modifier
                                             else Modifier.offset(x = 8.dp)
                                     )
+                                }
                                 }
                             }
                         }
