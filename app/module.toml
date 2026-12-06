@@ -11,6 +11,11 @@ scope = "TEST_IMPLEMENTATION"
 java = ["src/androidTest/java", "src/androidTest/kotlin"]
 resources = ["src/androidTest/resources"]
 
+[sourceSets.composeResources]
+scope = "IMPLEMENTATION"
+java = ["build/compose-resources/kotlin"]
+resources = ["build/compose-resources/resources"]
+
 [sourceSets.debug]
 scope = "IMPLEMENTATION"
 aidl = ["src/debug/aidl"]
@@ -44,7 +49,7 @@ java = ["src/test/java", "src/test/kotlin"]
 resources = ["src/test/resources"]
 
 [dependencies]
-implementation = ["kotlin-stdlib", "androidx.activity:activity-compose:1.13.0", "androidx.compose.ui:ui:1.11.2", "androidx.compose.foundation:foundation:1.11.2", "androidx.compose.material3:material3:1.4.0", "androidx.compose.ui:ui-tooling-preview:1.11.2", "com.squareup.okhttp3:okhttp:4.12.0", "io.coil-kt:coil-compose:2.7.0", "com.google.firebase:firebase-messaging:26.0.2"]
+implementation = ["kotlin-stdlib", "androidx.activity:activity-compose:1.13.0", "androidx.compose.ui:ui:1.11.2", "androidx.compose.foundation:foundation:1.11.2", "androidx.compose.material3:material3:1.4.0", "androidx.compose.ui:ui-tooling-preview:1.11.2", "com.squareup.okhttp3:okhttp:4.12.0", "io.coil-kt:coil-compose:2.7.0", "com.google.firebase:firebase-messaging:26.0.2", "org.jetbrains.compose.components:components-resources:1.11.1"]
 testImplementation = ["junit:junit:4.13.2"]
 
 [android]
@@ -61,3 +66,7 @@ buildConfigFields = []
 buildTypes = [{ name = "debug", debuggable = true, minifyEnabled = false, shrinkResources = false }, { name = "release", debuggable = false, minifyEnabled = false, shrinkResources = false, proguardFiles = ["proguard-android-optimize.txt", "proguard-rules.pro"], signingConfig = "teddywebapprelease" }]
 nonTransitiveRClass = true
 compose = true
+
+[composeResources]
+package = "com.teddy.bpositive.generated.resources"
+roots = ["src/main/composeResources"]
