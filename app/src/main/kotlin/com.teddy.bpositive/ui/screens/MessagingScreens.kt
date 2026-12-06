@@ -280,6 +280,8 @@ private fun MessagingConversationSearchScreen(
         }
     }
     val hasSearch = query.isNotBlank() || selectedFilter != "All"
+    val showNoResults = hasSearch && matchingConversations.isEmpty() &&
+        !(isLoading && conversations.isEmpty())
 
     Column(
         modifier = Modifier.fillMaxSize().background(Color.White).padding(contentPadding)
@@ -295,40 +297,42 @@ private fun MessagingConversationSearchScreen(
             }
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .padding(top = 24.dp, bottom = 8.dp)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val filters = listOf(
-                Triple("Unread", "▤", "Unread"),
-                Triple("Photos", "▧", "Photos"),
-                Triple("Videos", "▣", "Videos"),
-                Triple("Links", "↗", "Links"),
-                Triple("GIFs", "GIF", "GIFs")
-            )
-            filters.forEach { (key, glyph, label) ->
-                val selected = selectedFilter == key
-                Surface(
-                    modifier = Modifier.clickable { onFilterChange(if (selected) "All" else key) },
-                    shape = CircleShape,
-                    color = if (selected) Color(0xFFDDE8E3) else Color(0xFFEEF1F2)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+        if (!showNoResults) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(top = 24.dp, bottom = 8.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val filters = listOf(
+                    Triple("Unread", "▤", "Unread"),
+                    Triple("Photos", "▧", "Photos"),
+                    Triple("Videos", "▣", "Videos"),
+                    Triple("Links", "↗", "Links"),
+                    Triple("GIFs", "GIF", "GIFs")
+                )
+                filters.forEach { (key, glyph, label) ->
+                    val selected = selectedFilter == key
+                    Surface(
+                        modifier = Modifier.clickable { onFilterChange(if (selected) "All" else key) },
+                        shape = CircleShape,
+                        color = if (selected) Color(0xFFDDE8E3) else Color(0xFFEEF1F2)
                     ) {
-                        Text(
-                            text = glyph,
-                            color = Color(0xFF59636A),
-                            fontSize = if (glyph == "GIF") 10.sp else 17.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(text = label, color = Color(0xFF59636A), fontSize = 15.sp, maxLines = 1)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = glyph,
+                                color = Color(0xFF59636A),
+                                fontSize = if (glyph == "GIF") 10.sp else 17.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(text = label, color = Color(0xFF59636A), fontSize = 15.sp, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -336,7 +340,7 @@ private fun MessagingConversationSearchScreen(
 
         Box(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentAlignment = Alignment.Center
+            contentAlignment = if (showNoResults) Alignment.TopCenter else Alignment.Center
         ) {
             when {
                 isLoading && conversations.isEmpty() -> CircularProgressIndicator()
@@ -352,9 +356,9 @@ private fun MessagingConversationSearchScreen(
                         onConversationClick(it)
                     }
                 )
-                hasSearch -> Text(
+                showNoResults -> Text(
                     text = "No results found",
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, top = 10.dp),
                     color = Color(0xFF667781),
                     fontSize = 15.sp,
                     textAlign = TextAlign.Center
