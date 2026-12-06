@@ -4,6 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
@@ -12,6 +15,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
@@ -122,25 +127,8 @@ fun MessagingHomeScreen(
     var isLoadingConversations by remember(session.userId) { mutableStateOf(initialConversationCache == null) }
     var conversationStatus by remember(session.userId) { mutableStateOf("") }
     var conversationSearchQuery by remember(session.userId) { mutableStateOf("") }
-    val filteredConversations = remember(conversations, conversationSearchQuery) {
-        conversations.filter { conversation ->
-            ConversationSearch.matches(
-                query = conversationSearchQuery,
-                displayName = conversation.displayName,
-                username = conversation.username,
-                lastMessageBody = conversation.lastMessageBody
-            )
-        }
-    }
-    val listStatus = if (
-        conversationSearchQuery.isNotBlank() &&
-        conversations.isNotEmpty() &&
-        filteredConversations.isEmpty()
-    ) {
-        "No chats found"
-    } else {
-        conversationStatus
-    }
+    var isSearchScreenOpen by remember(session.userId) { mutableStateOf(false) }
+    var selectedSearchFilter by remember(session.userId) { mutableStateOf("All") }
 
     fun refreshConversations() {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
@@ -193,41 +181,207 @@ fun MessagingHomeScreen(
         onDispose { subscription.stop() }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.White)
-            .padding(contentPadding)
-    ) {
-        ChatListHeader()
-        ChatListSearchBar(
+    androidx.activity.compose.BackHandler(enabled = isSearchScreenOpen) {
+        isSearchScreenOpen = false
+    }
+
+    if (isSearchScreenOpen) {
+        MessagingConversationSearchScreen(
+            contentPadding = contentPadding,
             query = conversationSearchQuery,
-            onQueryChange = { conversationSearchQuery = it }
+            onQueryChange = { conversationSearchQuery = it },
+            conversations = conversations,
+            isLoading = isLoadingConversations,
+            currentUserId = session.userId,
+            selectedFilter = selectedSearchFilter,
+            onFilterChange = { selectedSearchFilter = it },
+            onBack = { isSearchScreenOpen = false },
+            onConversationClick = onConversationClick
         )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color.White)
+                .padding(contentPadding)
         ) {
-            ConversationList(
-                modifier = Modifier.fillMaxSize(),
-                conversations = filteredConversations,
-                isLoading = isLoadingConversations,
-                status = listStatus,
-                currentUserId = session.userId,
-                onConversationClick = onConversationClick
+            ChatListHeader()
+            ChatListSearchBar(
+                onClick = {
+                    conversationSearchQuery = ""
+                    selectedSearchFilter = "All"
+                    isSearchScreenOpen = true
+                }
             )
-
-            ChatListFloatingActions(
-                modifier = Modifier.fillMaxSize(),
-                onNewChatClick = onFindPeople
-            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                ConversationList(
+                    modifier = Modifier.fillMaxSize(),
+                    conversations = conversations,
+                    isLoading = isLoadingConversations,
+                    status = conversationStatus,
+                    currentUserId = session.userId,
+                    onConversationClick = onConversationClick
+                )
+                ChatListFloatingActions(
+                    modifier = Modifier.fillMaxSize(),
+                    onNewChatClick = onFindPeople
+                )
+            }
         }
     }
 }
 
+
+@Composable
+private fun MessagingConversationSearchScreen(
+    contentPadding: androidx.compose.foundation.layout.PaddingValues,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    conversations: List<MessagingHomeRepository.ConversationSummary>,
+    isLoading: Boolean,
+    currentUserId: String,
+    selectedFilter: String,
+    onFilterChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit
+) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+        keyboardController?.show()
+    }
+
+    val matchingConversations = remember(conversations, query, selectedFilter) {
+        conversations.filter { conversation ->
+            val matchesText = ConversationSearch.matches(
+                query = query,
+                displayName = conversation.displayName,
+                username = conversation.username,
+                lastMessageBody = conversation.lastMessageBody
+            )
+            val matchesFilter = when (selectedFilter) {
+                "Unread" -> conversation.unreadCount > 0
+                "Photos", "Videos", "Links", "GIFs" -> false
+                else -> true
+            }
+            matchesText && matchesFilter
+        }
+    }
+    val hasSearch = query.isNotBlank() || selectedFilter != "All"
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(Color.White).padding(contentPadding)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                .height(64.dp)
+                .background(Color(0xFFF5F4F2), RoundedCornerShape(36.dp)),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "‹",
+                modifier = Modifier.clickable {
+                    keyboardController?.hide()
+                    onBack()
+                }.padding(start = 18.dp, end = 14.dp),
+                color = Color(0xFF111111),
+                fontSize = 36.sp,
+                lineHeight = 40.sp
+            )
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier.weight(1f).focusRequester(focusRequester).padding(end = 18.dp),
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = Color(0xFF202124), fontSize = 17.sp
+                ),
+                cursorBrush = SolidColor(Color(0xFF62686D)),
+                decorationBox = { innerTextField ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = "Ask Meta AI or Search",
+                                color = Color(0xFF62686D),
+                                fontSize = 17.sp,
+                                maxLines = 1
+                            )
+                        }
+                        innerTextField()
+                    }
+                }
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .padding(top = 24.dp, bottom = 8.dp)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val filters = listOf(
+                Triple("Unread", "▤", "Unread"),
+                Triple("Photos", "▧", "Photos"),
+                Triple("Videos", "▣", "Videos"),
+                Triple("Links", "↗", "Links"),
+                Triple("GIFs", "GIF", "GIFs")
+            )
+            filters.forEach { (key, glyph, label) ->
+                val selected = selectedFilter == key
+                Surface(
+                    modifier = Modifier.clickable { onFilterChange(if (selected) "All" else key) },
+                    shape = CircleShape,
+                    color = if (selected) Color(0xFFDDE8E3) else Color(0xFFEEF1F2)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = glyph,
+                            color = Color(0xFF59636A),
+                            fontSize = if (glyph == "GIF") 10.sp else 17.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(text = label, color = Color(0xFF59636A), fontSize = 15.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                isLoading && conversations.isEmpty() -> CircularProgressIndicator()
+                hasSearch && matchingConversations.isEmpty() -> Text(
+                    text = "No results found",
+                    color = Color(0xFF62686D),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Normal
+                )
+                matchingConversations.isNotEmpty() && hasSearch -> ConversationList(
+                    modifier = Modifier.fillMaxSize(),
+                    conversations = matchingConversations,
+                    isLoading = false,
+                    status = "",
+                    currentUserId = currentUserId,
+                    onConversationClick = {
+                        keyboardController?.hide()
+                        onConversationClick(it)
+                    }
+                )
+            }
+        }
+    }
+}
 
 private fun formatPresenceText(presence: MessagingHomeRepository.Presence?): String {
     if (presence == null) return ""

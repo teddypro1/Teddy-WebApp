@@ -1,8 +1,8 @@
 package com.teddy.bpositive.ui.screens.messaging.chatlist
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -28,11 +26,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
 
-/** Search input styled to preserve the existing Chat List search bar design. */
+/** Opens the dedicated conversation-search screen when tapped. */
 @Composable
 fun ChatListSearchBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -40,95 +37,42 @@ fun ChatListSearchBar(
             .fillMaxWidth()
             .padding(horizontal = 9.dp)
             .height(46.dp)
-            .background(
-                color = Color(0xFFF5F4F2),
-                shape = RoundedCornerShape(percent = 50)
-            ),
+            .background(Color(0xFFF5F4F2), RoundedCornerShape(percent = 50))
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 16.dp),
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Canvas(
-                modifier = Modifier.size(22.dp)
-            ) {
+            Canvas(modifier = Modifier.size(22.dp)) {
                 val strokeWidth = 2.dp.toPx()
                 val lensRadius = 5.9.dp.toPx()
-                val lensCenter = Offset(
-                    x = size.width * 0.43f,
-                    y = size.height * 0.42f
-                )
-
+                val lensCenter = Offset(size.width * 0.43f, size.height * 0.42f)
                 drawCircle(
                     color = Color(0xFF62686D),
                     radius = lensRadius,
                     center = lensCenter,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = strokeWidth
-                    )
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth)
                 )
-
                 drawLine(
                     color = Color(0xFF62686D),
-                    start = Offset(
-                        x = lensCenter.x + lensRadius * 0.72f,
-                        y = lensCenter.y + lensRadius * 0.72f
-                    ),
-                    end = Offset(
-                        x = size.width * 0.88f,
-                        y = size.height * 0.88f
-                    ),
+                    start = Offset(lensCenter.x + lensRadius * 0.72f, lensCenter.y + lensRadius * 0.72f),
+                    end = Offset(size.width * 0.88f, size.height * 0.88f),
                     strokeWidth = strokeWidth,
                     cap = StrokeCap.Round
                 )
             }
-
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 6.dp),
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    color = Color(0xFF62686D),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Normal,
-                    letterSpacing = 0.sp
-                ),
-                cursorBrush = SolidColor(Color(0xFF62686D)),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = "Ask Meta AI or Search",
-                                color = Color(0xFF62686D),
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Normal,
-                                letterSpacing = 0.sp,
-                                maxLines = 1
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
+            Text(
+                text = "Ask Meta AI or Search",
+                modifier = Modifier.padding(start = 6.dp),
+                color = Color(0xFF62686D),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Normal,
+                letterSpacing = 0.sp,
+                maxLines = 1
             )
-            if (query.isNotEmpty()) {
-                Text(
-                    text = "×",
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .clickable { onQueryChange("") },
-                    color = Color(0xFF62686D),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1
-                )
-            }
         }
     }
 }
@@ -144,13 +88,10 @@ fun ChatListSearchBar(
 private fun ChatListSearchBarPreview() {
     TeddyAppTheme(darkMode = false) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.White)
-                .padding(top = 24.dp)
+            modifier = Modifier.fillMaxSize().background(Color.White).padding(top = 24.dp)
         ) {
             ChatListHeader()
-            ChatListSearchBar(query = "", onQueryChange = {})
+            ChatListSearchBar(onClick = {})
         }
     }
 }

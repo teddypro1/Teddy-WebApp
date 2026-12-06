@@ -2583,3 +2583,14 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - The update requests the changed-row representation; MainActivity increments a refresh key only when the server confirms changed rows. On returning to Chat List, the conversation-summary RPC reloads and updates the persisted/in-memory summary cache.
 - Offline behavior is preserved: server read updates are attempted only when validated internet is available. Message send, outbox, notification routing, presence and realtime protocols are unchanged.
 - **CodeAssist Build / Live Preview / device verification:** Pending user Pull and Build. Do not mark successful until explicitly confirmed.
+
+
+## 67. Dedicated WhatsApp-style conversation search screen (2026-12-06; CodeAssist Build pending)
+
+- Replaced the editable inline Chat List search bar with a tap target that opens a separate full-content search screen.
+- The new screen has a back arrow, focused search field with the Android keyboard requested on entry, and horizontal Unread / Photos / Videos / Links / GIFs filter chips.
+- Matching conversation summaries are displayed in the dedicated screen; a query with no match displays the centered text "No results found". Android system Back and the in-screen back arrow return to the Chat List.
+- Search remains limited to the conversation summaries currently loaded/cached by the app. The Unread chip filters by the summary unread count. Photos / Videos / Links / GIFs chips are currently visual placeholders because the conversation summary model does not expose attachment-type metadata; selecting them currently yields no results.
+- Changed files: `ChatListSearchBar.kt`, `MessagingScreens.kt`.
+- No Supabase schema, backend, messaging transport, or database changes.
+- Source commit: pending. CodeAssist Pull, Build and on-device visual verification are pending user confirmation.
