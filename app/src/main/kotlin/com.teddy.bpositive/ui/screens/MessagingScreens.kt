@@ -239,7 +239,7 @@ private fun MessagingConversationSearchScreen(
     onQueryChange: (String) -> Unit,
     conversations: List<MessagingHomeRepository.ConversationSummary>,
     isLoading: Boolean,
-    currentUserId: String,
+    currentUserId: String?,
     selectedFilter: String,
     onFilterChange: (String) -> Unit,
     onBack: () -> Unit,
