@@ -2,7 +2,6 @@ package com.teddy.bpositive.ui.screens.messaging.chat
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,21 +56,16 @@ fun ChatHeader(
     onMore: () -> Unit = {}
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .drawBehind {
-                val dividerStroke = 0.7.dp.toPx()
-                drawLine(
-                    color = Color(0xFFE9EDEF),
-                    start = androidx.compose.ui.geometry.Offset(0f, size.height - dividerStroke / 2f),
-                    end = androidx.compose.ui.geometry.Offset(size.width, size.height - dividerStroke / 2f),
-                    strokeWidth = dividerStroke
-                )
-            },
+        modifier = modifier.fillMaxWidth(),
         color = Color.White,
         shadowElevation = 0.dp
     ) {
-        Row(
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
@@ -166,6 +160,15 @@ fun ChatHeader(
                 }
             }
             }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color(0xFFD6D6D6))
+            )
+        }
     }
 }
 
