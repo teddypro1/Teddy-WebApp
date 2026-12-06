@@ -72,8 +72,6 @@ import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListSearchBar
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ConversationList
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeader
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatDateSeparator
-import com.teddy.bpositive.ui.screens.messaging.chat.ChatWallpaper
-import com.teddy.bpositive.ui.screens.messaging.chat.ChatMessageArea
 import com.teddy.bpositive.ui.screens.messaging.chat.IncomingMessageBubble
 import com.teddy.bpositive.ui.screens.messaging.chat.OutgoingMessageBubble
 
@@ -1056,36 +1054,3 @@ private fun MessagingComposerGlyph(
     }
 }
 
-
-/**
- * Temporary in-app route for opening the sample Chat List rows.
- * It intentionally shows the first Chat Screen component only; message
- * wallpaper, encryption notice, message area and composer will be added later.
- */
-@Composable
-fun MessagingChatPreviewScreen(
-    displayName: String,
-    contentPadding: androidx.compose.foundation.layout.PaddingValues,
-    onBack: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.White)
-            .padding(contentPadding)
-    ) {
-        ChatHeader(
-            displayName = displayName,
-            onBack = onBack
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            ChatWallpaper(modifier = Modifier.fillMaxSize())
-
-            ChatMessageArea(modifier = Modifier.fillMaxSize())
-        }
-    }
-}
