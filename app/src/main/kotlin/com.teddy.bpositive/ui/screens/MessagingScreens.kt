@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -805,8 +806,8 @@ fun MessagingChatScreen(
             } else {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         state = listState,
                         reverseLayout = true,
                         verticalArrangement = Arrangement.spacedBy(0.dp)
