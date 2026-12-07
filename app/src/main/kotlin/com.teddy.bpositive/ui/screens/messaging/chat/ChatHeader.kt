@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -69,6 +70,20 @@ fun ChatHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
+                .drawBehind {
+                    val separatorHeight = 1.dp.toPx()
+                    drawRect(
+                        color = Color(0xFFD6D6D6),
+                        topLeft = androidx.compose.ui.geometry.Offset(
+                            x = 0f,
+                            y = size.height - separatorHeight
+                        ),
+                        size = androidx.compose.ui.geometry.Size(
+                            width = size.width,
+                            height = separatorHeight
+                        )
+                    )
+                }
         ) {
             Row(
                 modifier = Modifier
@@ -160,13 +175,6 @@ fun ChatHeader(
             }
             }
 
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Color(0xFFD6D6D6))
-            )
         }
     }
 }
