@@ -509,12 +509,17 @@ fun MessagingUserSearchScreen(
                 .fillMaxWidth()
                 .offset(y = (-28).dp)
                 .padding(horizontal = 20.dp)
-                .shadow(14.dp, RoundedCornerShape(20.dp))
+                .shadow(
+                    elevation = 8.dp,
+                    shape = RoundedCornerShape(20.dp),
+                    ambientColor = Color(0xFF0A3323).copy(alpha = 0.025f),
+                    spotColor = Color(0xFF0A3323).copy(alpha = 0.055f)
+                )
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color.White)
                 .border(
                     width = if (searchFocused) 1.5.dp else 1.dp,
-                    color = if (searchFocused) brightGreen else Color(0xFFF0F3F1),
+                    color = if (searchFocused) brightGreen else Color(0xFFF5F8F6),
                     shape = RoundedCornerShape(20.dp)
                 )
                 .padding(horizontal = 18.dp)
