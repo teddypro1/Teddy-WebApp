@@ -2605,3 +2605,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Changed only `MessagingScreens.kt` for the implementation. No MainActivity routing, UserSearchApi, backend, Supabase schema, database, messaging transport or authentication behavior was changed.
 - Source commits: `cd1f081721ac1da1522f7f849c2a9e3d5e2d6ffa` (screen redesign), `cb43321ead45a1b8db55e6d93604d2e3457df68a` (debounce/out-of-order request guard), `ce31a808a7cf47f32a069643fb4de4aeb5cf78bd` (keyboard Search action and disable input while opening a chat).
 - CodeAssist Pull, Build and on-device visual/interaction verification are pending. Do not claim Build success until the user confirms.
+
+
+## 69. New Chat app bars and search shadow refinement (2026-12-07; CodeAssist Build pending)
+
+- User confirmed the previous New Chat redesign built successfully, then requested removal of the global `WorkspaceTopBar` (“Teddy-WebApp” header) and the bottom navigation only while `showUserSearch` is active.
+- Updated `MainActivity.kt` so both the global top bar and app bottom navigation are omitted on the New Chat user-search screen. Other screens and their navigation remain unchanged.
+- Updated the New Chat search field in `MessagingScreens.kt`: reduced shadow elevation from 14dp to 8dp, applied subtle tinted ambient/spot shadows, and softened the unfocused border to reduce the dark/blurry lower edge.
+- Source commits: `8abc84dc69cf92bcf09652e743a25baa8810395f` (hide app bars on New Chat), `dadc6f8ec31e99a1fbcc7eca7d3066bbc2603e7f` (search shadow refinement).
+- CodeAssist Pull, Build and on-device visual verification are pending. Do not claim Build success until the user confirms.
