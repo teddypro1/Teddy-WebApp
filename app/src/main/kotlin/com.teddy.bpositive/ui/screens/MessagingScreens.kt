@@ -43,6 +43,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -68,6 +70,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.teddy.bpositive.R
 import com.teddy.bpositive.data.UserSearchApi
 import com.teddy.bpositive.data.MessagingHomeRepository
 import com.teddy.bpositive.data.MessagingHomeRealtimeSubscription
@@ -1101,120 +1104,57 @@ private fun ComposerIconButton(
         contentAlignment = Alignment.Center
     ) {
         MessagingComposerGlyph(
-            kind = kind,
-            tint = Color(0xFF54656F),
-            modifier = Modifier.size(20.dp)
-        )
-    }
-}
-
-@Composable
+           @Composable
 private fun MessagingComposerGlyph(
     kind: ComposerGlyph,
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val strokeWidth = 1.8.dp.toPx()
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        when (kind) {
-            ComposerGlyph.Emoji -> {
-                drawCircle(tint, radius = size.minDimension * 0.43f,
-                    center = Offset(cx, cy), style = Stroke(strokeWidth))
-                drawCircle(tint, radius = strokeWidth * 0.65f,
-                    center = Offset(cx - size.width * 0.15f, cy - size.height * 0.10f))
-                drawCircle(tint, radius = strokeWidth * 0.65f,
-                    center = Offset(cx + size.width * 0.15f, cy - size.height * 0.10f))
-                val smile = Path().apply {
-                    moveTo(cx - size.width * 0.20f, cy + size.height * 0.10f)
-                    quadraticTo(cx, cy + size.height * 0.34f,
-                        cx + size.width * 0.20f, cy + size.height * 0.10f)
-                }
-                drawPath(smile, tint, style = Stroke(strokeWidth))
+    when (kind) {
+        ComposerGlyph.Emoji -> Icon(
+            painter = painterResource(id = R.drawable.ic_sentiment_satisfied),
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier
+        )
+        ComposerGlyph.Attachment -> Icon(
+            painter = painterResource(id = R.drawable.ic_attach_file),
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier
+        )
+        ComposerGlyph.Camera -> Icon(
+            painter = painterResource(id = R.drawable.ic_photo_camera),
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier
+        )
+        ComposerGlyph.Microphone -> Icon(
+            painter = painterResource(id = R.drawable.ic_mic),
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier
+        )
+        ComposerGlyph.Send -> Icon(
+            painter = painterResource(id = R.drawable.ic_send),
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier
+        )
+        ComposerGlyph.DoubleChevron -> Canvas(modifier = modifier) {
+            val strokeWidth = 1.8.dp.toPx()
+            val cx = size.width / 2f
+            val path = Path().apply {
+                moveTo(size.width * 0.20f, size.height * 0.28f)
+                lineTo(cx, size.height * 0.56f)
+                lineTo(size.width * 0.80f, size.height * 0.28f)
+                moveTo(size.width * 0.20f, size.height * 0.53f)
+                lineTo(cx, size.height * 0.81f)
+                lineTo(size.width * 0.80f, size.height * 0.53f)
             }
-            ComposerGlyph.Attachment -> {
-                val path = Path().apply {
-                    moveTo(size.width * 0.72f, size.height * 0.30f)
-                    lineTo(size.width * 0.40f, size.height * 0.70f)
-                    cubicTo(size.width * 0.22f, size.height * 0.90f,
-                        size.width * 0.02f, size.height * 0.66f,
-                        size.width * 0.20f, size.height * 0.46f)
-                    lineTo(size.width * 0.52f, size.height * 0.12f)
-                    cubicTo(size.width * 0.72f, -size.height * 0.05f,
-                        size.width * 0.98f, size.height * 0.20f,
-                        size.width * 0.78f, size.height * 0.40f)
-                    lineTo(size.width * 0.43f, size.height * 0.77f)
-                    cubicTo(size.width * 0.32f, size.height * 0.88f,
-                        size.width * 0.18f, size.height * 0.72f,
-                        size.width * 0.30f, size.height * 0.60f)
-                    lineTo(size.width * 0.62f, size.height * 0.27f)
-                }
-                drawPath(path, tint, style = Stroke(strokeWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-            }
-            ComposerGlyph.Camera -> {
-                drawRoundRect(
-                    tint,
-                    topLeft = Offset(size.width * 0.08f, size.height * 0.28f),
-                    size = Size(size.width * 0.84f, size.height * 0.58f),
-                    cornerRadius = CornerRadius(size.width * 0.10f),
-                    style = Stroke(strokeWidth)
-                )
-                drawRoundRect(
-                    tint,
-                    topLeft = Offset(size.width * 0.31f, size.height * 0.14f),
-                    size = Size(size.width * 0.30f, size.height * 0.16f),
-                    cornerRadius = CornerRadius(size.width * 0.04f),
-                    style = Stroke(strokeWidth)
-                )
-                drawCircle(tint, radius = size.width * 0.15f,
-                    center = Offset(cx, size.height * 0.57f), style = Stroke(strokeWidth))
-            }
-            ComposerGlyph.Send -> {
-                val path = Path().apply {
-                    moveTo(size.width * 0.10f, size.height * 0.12f)
-                    lineTo(size.width * 0.91f, size.height * 0.50f)
-                    lineTo(size.width * 0.10f, size.height * 0.88f)
-                    lineTo(size.width * 0.27f, size.height * 0.55f)
-                    lineTo(size.width * 0.63f, size.height * 0.50f)
-                    lineTo(size.width * 0.27f, size.height * 0.45f)
-                    close()
-                }
-                drawPath(path, tint)
-            }
-            ComposerGlyph.Microphone -> {
-                drawRoundRect(
-                    tint,
-                    topLeft = Offset(size.width * 0.36f, size.height * 0.08f),
-                    size = Size(size.width * 0.28f, size.height * 0.54f),
-                    cornerRadius = CornerRadius(size.width * 0.14f)
-                )
-                val arc = Path().apply {
-                    moveTo(size.width * 0.20f, size.height * 0.48f)
-                    cubicTo(size.width * 0.20f, size.height * 0.95f,
-                        size.width * 0.80f, size.height * 0.95f,
-                        size.width * 0.80f, size.height * 0.48f)
-                }
-                drawPath(arc, tint, style = Stroke(strokeWidth,
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                drawLine(tint, Offset(cx, size.height * 0.86f),
-                    Offset(cx, size.height * 0.98f), strokeWidth)
-                drawLine(tint, Offset(size.width * 0.36f, size.height * 0.98f),
-                    Offset(size.width * 0.64f, size.height * 0.98f), strokeWidth)
-            }
-            ComposerGlyph.DoubleChevron -> {
-                val path = Path().apply {
-                    moveTo(size.width * 0.20f, size.height * 0.28f)
-                    lineTo(cx, size.height * 0.56f)
-                    lineTo(size.width * 0.80f, size.height * 0.28f)
-                    moveTo(size.width * 0.20f, size.height * 0.53f)
-                    lineTo(cx, size.height * 0.81f)
-                    lineTo(size.width * 0.80f, size.height * 0.53f)
-                }
-                drawPath(path, tint, style = Stroke(strokeWidth,
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                    join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            }
+            drawPath(path, tint, style = Stroke(strokeWidth,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
     }
 }
