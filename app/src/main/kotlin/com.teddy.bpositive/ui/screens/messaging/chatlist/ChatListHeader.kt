@@ -1,5 +1,7 @@
 package com.teddy.bpositive.ui.screens.messaging.chatlist
 
+import com.teddy.bpositive.R
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
@@ -13,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -61,26 +64,18 @@ fun ChatListHeader(
                 maxLines = 1
             )
 
-            Column(
+            Box(
                 modifier = Modifier
                     .size(width = 12.dp, height = 24.dp)
                     .offset(x = (-4).dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(
-                    space = 1.9.dp,
-                    alignment = Alignment.CenterVertically
-                )
+                contentAlignment = Alignment.Center
             ) {
-                repeat(3) {
-                    Box(
-                        modifier = Modifier
-                            .size(3.8.dp)
-                            .background(
-                                color = Color(0xFF161616),
-                                shape = CircleShape
-                            )
-                    )
-                }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_more_vert),
+                    contentDescription = "More options",
+                    tint = Color(0xFF161616),
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
     }
