@@ -105,7 +105,8 @@ import java.util.Locale
  * Owns the messaging status-bar appearance independently of the app theme.
  *
  * Messaging screens keep their white status bar with dark icons. The New Chat
- * screen uses the hero's top green (#138456) with white system icons.
+ * screen uses a transparent status bar so its green hero draws behind it, with
+ * white system icons.
  * The configuration is reapplied after Activity resume because Android may
  * restore system-bar appearance while the app is backgrounded.
  */
@@ -137,8 +138,8 @@ private fun MessagingSystemBarEffect(
             if (currentWindow != null) {
                 if (latestEnabled.value) {
                     // Android 15+ draws the transparent status bar over app content.
-                    // Match the New Chat hero's top gradient color; keep other
-                    // messaging screens on their existing white status bar.
+                    // Keep it transparent on New Chat so the hero gradient shows
+                    // through; other messaging screens retain their white bar.
                     val statusBarBackground = if (newChatScreen) {
                         android.graphics.Color.TRANSPARENT
                     } else {
