@@ -4,6 +4,10 @@
     {
       "id": "android-support",
       "name": "Android Support"
+    },
+    {
+      "id": "kotlin-support",
+      "name": "Kotlin Support"
     }
   ]
 }
