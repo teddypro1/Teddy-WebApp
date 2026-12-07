@@ -103,13 +103,15 @@ import java.util.Locale
 /**
  * Owns the messaging status-bar appearance independently of the app theme.
  *
- * The status bar stays white with dark system icons in both app theme modes.
+ * Messaging screens keep their white status bar with dark icons. The New Chat
+ * screen uses the hero's top green (#138456) with white system icons.
  * The configuration is reapplied after Activity resume because Android may
  * restore system-bar appearance while the app is backgrounded.
  */
 @Composable
 private fun MessagingSystemBarEffect(
     enabled: Boolean,
+    newChatScreen: Boolean,
     activity: Activity?,
     composeView: android.view.View
 ) {
@@ -134,12 +136,18 @@ private fun MessagingSystemBarEffect(
             if (currentWindow != null) {
                 if (latestEnabled.value) {
                     // Android 15+ draws the transparent status bar over app content.
-                    // Keep both the Compose host and decor backgrounds white beneath it.
-                    composeView.setBackgroundColor(android.graphics.Color.WHITE)
-                    currentWindow.decorView.setBackgroundColor(android.graphics.Color.WHITE)
-                    currentWindow.writeStatusBarColorCompat(android.graphics.Color.WHITE)
+                    // Match the New Chat hero's top gradient color; keep other
+                    // messaging screens on their existing white status bar.
+                    val statusBarBackground = if (newChatScreen) {
+                        android.graphics.Color.rgb(19, 132, 86) // #138456
+                    } else {
+                        android.graphics.Color.WHITE
+                    }
+                    composeView.setBackgroundColor(statusBarBackground)
+                    currentWindow.decorView.setBackgroundColor(statusBarBackground)
+                    currentWindow.writeStatusBarColorCompat(statusBarBackground)
                     WindowCompat.getInsetsController(currentWindow, currentWindow.decorView)
-                        .isAppearanceLightStatusBars = true
+                        .isAppearanceLightStatusBars = !newChatScreen
                 } else {
                     composeView.background = originalComposeBackground
                     currentWindow.decorView.background = originalDecorBackground
@@ -969,13 +977,14 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showConflicts by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableStateOf("Home") }
+    var showUserSearch by rememberSaveable { mutableStateOf(false) }
 
     MessagingSystemBarEffect(
         enabled = selectedTab == "Messages",
+        newChatScreen = selectedTab == "Messages" && showUserSearch,
         activity = hostActivity,
         composeView = view
     )
-    var showUserSearch by rememberSaveable { mutableStateOf(false) }
     var showMessageSearchScreen by remember { mutableStateOf(false) }
     var showChatScreen by rememberSaveable { mutableStateOf(false) }
     var isCreatingConversation by remember { mutableStateOf(false) }
