@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teddy.bpositive.model.Note
+import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeaderBackButton
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -213,23 +214,15 @@ fun NoteDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() }
-                    ) {
-                        if (editing) {
-                            editing = false
-                            activeTool = "none"
-                            keyboard?.hide()
-                        } else onBack()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                NoteToolbarIcon("back", textColor)
-            }
+            ChatHeaderBackButton(
+                onClick = {
+                    if (editing) {
+                        editing = false
+                        activeTool = "none"
+                        keyboard?.hide()
+                    } else onBack()
+                }
+            )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
