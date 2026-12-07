@@ -66,6 +66,7 @@ import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListBottomNavigatio
 import com.teddy.bpositive.ui.components.WorkspaceTopBar
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
@@ -252,7 +253,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         // Enable edge-to-edge so the New Chat hero can draw behind the status bar.
-        androidx.activity.enableEdgeToEdge()
+        enableEdgeToEdge()
         // Keep Compose in control of system-bar and IME insets.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         pendingChatNotification = parseChatNotification(intent)
