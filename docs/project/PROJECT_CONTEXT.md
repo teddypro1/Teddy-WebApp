@@ -2594,3 +2594,14 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Changed files: `ChatListSearchBar.kt`, `MessagingScreens.kt`.
 - No Supabase schema, backend, messaging transport, or database changes.
 - Source commit: pending. CodeAssist Pull, Build and on-device visual verification are pending user confirmation.
+
+
+## 68. New Chat screen redesign — Claude HTML reference ported (2026-12-07; CodeAssist Build pending)
+
+- Replaced the existing `MessagingUserSearchScreen` presentation in `app/src/main/kotlin/com.teddy.bpositive/ui/screens/MessagingScreens.kt` with the user's approved Claude HTML/CSS design direction: deep-green gradient hero, back control, “New chat” heading/subtitle, floating username search field, results heading/count pill, rounded user cards, green Message actions, mint informational tip and fixed privacy footer.
+- Reused existing `ic_arrow_back.xml` and the four new user-created resources: `ic_search.xml`, `ic_chat_bubble.xml`, `ic_info.xml`, and `ic_lock.xml`.
+- Real Supabase user search remains in place. The screen searches by username automatically after a 350 ms debounce (minimum two characters), filters the displayed results to the current query, supports the keyboard Search action, and avoids overlapping requests. Existing private conversation creation and navigation remain connected to the Message action.
+- Real profile avatars are shown when available; initials are used as fallback. No fake/demo user profiles or invented online indicators are shown.
+- Changed only `MessagingScreens.kt` for the implementation. No MainActivity routing, UserSearchApi, backend, Supabase schema, database, messaging transport or authentication behavior was changed.
+- Source commits: `cd1f081721ac1da1522f7f849c2a9e3d5e2d6ffa` (screen redesign), `cb43321ead45a1b8db55e6d93604d2e3457df68a` (debounce/out-of-order request guard), `ce31a808a7cf47f32a069643fb4de4aeb5cf78bd` (keyboard Search action and disable input while opening a chat).
+- CodeAssist Pull, Build and on-device visual/interaction verification are pending. Do not claim Build success until the user confirms.
