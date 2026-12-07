@@ -2,6 +2,18 @@ package com.teddy.bpositive.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import coil.compose.AsyncImage
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.border
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
@@ -406,100 +418,416 @@ fun MessagingUserSearchScreen(
     onStartChat: (UserSearchApi.PublicProfile) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    var selectedProfile by remember { mutableStateOf<UserSearchApi.PublicProfile?>(null) }
+    var searchFocused by remember { mutableStateOf(false) }
+    val normalizedQuery = query.trim().removePrefix("@").lowercase(Locale.ROOT)
+    val isCreatingConversation = status.startsWith("Creating private conversation", ignoreCase = true)
+
+    androidx.compose.runtime.LaunchedEffect(normalizedQuery) {
+        if (normalizedQuery.length >= 2) {
+            kotlinx.coroutines.delay(350L)
+            onSearch(normalizedQuery)
+        }
+    }
+
+    val visibleProfiles = remember(profiles, normalizedQuery) {
+        if (normalizedQuery.length < 2) emptyList()
+        else profiles.filter { it.username.contains(normalizedQuery, ignoreCase = true) }
+    }
+
+    val canvasColor = Color(0xFFF3F7F4)
+    val inkColor = Color(0xFF0F1F17)
+    val mutedColor = Color(0xFF6B7D73)
+    val deepGreen = Color(0xFF0A3323)
+    val green = Color(0xFF0F6B48)
+    val brightGreen = Color(0xFF17A06A)
+    val mintColor = Color(0xFFE6F5EC)
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(contentPadding)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(canvasColor)
+            .padding(contentPadding)
+            .imePadding()
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ChatHeaderBackButton(onClick = onBack)
-            Text("Find people", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' || ch == '.' || ch == '@' }.take(31) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            label = { Text("Username") },
-            placeholder = { Text("Search by username") },
-            leadingIcon = { Text("@", fontSize = 20.sp) }
-        )
-        Button(
-            onClick = { onSearch(query) },
-            enabled = !isSearching && query.trim().removePrefix("@").length >= 2,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
-        ) { Text(if (isSearching) "Searching..." else "Search users") }
-
-        if (isSearching) {
-            Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        }
-        if (status.isNotBlank()) {
-            Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall)
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(profiles, key = { it.id }) { profile ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    onClick = { selectedProfile = profile }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF138456), green, deepGreen)
+                    )
+                )
+                .padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 56.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(Color.White.copy(alpha = 0.11f))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(15.dp))
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(46.dp).background(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape
-                            ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(profile.fullName.take(1).uppercase(), fontWeight = FontWeight.Bold)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = "New chat",
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.9).sp
+                )
+            }
+            Text(
+                text = "Find people on Teddy and start a conversation",
+                modifier = Modifier.padding(start = 56.dp, top = 10.dp),
+                color = Color(0xFFCFEADC),
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = (-28).dp)
+                .padding(horizontal = 20.dp)
+                .shadow(14.dp, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White)
+                .border(
+                    width = if (searchFocused) 1.5.dp else 1.dp,
+                    color = if (searchFocused) brightGreen else Color(0xFFF0F3F1),
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .padding(horizontal = 18.dp)
+                .height(58.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_search),
+                contentDescription = "Search",
+                tint = green,
+                modifier = Modifier.size(21.dp)
+            )
+            BasicTextField(
+                value = query,
+                onValueChange = { value ->
+                    query = value.filter { ch ->
+                        ch.isLetterOrDigit() || ch == '_' || ch == '.' || ch == '@'
+                    }.take(31)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { searchFocused = it.isFocused },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = inkColor,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                cursorBrush = SolidColor(brightGreen),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Search
+                ),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        if (normalizedQuery.length >= 2) onSearch(normalizedQuery)
+                    }
+                ),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = "Search by @username",
+                                color = Color(0xFF9BABA1),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(profile.fullName, fontWeight = FontWeight.SemiBold)
-                            Text("@${profile.username}", color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.bodySmall)
-                            if (profile.bio.isNotBlank()) {
-                                Text(profile.bio, maxLines = 2,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall)
+                        innerTextField()
+                    }
+                }
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .offset(y = (-28).dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 24.dp, bottom = 8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (normalizedQuery.length >= 2) "Search results" else "People you can connect with",
+                    color = inkColor,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.2).sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(mintColor)
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (isSearching) "Searching" else "${visibleProfiles.size} ${if (visibleProfiles.size == 1) "person" else "people"}",
+                        color = green,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (visibleProfiles.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    visibleProfiles.forEach { profile ->
+                        val avatarPalette = listOf(
+                            listOf(Color(0xFFF0A35E), Color(0xFFD4693A)),
+                            listOf(Color(0xFF6F8CF0), Color(0xFF4A5FC4)),
+                            listOf(Color(0xFFEE7FA6), Color(0xFFC24E7D))
+                        )
+                        val avatarColors = avatarPalette[
+                            (profile.fullName.hashCode() and Int.MAX_VALUE) % avatarPalette.size
+                        ]
+                        val initials = profile.fullName.trim()
+                            .split(" ")
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .map { it.first().uppercase() }
+                            .joinToString("")
+                            .ifBlank { "T" }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .shadow(8.dp, RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Color.White)
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(RoundedCornerShape(19.dp))
+                                    .background(Brush.linearGradient(avatarColors))
+                            ) {
+                                if (!profile.avatarUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = profile.avatarUrl,
+                                        contentDescription = profile.fullName + " profile photo",
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(19.dp)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = initials,
+                                            color = Color.White,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = profile.fullName,
+                                    color = inkColor,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-0.2).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "@" + profile.username.removePrefix("@"),
+                                    color = mutedColor,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.linearGradient(listOf(brightGreen, green))
+                                    )
+                                    .clickable(enabled = !isCreatingConversation) {
+                                        onStartChat(profile)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_chat_bubble),
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = if (isCreatingConversation) "Opening..." else "Message",
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color.White)
+                        .padding(horizontal = 20.dp, vertical = 34.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(mintColor),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSearching) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    color = green,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_search),
+                                    contentDescription = null,
+                                    tint = green,
+                                    modifier = Modifier.size(25.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = when {
+                                isSearching -> "Searching people..."
+                                normalizedQuery.length >= 2 && status.contains("No users found", true) -> "No matching people"
+                                normalizedQuery.length >= 2 && status.isNotBlank() -> "Search couldn't be completed"
+                                normalizedQuery.isNotEmpty() -> "Keep typing"
+                                else -> "Find someone on Teddy"
+                            },
+                            color = inkColor,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = when {
+                                isSearching -> "Looking for matching usernames."
+                                normalizedQuery.length >= 2 && status.contains("No users found", true) ->
+                                    "Check the username and try again. You can search with or without @."
+                                normalizedQuery.length >= 2 && status.isNotBlank() -> status
+                                normalizedQuery.isNotEmpty() -> "Enter at least 2 characters to search by username."
+                                else -> "Enter a username above to find people on Teddy."
+                            },
+                            modifier = Modifier.padding(top = 7.dp),
+                            color = mutedColor,
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 18.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(mintColor)
+                    .padding(horizontal = 15.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_info),
+                    contentDescription = null,
+                    tint = green,
+                    modifier = Modifier.padding(top = 1.dp).size(18.dp)
+                )
+                Column {
+                    Text(
+                        text = "Can't find someone?",
+                        color = deepGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Usernames are unique, so even one wrong letter changes the result.",
+                        color = Color(0xFF3F6552),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+                }
             }
         }
-    }
 
-    selectedProfile?.let { profile ->
-        AlertDialog(
-            onDismissRequest = { selectedProfile = null },
-            title = { Text(profile.fullName) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("@${profile.username}", color = MaterialTheme.colorScheme.primary)
-                    Text(profile.bio.ifBlank { "No bio added." })
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    selectedProfile = null
-                    onStartChat(profile)
-                }) { Text("Start chat") }
-            },
-            dismissButton = {
-                TextButton(onClick = { selectedProfile = null }) { Text("Close") }
-            }
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_lock),
+                contentDescription = null,
+                tint = Color(0xFF8A9B92),
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.size(7.dp))
+            Text(
+                text = "Your conversations stay private",
+                color = Color(0xFF8A9B92),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 
