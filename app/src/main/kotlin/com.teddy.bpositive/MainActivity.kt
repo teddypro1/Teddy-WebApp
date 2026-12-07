@@ -251,8 +251,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Let Compose handle system-bar and IME insets, matching Teddy-UI's
-        // native keyboard animation behavior instead of relying on window resizing.
+        // Enable edge-to-edge so the New Chat hero can draw behind the status bar.
+        androidx.activity.enableEdgeToEdge()
+        // Keep Compose in control of system-bar and IME insets.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         pendingChatNotification = parseChatNotification(intent)
         FcmTokenManager.initialize(this)
@@ -979,9 +980,11 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var selectedTab by rememberSaveable { mutableStateOf("Home") }
     var showUserSearch by rememberSaveable { mutableStateOf(false) }
 
+    // New Chat draws its green hero behind a transparent status bar and owns
+    // the temporary white system-icon appearance itself.
     MessagingSystemBarEffect(
-        enabled = selectedTab == "Messages",
-        newChatScreen = selectedTab == "Messages" && showUserSearch,
+        enabled = selectedTab == "Messages" && !showUserSearch,
+        newChatScreen = false,
         activity = hostActivity,
         composeView = view
     )
