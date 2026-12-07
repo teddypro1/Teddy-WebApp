@@ -419,12 +419,19 @@ fun MessagingUserSearchScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var searchFocused by remember { mutableStateOf(false) }
+    var lastRequestedQuery by remember { mutableStateOf("") }
     val normalizedQuery = query.trim().removePrefix("@").lowercase(Locale.ROOT)
     val isCreatingConversation = status.startsWith("Creating private conversation", ignoreCase = true)
 
-    androidx.compose.runtime.LaunchedEffect(normalizedQuery) {
-        if (normalizedQuery.length >= 2) {
-            kotlinx.coroutines.delay(350L)
+    androidx.compose.runtime.LaunchedEffect(normalizedQuery, isSearching) {
+        if (normalizedQuery.length < 2) {
+            lastRequestedQuery = ""
+            return@LaunchedEffect
+        }
+        if (isSearching || lastRequestedQuery == normalizedQuery) return@LaunchedEffect
+        kotlinx.coroutines.delay(350L)
+        if (lastRequestedQuery != normalizedQuery) {
+            lastRequestedQuery = normalizedQuery
             onSearch(normalizedQuery)
         }
     }
@@ -543,9 +550,7 @@ fun MessagingUserSearchScreen(
                     imeAction = ImeAction.Search
                 ),
                 keyboardActions = KeyboardActions(
-                    onSearch = {
-                        if (normalizedQuery.length >= 2) onSearch(normalizedQuery)
-                    }
+                    onSearch = { }
                 ),
                 decorationBox = { innerTextField ->
                     Box {
