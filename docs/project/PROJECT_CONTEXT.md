@@ -2614,3 +2614,10 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Updated the New Chat search field in `MessagingScreens.kt`: reduced shadow elevation from 14dp to 8dp, applied subtle tinted ambient/spot shadows, and softened the unfocused border to reduce the dark/blurry lower edge.
 - Source commits: `8abc84dc69cf92bcf09652e743a25baa8810395f` (hide app bars on New Chat), `dadc6f8ec31e99a1fbcc7eca7d3066bbc2603e7f` (search shadow refinement).
 - CodeAssist Pull, Build and on-device visual verification are pending. Do not claim Build success until the user confirms.
+
+## New Chat status bar — latest update
+- Updated `app/src/main/kotlin/com.teddy.bpositive/MainActivity.kt` so the New Chat screen's Android status bar matches the top of the approved green hero gradient: solid `#138456` with white system icons.
+- Kept the existing white status bar with dark icons on the other Messages screens; other app screens continue restoring their original system-bar appearance.
+- The implementation handles both legacy status-bar coloring and Android 15+ edge-to-edge rendering by updating the Compose host/decor backgrounds as well.
+- Source commit: `1d0f6f093447b9e7783a09f13a6dd5e8fe188920`.
+- Build status: not yet verified by the user; Pull → Build is pending.
