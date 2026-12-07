@@ -228,17 +228,12 @@ private fun ChatHeaderPhoneIcon() {
 
 @Composable
 private fun ChatHeaderMoreIcon() {
-    Canvas(modifier = Modifier.size(24.dp)) {
-        val radius = 1.8.dp.toPx()
-        val centerX = size.width / 2f
-        listOf(0.25f, 0.5f, 0.75f).forEach { fraction ->
-            drawCircle(
-                color = ChatHeaderIconColor,
-                radius = radius,
-                center = androidx.compose.ui.geometry.Offset(centerX, size.height * fraction)
-            )
-        }
-    }
+    Icon(
+        painter = painterResource(id = R.drawable.ic_more_vert),
+        contentDescription = "More options",
+        tint = ChatHeaderIconColor,
+        modifier = Modifier.size(24.dp)
+    )
 }
 
 @Preview(
