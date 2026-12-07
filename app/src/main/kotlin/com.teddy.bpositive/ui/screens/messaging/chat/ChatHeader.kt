@@ -1,5 +1,7 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
+import com.teddy.bpositive.R
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
