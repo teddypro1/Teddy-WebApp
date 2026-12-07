@@ -198,24 +198,12 @@ fun ChatHeaderBackButton(
 
 @Composable
 private fun ChatHeaderBackIcon() {
-    Canvas(modifier = Modifier.size(24.dp)) {
-        val path = Path().apply {
-            moveTo(size.width * 0.78f, size.height * 0.5f)
-            lineTo(size.width * 0.20f, size.height * 0.5f)
-            moveTo(size.width * 0.48f, size.height * 0.20f)
-            lineTo(size.width * 0.18f, size.height * 0.5f)
-            lineTo(size.width * 0.48f, size.height * 0.80f)
-        }
-        drawPath(
-            path = path,
-            color = ChatHeaderIconColor,
-            style = Stroke(
-                width = 2.15.dp.toPx(),
-                cap = StrokeCap.Square,
-                join = StrokeJoin.Round
-            )
-        )
-    }
+    Icon(
+        painter = painterResource(id = R.drawable.ic_arrow_back),
+        contentDescription = "Back",
+        tint = ChatHeaderIconColor,
+        modifier = Modifier.size(24.dp)
+    )
 }
 
 @Composable
