@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1067,7 +1068,7 @@ private fun MessagingComposeBar(
         }
 
         Surface(
-            modifier = Modifier.size(47.dp).clickable(enabled = !isSending) {
+            modifier = Modifier.size(47.dp).clip(CircleShape).clickable(enabled = !isSending) {
                 if (text.isBlank()) onVoiceClick() else onSend()
             },
             shape = CircleShape,
@@ -1100,7 +1101,7 @@ private fun ComposerIconButton(
     onClick: () -> Unit
 ) {
     Box(
-        modifier = Modifier.size(30.dp).clickable(onClick = onClick),
+        modifier = Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         MessagingComposerGlyph(
