@@ -2621,3 +2621,13 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - The implementation handles both legacy status-bar coloring and Android 15+ edge-to-edge rendering by updating the Compose host/decor backgrounds as well.
 - Source commit: `1d0f6f093447b9e7783a09f13a6dd5e8fe188920`.
 - Build status: not yet verified by the user; Pull → Build is pending.
+
+## Claude Premium New Chat screen integration — latest
+- Added `app/src/main/kotlin/com.teddy.bpositive/ui/screens/MessagingUserSearchScreenPremium.kt` based on the user-uploaded `MessagingUserSearchScreenPremium.kt` source.
+- Replaced the former `MessagingUserSearchScreen` implementation in `MessagingScreens.kt`; the existing MainActivity call and callback parameters remain unchanged.
+- Reused project drawable resources for the icons: `ic_arrow_back.xml` and `ic_search.xml`. The hand-drawn Canvas back/search glyphs from the uploaded source were not used.
+- Added `enableEdgeToEdge()` before `setContent`. The premium screen ignores Scaffold top content padding, applies only bottom padding, and uses `statusBarsPadding()` inside the gradient hero so the hero draws behind the transparent status bar while its controls remain below the system icons.
+- Fixed the system-bar effect's remembered state to track `newChatScreen`; New Chat uses a transparent status bar with white system icons, while other Messages screens retain their white status bar with dark icons.
+- Kept the existing 350ms username-search debounce and the existing `onStartChat` action.
+- Source commits: `d621695fddd55c9321b6350e51880e6bdbcc34b0` (premium screen file), `a5fbd8ec28ff76caa9972e6710a3bc208024e3d6` (replace previous screen), `f5958d8116ca41b0d24c87940fcf324b8f42a1e3` (edge-to-edge setup), `d1866d1c9f568894c66d71229e0c8ac81adf6560` and `8d4572b10b2e19fee10fa50bb9a4507e36ba18d1` (system-bar handling).
+- Build status: not yet verified; user should Pull → Build.
