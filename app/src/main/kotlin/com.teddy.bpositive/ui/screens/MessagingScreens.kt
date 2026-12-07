@@ -1104,7 +1104,14 @@ private fun ComposerIconButton(
         contentAlignment = Alignment.Center
     ) {
         MessagingComposerGlyph(
-           @Composable
+            kind = kind,
+            tint = Color(0xFF54656F),
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
 private fun MessagingComposerGlyph(
     kind: ComposerGlyph,
     tint: Color,
