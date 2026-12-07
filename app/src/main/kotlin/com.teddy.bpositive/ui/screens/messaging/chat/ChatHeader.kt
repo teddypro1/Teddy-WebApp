@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -216,74 +218,22 @@ private fun ChatHeaderBackIcon() {
 
 @Composable
 private fun ChatHeaderVideoIcon() {
-    Canvas(modifier = Modifier.size(25.dp)) {
-        val body = Path().apply {
-            moveTo(size.width * 0.12f, size.height * 0.25f)
-            quadraticTo(size.width * 0.12f, size.height * 0.17f, size.width * 0.22f, size.height * 0.17f)
-            lineTo(size.width * 0.62f, size.height * 0.17f)
-            quadraticTo(size.width * 0.72f, size.height * 0.17f, size.width * 0.72f, size.height * 0.27f)
-            lineTo(size.width * 0.72f, size.height * 0.73f)
-            quadraticTo(size.width * 0.72f, size.height * 0.83f, size.width * 0.62f, size.height * 0.83f)
-            lineTo(size.width * 0.22f, size.height * 0.83f)
-            quadraticTo(size.width * 0.12f, size.height * 0.83f, size.width * 0.12f, size.height * 0.73f)
-            close()
-        }
-        val lens = Path().apply {
-            moveTo(size.width * 0.75f, size.height * 0.39f)
-            lineTo(size.width * 0.94f, size.height * 0.27f)
-            lineTo(size.width * 0.94f, size.height * 0.73f)
-            lineTo(size.width * 0.75f, size.height * 0.61f)
-            close()
-        }
-        drawPath(
-            body,
-            ChatHeaderIconColor,
-            style = Stroke(width = 2.05.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        drawPath(
-            lens,
-            ChatHeaderIconColor,
-            style = Stroke(width = 2.05.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
+    Icon(
+        painter = painterResource(id = R.drawable.ic_videocam),
+        contentDescription = "Video call",
+        tint = ChatHeaderIconColor,
+        modifier = Modifier.size(25.dp)
+    )
 }
 
 @Composable
 private fun ChatHeaderPhoneIcon() {
-    Canvas(modifier = Modifier.size(24.dp)) {
-        val path = Path().apply {
-            moveTo(size.width * 0.27f, size.height * 0.13f)
-            quadraticTo(size.width * 0.18f, size.height * 0.10f, size.width * 0.14f, size.height * 0.22f)
-            cubicTo(
-                size.width * 0.10f, size.height * 0.40f,
-                size.width * 0.29f, size.height * 0.72f,
-                size.width * 0.53f, size.height * 0.86f
-            )
-            cubicTo(
-                size.width * 0.67f, size.height * 0.94f,
-                size.width * 0.84f, size.height * 0.89f,
-                size.width * 0.88f, size.height * 0.76f
-            )
-            lineTo(size.width * 0.91f, size.height * 0.64f)
-            quadraticTo(size.width * 0.92f, size.height * 0.58f, size.width * 0.85f, size.height * 0.55f)
-            lineTo(size.width * 0.69f, size.height * 0.48f)
-            quadraticTo(size.width * 0.63f, size.height * 0.45f, size.width * 0.59f, size.height * 0.51f)
-            lineTo(size.width * 0.52f, size.height * 0.61f)
-            cubicTo(
-                size.width * 0.40f, size.height * 0.54f,
-                size.width * 0.31f, size.height * 0.43f,
-                size.width * 0.27f, size.height * 0.32f
-            )
-            lineTo(size.width * 0.36f, size.height * 0.24f)
-            quadraticTo(size.width * 0.41f, size.height * 0.19f, size.width * 0.37f, size.height * 0.14f)
-            close()
-        }
-        drawPath(
-            path = path,
-            color = ChatHeaderIconColor,
-            style = Stroke(width = 2.05.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
+    Icon(
+        painter = painterResource(id = R.drawable.ic_call),
+        contentDescription = "Voice call",
+        tint = ChatHeaderIconColor,
+        modifier = Modifier.size(24.dp)
+    )
 }
 
 @Composable
