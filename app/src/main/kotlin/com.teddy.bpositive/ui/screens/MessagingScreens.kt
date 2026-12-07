@@ -538,6 +538,7 @@ fun MessagingUserSearchScreen(
                 modifier = Modifier
                     .weight(1f)
                     .onFocusChanged { searchFocused = it.isFocused },
+                enabled = !isCreatingConversation,
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(
                     color = inkColor,
@@ -550,7 +551,14 @@ fun MessagingUserSearchScreen(
                     imeAction = ImeAction.Search
                 ),
                 keyboardActions = KeyboardActions(
-                    onSearch = { }
+                    onSearch = {
+                        if (normalizedQuery.length >= 2 && !isSearching &&
+                            lastRequestedQuery != normalizedQuery
+                        ) {
+                            lastRequestedQuery = normalizedQuery
+                            onSearch(normalizedQuery)
+                        }
+                    }
                 ),
                 decorationBox = { innerTextField ->
                     Box {
