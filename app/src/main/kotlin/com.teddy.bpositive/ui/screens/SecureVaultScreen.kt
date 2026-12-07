@@ -23,6 +23,7 @@ import com.teddy.bpositive.data.SupabaseVaultApi
 import com.teddy.bpositive.security.NotesEncryption
 import com.teddy.bpositive.security.NotesVaultStorage
 import com.teddy.bpositive.security.VaultSessionManager
+import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeaderBackButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,7 +113,7 @@ fun SecureVaultScreen(
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Secure Vault", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = onBack) { Text("Back") }
+            ChatHeaderBackButton(onClick = onBack)
         }
         Text(
             "Each note is encrypted when you choose Lock. Locked notes are stored locally as encrypted payloads and synced to your account as ciphertext. Existing notes remain unchanged until you lock them.",
