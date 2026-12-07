@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -64,19 +63,12 @@ fun ChatListHeader(
                 maxLines = 1
             )
 
-            Box(
-                modifier = Modifier
-                    .size(width = 12.dp, height = 24.dp)
-                    .offset(x = (-4).dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_more_vert),
-                    contentDescription = "More options",
-                    tint = Color(0xFF161616),
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            Icon(
+                painter = painterResource(id = R.drawable.ic_more_vert),
+                contentDescription = "More options",
+                tint = Color(0xFF161616),
+                modifier = Modifier.size(24.dp)
+            )
         }
     }
 }
