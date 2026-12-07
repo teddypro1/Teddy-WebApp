@@ -77,6 +77,7 @@ import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListFloatingActions
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListSearchBar
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ConversationList
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeader
+import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeaderBackButton
 import com.teddy.bpositive.ui.screens.messaging.chat.ChatDateSeparator
 import com.teddy.bpositive.ui.screens.messaging.chat.IncomingMessageBubble
 import com.teddy.bpositive.ui.screens.messaging.chat.OutgoingMessageBubble
@@ -408,7 +409,7 @@ fun MessagingUserSearchScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹ Back") }
+            ChatHeaderBackButton(onClick = onBack)
             Text("Find people", fontSize = 23.sp, fontWeight = FontWeight.Bold)
         }
         OutlinedTextField(
