@@ -130,7 +130,7 @@ private fun MessagingSystemBarEffect(
     val originalComposeBackground = remember(composeView) { composeView.background }
     val originalDecorBackground = remember(window) { window?.decorView?.background }
 
-    val applyAppearance = remember(window, composeView) {
+    val applyAppearance = remember(window, composeView, newChatScreen) {
         {
             val currentWindow = window
             if (currentWindow != null) {
@@ -139,7 +139,7 @@ private fun MessagingSystemBarEffect(
                     // Match the New Chat hero's top gradient color; keep other
                     // messaging screens on their existing white status bar.
                     val statusBarBackground = if (newChatScreen) {
-                        android.graphics.Color.rgb(19, 132, 86) // #138456
+                        android.graphics.Color.TRANSPARENT
                     } else {
                         android.graphics.Color.WHITE
                     }
@@ -980,11 +980,10 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var selectedTab by rememberSaveable { mutableStateOf("Home") }
     var showUserSearch by rememberSaveable { mutableStateOf(false) }
 
-    // New Chat draws its green hero behind a transparent status bar and owns
-    // the temporary white system-icon appearance itself.
+    // The New Chat screen draws its hero behind a transparent status bar.
     MessagingSystemBarEffect(
-        enabled = selectedTab == "Messages" && !showUserSearch,
-        newChatScreen = false,
+        enabled = selectedTab == "Messages",
+        newChatScreen = selectedTab == "Messages" && showUserSearch,
         activity = hostActivity,
         composeView = view
     )
