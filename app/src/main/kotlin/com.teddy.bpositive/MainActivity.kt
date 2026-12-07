@@ -1647,7 +1647,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             containerColor = if (selectedTab == "Messages") Color.White
                 else MaterialTheme.colorScheme.background,
             bottomBar = {
-                if (openedNoteId == null && !(selectedTab == "Messages" && (showChatScreen || showMessageSearchScreen))) {
+                if (openedNoteId == null && !(selectedTab == "Messages" && (showChatScreen || showMessageSearchScreen)) && !(selectedTab == "Messages" && showUserSearch)) {
                     if (selectedTab == "Messages" && !showUserSearch) {
                         Box(
                             modifier = Modifier
@@ -1694,7 +1694,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 }
             },
             topBar = {
-                if (openedNoteId == null && !(selectedTab == "Home" && showNotesFeature) && !(selectedTab == "Messages" && (showChatScreen || !showUserSearch))) WorkspaceTopBar(
+                if (openedNoteId == null && !(selectedTab == "Home" && showNotesFeature) && !(selectedTab == "Messages" && (showChatScreen || !showUserSearch)) && !(selectedTab == "Messages" && showUserSearch)) WorkspaceTopBar(
                     fullName = currentProfile?.fullName.orEmpty(),
                     avatarUrl = currentProfile?.avatarUrl.orEmpty(),
                     darkMode = darkMode,
