@@ -1,4 +1,6 @@
 package com.teddy.bpositive.ui.screens
+
+import com.teddy.bpositive.ui.screens.messaging.chat.ChatHeaderBackButton
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.tooling.preview.Preview
@@ -775,7 +777,7 @@ private fun NotesFeatureSettingsScreen(
 ) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹  Back") }
+            ChatHeaderBackButton(onClick = onBack)
             Text("Notes Settings", fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
         }
         Text("Customize how your notes look and behave.", color = MaterialTheme.colorScheme.onSurfaceVariant)
