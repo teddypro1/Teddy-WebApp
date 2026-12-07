@@ -1,11 +1,10 @@
-
 # Build outputs
 build/
 **/build/
 .gradle/
 
 # CodeAssist machine-local / derived files.
-# Keep the durable project model (workspace.json, repositories.txt, etc.) in Git.
+# Keep the durable project model (workspace.json, plugins.json, etc.) in Git.
 .platform/caches/
 .platform/sync/
 .platform/.deps-reconciled
@@ -13,6 +12,8 @@ build/
 .platform/sdks.json
 .platform/libraries.json
 .platform/unrecognized-project.json
+.platform/settings.properties
+.platform/open-tabs.txt
 
 # Local Android SDK configuration
 local.properties
