@@ -135,7 +135,11 @@ fun ProfilePage(
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    ProfileInfoRow("Full Name", profile?.fullName.orEmpty())
+                    ProfileInfoRow(
+                        "Full Name",
+                        profile?.fullName.orEmpty(),
+                        isVerified = profile?.id != null && profile.id == verifiedAdminUserId
+                    )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     ProfileInfoRow(
                         "Username",
