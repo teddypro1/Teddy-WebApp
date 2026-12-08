@@ -2687,3 +2687,23 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Only after Profile Media is verified should Chat Image Attachments be designed and implemented as a separate change-set.
 - No paid-plan upgrade, Supabase schema change, destructive media deletion or production-impacting operation without explicit user approval.
 - Clearly label this section as planned until source, backend and device tests are actually completed.
+
+
+## 71. ImageKit Account Setup — confirmed (2026-12-08; integration not implemented)
+
+### Confirmed account details
+- The user created an ImageKit account on the Free Plan.
+- Account/Media Library Region selected: **Singapore**.
+- ImageKit ID: `teddylab`.
+- URL Endpoint: `https://ik.imagekit.io/teddylab`.
+- The user can see the Public API Key and Private API Key in the ImageKit dashboard.
+- Neither API key value has been shared in chat or added to this documentation. Do not request or store the Private API Key in chat, Android source, GitHub, or project docs.
+- Account creation and Region selection are confirmed; no upload test, API integration, Edge Function, secret configuration, Android source change, Supabase schema/migration or production media operation has been performed.
+
+### Next implementation preparation
+- Before implementation, verify the current ImageKit Free Plan limits and relevant upload/authentication capabilities; do not assume plan quotas from earlier estimates.
+- Confirm the dashboard URL Endpoint and use the configured ImageKit ID/endpoint as non-secret configuration where appropriate.
+- The ImageKit Private API Key must be configured only as a Supabase Edge Function secret. Generate short-lived upload authentication server-side; never expose the private key to the Android client.
+- Next step: inspect the latest Teddy-WebApp `main` source, current Supabase Edge Functions and live schema before designing the Profile Media upload authorization flow.
+- Keep the agreed rollout: Profile Media first; wait for user Pull → Build → device-test confirmation; then plan Chat Image Attachments separately.
+- No paid-plan upgrade, schema change, destructive media deletion or production-impacting operation without explicit user approval.
