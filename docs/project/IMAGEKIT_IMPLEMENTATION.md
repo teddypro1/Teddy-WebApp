@@ -54,3 +54,32 @@ Last updated: 2026-12-08
 - Keep the master document as the canonical index/context, and update it with concise status, decisions, links and implementation gates.
 - Preserve the original master documentation; do not truncate or replace it when appending updates.
 - Record significant project decisions, source changes, deployment state, test status, and pending user actions in the appropriate documentation.
+
+
+## Successful device test and live database verification (2026-12-08)
+
+### User-confirmed app test
+- User confirmed CodeAssist Android Build completed successfully.
+- The Photo Picker control appeared in Profile Editor.
+- User selected a photo, saw the upload status, pressed Save Profile, then reopened/checked the profile and confirmed the new avatar remained visible.
+- Therefore the Phase 1 Profile Picture upload/save/render flow is confirmed working on the user's device.
+
+### Avatar URL field compatibility
+- The existing **Avatar Image URL (optional)** field is intentionally retained beside the Photo Picker.
+- Both the manual URL field and the ImageKit upload flow feed the same existing `profiles.avatar_url` value through the existing profile save operation.
+- This is not a database/schema conflict. If a user manually changes the URL and saves after an upload, the last saved URL is the active avatar reference.
+- No additional ImageKit-specific profile columns or media table were added.
+
+### Live Supabase check (read-only)
+- Re-inspected the live `public.profiles` columns: `id`, `full_name`, `username`, `bio`, `avatar_url`, `created_at`, `updated_at`.
+- A read-only query found **2 profile records** with `avatar_url` values under `https://ik.imagekit.io/teddylab/`.
+- Both matching values resolve to host `ik.imagekit.io`; latest matching profile `updated_at`: `2026-12-08 16:49:21.074469+00` (UTC).
+- Full URLs, profile IDs and personal profile data were deliberately not copied into this document.
+- This confirms Supabase has persisted ImageKit URL references. Image bytes are stored by ImageKit; the ImageKit Media Library itself was not independently queried via its API during this verification.
+- No SQL writes, schema changes, RLS/policy changes or migrations were performed.
+
+### Remaining follow-ups
+- Crop UI is not part of the first verified iteration.
+- Server-side enforcement of upload folder, MIME type and size remains a hardening item; current client checks alone are not a security boundary.
+- Safe old-avatar replacement/deletion and orphan cleanup remain pending. Do not delete the previous asset until a replacement URL is confirmed saved and rendered.
+- Chat image attachments remain Phase 2; not implemented.
