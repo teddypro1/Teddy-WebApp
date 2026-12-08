@@ -71,6 +71,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.background
@@ -2300,7 +2301,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             imageUploadStatus = profileImageUploadStatus,
             onPickImage = {
                 profileImagePicker.launch(
-                    ActivityResultContracts.PickVisualMediaRequest(
+                    PickVisualMediaRequest(
                         ActivityResultContracts.PickVisualMedia.ImageOnly
                     )
                 )

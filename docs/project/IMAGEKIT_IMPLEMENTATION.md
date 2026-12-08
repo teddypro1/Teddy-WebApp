@@ -27,7 +27,9 @@ Last updated: 2026-12-08
 - The ImageKit Private API Key is read only from the Edge Function environment. The response includes only token, expiry, signature and Public API Key.
 - Add `ImageKitProfileUploadApi.kt` to Android. It uses the authenticated Edge Function to obtain upload credentials, then uploads JPEG/PNG/WebP files directly to ImageKit's Upload API.
 - Client-side image size is limited to 5 MB; uploaded assets use a per-user `/profiles/<user-id>` folder, unique filenames, and the existing `profiles.avatar_url` field after the user saves the Profile.
-- Profile Editor gains a Photo Picker action, upload status and preview using the existing avatar image display. Save is disabled while upload is running.
+- Profile Editor gains an Android Photo Picker action, upload status and image preview using the existing avatar image display. Save is disabled while upload is running.
+- Cropping is not included in this first source change; treat crop UI as a follow-up after the basic picker/upload/save flow is verified.
+- The app enforces the 5 MB and JPEG/PNG/WebP checks for normal UI use. These client checks are not a security boundary: the short-lived ImageKit upload signature does not cryptographically bind the folder, MIME type or size. Before broad public rollout, add an ImageKit Path Policy or move upload through a server-validated proxy to enforce allowed paths/types/size.
 - The old avatar URL input and existing Profile fields remain available.
 - The new Edge Function source is committed to GitHub but is not deployed until the required secrets are configured.
 - No ImageKit API key values, database migrations, schema changes, or production media changes are included.
@@ -38,7 +40,7 @@ Last updated: 2026-12-08
    - `IMAGEKIT_PUBLIC_KEY` = ImageKit Public API Key.
    Do not send either value in chat.
 2. After the user confirms the secrets are saved, deploy the new function with JWT verification enabled.
-3. Verify unauthenticated requests are rejected and authenticated requests return a short-lived token/signature without exposing the private key.
+3. Verify unauthenticated requests are rejected and authenticated requests return a short-lived token/signature without exposing the private key. Also configure and verify server-side upload policy enforcement before broad public release.
 4. Pull the Android source in CodeAssist, build, then test on device: select image, upload, preview, save profile, reopen Profile, and verify the new avatar loads.
 5. Test invalid MIME type, image larger than 5 MB, network failure and upload-auth failure.
 6. Old uploaded avatar assets are not deleted in this initial implementation. Do not delete the old asset until new URL persistence and rendering are verified. Orphan cleanup and safe replacement/deletion need a separate follow-up.
