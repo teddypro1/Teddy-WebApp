@@ -66,14 +66,16 @@ private val InactiveTint = Color(0xFF94A3B8)
 fun AppBottomNavigationBar(
     selectedTab: String,
     onTabSelected: (String) -> Unit,
-    showAdmin: Boolean = false
+    showAdmin: Boolean = false,
+    hasUnreadInbox: Boolean = false,
+    hasUnreadChats: Boolean = false
 ) {
-    val tabs = remember(showAdmin) {
+    val tabs = remember(showAdmin, hasUnreadInbox, hasUnreadChats) {
         buildList {
             add(AppNavTab("Home", R.drawable.ic_home, "Home"))
             add(AppNavTab("Trash", R.drawable.ic_delete, "Trash"))
-            add(AppNavTab("Inbox", R.drawable.ic_inbox, "Inbox", showNotificationDot = true))
-            add(AppNavTab("Messages", R.drawable.ic_chat, "Chats", showNotificationDot = true))
+            add(AppNavTab("Inbox", R.drawable.ic_inbox, "Inbox", showNotificationDot = hasUnreadInbox))
+            add(AppNavTab("Messages", R.drawable.ic_chat, "Chats", showNotificationDot = hasUnreadChats))
             add(AppNavTab("Profile", R.drawable.ic_person, "Profile"))
             add(AppNavTab("Settings", R.drawable.ic_settings, "Settings"))
             if (showAdmin) add(AppNavTab("Admin", R.drawable.ic_admin_panel_settings, "Admin"))
@@ -190,9 +192,9 @@ private fun RowScope.DockItem(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .offset(x = 3.dp, y = (-3).dp)
-                            .size(8.dp)
+                            .size(11.dp)
                             .background(Emerald, CircleShape)
-                            .border(1.5.dp, DockBottom, CircleShape)
+                            .border(2.dp, DockBottom, CircleShape)
                     )
                 }
             }
