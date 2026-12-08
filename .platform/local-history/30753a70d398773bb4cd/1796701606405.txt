@@ -1,0 +1,533 @@
+package com.teddy.bpositive.ui.screens
+
+// Premium "New chat" screen, matched to teddy_new_chat_redesign_premium.html.
+// Back/search/chat/info/lock icons use the existing project drawables.
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import com.teddy.bpositive.R
+import com.teddy.bpositive.data.UserSearchApi
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+private val PremiumInk = Color(0xFF0F1F17)
+private val PremiumMuted = Color(0xFF6B7D73)
+private val PremiumCanvas = Color(0xFFF3F7F4)
+private val PremiumMint = Color(0xFFE6F5EC)
+private val PremiumEm900 = Color(0xFF0A3323)
+private val PremiumEm700 = Color(0xFF0F6B48)
+private val PremiumEm500 = Color(0xFF17A06A)
+private val PremiumGlowTop = Color(0xFF1FAE76)
+private val PremiumGlowBottom = Color(0xFF0C5A3C)
+private val premiumAvatarGradients = listOf(
+    listOf(Color(0xFFF0A35E), Color(0xFFD4693A)),
+    listOf(Color(0xFF6F8CF0), Color(0xFF4A5FC4)),
+    listOf(Color(0xFFEE7FA6), Color(0xFFC24E7D))
+)
+
+@Composable
+fun MessagingUserSearchScreen(
+    contentPadding: PaddingValues,
+    profiles: List<UserSearchApi.PublicProfile>,
+    isSearching: Boolean,
+    status: String,
+    onBack: () -> Unit,
+    onSearch: (String) -> Unit,
+    onStartChat: (UserSearchApi.PublicProfile) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var lastRequestedQuery by remember { mutableStateOf("") }
+    val normalizedQuery = query.trim().removePrefix("@").lowercase(Locale.ROOT)
+    val isCreatingConversation =
+        status.startsWith("Creating private conversation", ignoreCase = true)
+
+    // Keep the existing automatic username-search behavior.
+    LaunchedEffect(normalizedQuery, isSearching) {
+        if (normalizedQuery.length < 2) {
+            lastRequestedQuery = ""
+            return@LaunchedEffect
+        }
+        if (isSearching || lastRequestedQuery == normalizedQuery) return@LaunchedEffect
+        delay(350L)
+        if (lastRequestedQuery != normalizedQuery) {
+            lastRequestedQuery = normalizedQuery
+            onSearch(normalizedQuery)
+        }
+    }
+
+    // Draw the hero behind the transparent status bar and use white system icons.
+    // Restore the previous icon mode when leaving this screen.
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = view.context.findActivity()?.window
+        if (window == null) {
+            onDispose { }
+        } else {
+            val controller = WindowCompat.getInsetsController(window, view)
+            val previous = controller.isAppearanceLightStatusBars
+            controller.isAppearanceLightStatusBars = false
+            onDispose { controller.isAppearanceLightStatusBars = previous }
+        }
+    }
+
+    val showEmpty = !isSearching && profiles.isEmpty() && status.isBlank() &&
+        normalizedQuery.length >= 2 && lastRequestedQuery == normalizedQuery
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PremiumCanvas)
+            .padding(bottom = contentPadding.calculateBottomPadding())
+    ) {
+        Box {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp))
+                    .drawBehind {
+                        // Same three layers as the HTML hero: base + top-right glow + bottom-left glow.
+                        drawRect(
+                            Brush.linearGradient(
+                                colors = listOf(PremiumEm700, PremiumEm900),
+                                start = Offset(size.width * 0.25f, 0f),
+                                end = Offset(size.width * 0.75f, size.height)
+                            )
+                        )
+                        drawRect(
+                            Brush.radialGradient(
+                                colors = listOf(PremiumGlowTop, Color.Transparent),
+                                center = Offset(size.width, 0f),
+                                radius = size.width * 1.0f
+                            )
+                        )
+                        drawRect(
+                            Brush.radialGradient(
+                                colors = listOf(PremiumGlowBottom, Color.Transparent),
+                                center = Offset(0f, size.height),
+                                radius = size.width * 0.85f
+                            )
+                        )
+                    }
+                    .statusBarsPadding()
+                    .padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 56.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(15.dp))
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_back),
+                            contentDescription = "Back",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.size(14.dp))
+                    Text(
+                        "New chat",
+                        color = Color.White,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.9).sp
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Find people on Teddy and start a conversation",
+                    color = Color(0xFFCFEADC),
+                    fontSize = 13.5.sp,
+                    modifier = Modifier.padding(start = 56.dp)
+                )
+            }
+
+            PremiumSearchBar(
+                query = query,
+                onQueryChange = { value ->
+                    query = value.filter { ch ->
+                        ch.isLetterOrDigit() || ch == '_' || ch == '.' || ch == '@'
+                    }.take(31)
+                },
+                onSearch = {
+                    if (normalizedQuery.length >= 2 && !isSearching &&
+                        lastRequestedQuery != normalizedQuery
+                    ) {
+                        lastRequestedQuery = normalizedQuery
+                        onSearch(normalizedQuery)
+                    }
+                },
+                enabled = !isSearching && !isCreatingConversation,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 28.dp)
+                    .padding(horizontal = 20.dp)
+            )
+        }
+
+        Spacer(Modifier.height(28.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 20.dp)
+        ) {
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (query.isBlank()) "People you can connect with" else "Search results",
+                    color = PremiumInk,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    "${profiles.size} ${if (profiles.size == 1) "person" else "people"}",
+                    color = PremiumEm700,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(PremiumMint, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+
+            if (isSearching) {
+                Box(
+                    Modifier.fillMaxWidth().padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = PremiumEm500)
+                }
+            }
+            if (status.isNotBlank() && !isCreatingConversation) {
+                Text(
+                    status,
+                    color = PremiumMuted,
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                if (showEmpty) {
+                    item(key = "empty") { PremiumEmptyState() }
+                }
+                itemsIndexed(profiles, key = { _, p -> p.id }) { index, profile ->
+                    PremiumPersonCard(profile, index) { onStartChat(profile) }
+                }
+                item(key = "tip") { PremiumTipCard() }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lock),
+                    contentDescription = null,
+                    tint = Color(0xFF8A9B92),
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.size(7.dp))
+                Text(
+                    "Your conversations stay private",
+                    color = Color(0xFF8A9B92),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PremiumSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    var focused by remember { mutableStateOf(false) }
+    val focusAmount by animateFloatAsState(if (focused) 1f else 0f, tween(200), label = "searchFocus")
+    val shape = RoundedCornerShape(20.dp)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .shadow(14.dp, shape, ambientColor = PremiumEm900, spotColor = PremiumEm900)
+            .drawBehind {
+                // Soft 5dp focus ring, like the HTML box-shadow.
+                val r = 5.dp.toPx()
+                drawRoundRect(
+                    color = PremiumEm500.copy(alpha = 0.14f * focusAmount),
+                    topLeft = Offset(-r, -r),
+                    size = Size(size.width + 2 * r, size.height + 2 * r),
+                    cornerRadius = CornerRadius(20.dp.toPx() + r)
+                )
+            }
+            .background(Color.White, shape)
+            .border(1.5.dp, PremiumEm500.copy(alpha = focusAmount), shape)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_search),
+            contentDescription = "Search",
+            tint = PremiumEm700,
+            modifier = Modifier.size(21.dp)
+        )
+        Spacer(Modifier.size(12.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text("Search by @username", color = Color(0xFF9BABA1), fontSize = 15.sp)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                enabled = enabled,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = PremiumInk,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                cursorBrush = SolidColor(PremiumEm500),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PremiumPersonCard(
+    profile: UserSearchApi.PublicProfile,
+    index: Int,
+    onMessage: () -> Unit
+) {
+    // Entrance: fade + rise 14dp, staggered 70ms per card (first three), played once.
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(minOf(index, 2) * 70L)
+        visible = true
+    }
+    val progress by animateFloatAsState(if (visible) 1f else 0f, tween(500), label = "cardIn")
+
+    val colors = premiumAvatarGradients[
+        (profile.username.hashCode() and 0x7fffffff) % premiumAvatarGradients.size
+    ]
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = progress
+                translationY = (1f - progress) * 14.dp.toPx()
+            }
+            .shadow(
+                8.dp,
+                RoundedCornerShape(22.dp),
+                ambientColor = PremiumEm900.copy(alpha = 0.15f),
+                spotColor = PremiumEm900.copy(alpha = 0.15f)
+            )
+            .background(Color.White, RoundedCornerShape(22.dp))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .background(Brush.linearGradient(colors), RoundedCornerShape(19.dp))
+                .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(19.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                profile.fullName.split(" ")
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.first().uppercase() },
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                profile.fullName,
+                color = PremiumInk,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+            Text("@${profile.username}", color = PremiumMuted, fontSize = 12.5.sp)
+        }
+        val pill = RoundedCornerShape(14.dp)
+        Row(
+            modifier = Modifier
+                .shadow(
+                    6.dp,
+                    pill,
+                    ambientColor = PremiumEm700.copy(alpha = 0.3f),
+                    spotColor = PremiumEm700.copy(alpha = 0.3f)
+                )
+                .clip(pill)
+                .background(Brush.linearGradient(listOf(PremiumEm500, PremiumEm700)))
+                .clickable(onClick = onMessage)
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_chat_bubble),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                "Message",
+                color = Color.White,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun PremiumEmptyState() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(
+                8.dp,
+                RoundedCornerShape(22.dp),
+                ambientColor = PremiumEm900.copy(alpha = 0.12f),
+                spotColor = PremiumEm900.copy(alpha = 0.12f)
+            )
+            .background(Color.White, RoundedCornerShape(22.dp))
+            .padding(horizontal = 20.dp, vertical = 38.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .background(PremiumMint, RoundedCornerShape(20.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_search),
+                contentDescription = null,
+                tint = PremiumEm700,
+                modifier = Modifier.size(25.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("No matching people", color = PremiumInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(7.dp))
+        Text(
+            "Check the username and try again. You can search with or without @.",
+            color = PremiumMuted,
+            fontSize = 12.5.sp,
+            lineHeight = 19.sp,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun PremiumTipCard() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .background(PremiumMint, RoundedCornerShape(18.dp))
+            .padding(horizontal = 15.dp, vertical = 13.dp),
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_info),
+            contentDescription = null,
+            tint = PremiumEm700,
+            modifier = Modifier.padding(top = 1.dp).size(18.dp)
+        )
+        Text(
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(color = PremiumEm900, fontWeight = FontWeight.Bold)) {
+                    append("Can't find someone?")
+                }
+                append("\nUsernames are unique, so even one wrong letter changes the result.")
+            },
+            color = Color(0xFF3F6552),
+            fontSize = 12.sp,
+            lineHeight = 18.sp
+        )
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
