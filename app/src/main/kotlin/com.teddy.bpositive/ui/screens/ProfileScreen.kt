@@ -91,7 +91,7 @@ fun ProfilePage(
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        badgeSize = 20.dp,
+                        badgeSize = 25.dp,
                         badgeSpacing = 5.dp
                     )
                     Text(
