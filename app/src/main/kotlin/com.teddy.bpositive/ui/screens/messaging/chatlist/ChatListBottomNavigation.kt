@@ -1,6 +1,7 @@
 package com.teddy.bpositive.ui.screens.messaging.chatlist
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -194,15 +197,17 @@ private fun NavigationItem(
                 contentAlignment = Alignment.Center
             ) {
                 when (tab) {
-                    ChatListNavigationTab.CHATS -> ChatsNavigationIcon(
+                    ChatListNavigationTab.CHATS -> DrawableNavigationIcon(
+                        resourceId = com.teddy.bpositive.R.drawable.ic_chat,
                         color = if (selected) TelegramBlue else NavigationText,
-                        modifier = Modifier.size(width = 26.dp, height = 24.dp)
+                        modifier = Modifier.size(25.dp)
                     )
                     ChatListNavigationTab.CONTACTS -> ContactsNavigationIcon(
                         color = if (selected) TelegramBlue else NavigationText,
                         modifier = Modifier.size(25.dp)
                     )
-                    ChatListNavigationTab.SETTINGS -> SettingsNavigationIcon(
+                    ChatListNavigationTab.SETTINGS -> DrawableNavigationIcon(
+                        resourceId = com.teddy.bpositive.R.drawable.ic_settings,
                         color = if (selected) TelegramBlue else NavigationText,
                         modifier = Modifier.size(25.dp)
                     )
@@ -231,157 +236,17 @@ private fun NavigationItem(
 }
 
 @Composable
-private fun ChatsNavigationIcon(
+private fun DrawableNavigationIcon(
+    resourceId: Int,
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        // Two clean outlined speech bubbles with a subtle overlap.
-        val stroke = 2.1.dp.toPx()
-        val backBubble = Path().apply {
-            moveTo(size.width * 0.43f, size.height * 0.10f)
-            cubicTo(size.width * 0.43f, size.height * 0.05f, size.width * 0.48f, size.height * 0.02f, size.width * 0.54f, size.height * 0.02f)
-            lineTo(size.width * 0.87f, size.height * 0.02f)
-            cubicTo(size.width * 0.94f, size.height * 0.02f, size.width * 0.98f, size.height * 0.08f, size.width * 0.98f, size.height * 0.15f)
-            lineTo(size.width * 0.98f, size.height * 0.48f)
-            cubicTo(size.width * 0.98f, size.height * 0.55f, size.width * 0.93f, size.height * 0.60f, size.width * 0.86f, size.height * 0.60f)
-            lineTo(size.width * 0.75f, size.height * 0.60f)
-            lineTo(size.width * 0.84f, size.height * 0.78f)
-            lineTo(size.width * 0.57f, size.height * 0.60f)
-            cubicTo(size.width * 0.49f, size.height * 0.60f, size.width * 0.43f, size.height * 0.54f, size.width * 0.43f, size.height * 0.46f)
-            close()
-        }
-        drawPath(
-            backBubble,
-            color.copy(alpha = 0.78f),
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        val frontBubble = Path().apply {
-            moveTo(size.width * 0.08f, size.height * 0.29f)
-            cubicTo(size.width * 0.08f, size.height * 0.18f, size.width * 0.16f, size.height * 0.10f, size.width * 0.28f, size.height * 0.10f)
-            lineTo(size.width * 0.58f, size.height * 0.10f)
-            cubicTo(size.width * 0.70f, size.height * 0.10f, size.width * 0.78f, size.height * 0.18f, size.width * 0.78f, size.height * 0.30f)
-            lineTo(size.width * 0.78f, size.height * 0.55f)
-            cubicTo(size.width * 0.78f, size.height * 0.67f, size.width * 0.70f, size.height * 0.75f, size.width * 0.58f, size.height * 0.75f)
-            lineTo(size.width * 0.32f, size.height * 0.75f)
-            lineTo(size.width * 0.15f, size.height * 0.94f)
-            lineTo(size.width * 0.18f, size.height * 0.74f)
-            cubicTo(size.width * 0.11f, size.height * 0.70f, size.width * 0.08f, size.height * 0.63f, size.width * 0.08f, size.height * 0.54f)
-            close()
-        }
-        drawPath(
-            frontBubble,
-            color,
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        val dotY = size.height * 0.43f
-        val dotRadius = size.minDimension * 0.045f
-        listOf(0.29f, 0.43f, 0.57f).forEach { x ->
-            drawCircle(
-                color,
-                radius = dotRadius,
-                center = Offset(size.width * x, dotY)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ContactsNavigationIcon(
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        // Two-person outline: clear at the pill's compact 25dp icon size.
-        val stroke = 2.0.dp.toPx()
-        drawCircle(
-            color,
-            radius = size.minDimension * 0.135f,
-            center = Offset(size.width * 0.36f, size.height * 0.31f),
-            style = Stroke(width = stroke)
-        )
-        drawCircle(
-            color,
-            radius = size.minDimension * 0.115f,
-            center = Offset(size.width * 0.70f, size.height * 0.37f),
-            style = Stroke(width = stroke)
-        )
-
-        val primaryShoulders = Path().apply {
-            moveTo(size.width * 0.08f, size.height * 0.86f)
-            cubicTo(
-                size.width * 0.08f, size.height * 0.65f,
-                size.width * 0.20f, size.height * 0.55f,
-                size.width * 0.37f, size.height * 0.55f
-            )
-            cubicTo(
-                size.width * 0.55f, size.height * 0.55f,
-                size.width * 0.66f, size.height * 0.66f,
-                size.width * 0.66f, size.height * 0.86f
-            )
-        }
-        drawPath(
-            primaryShoulders,
-            color,
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        val secondaryShoulders = Path().apply {
-            moveTo(size.width * 0.56f, size.height * 0.66f)
-            cubicTo(
-                size.width * 0.64f, size.height * 0.58f,
-                size.width * 0.76f, size.height * 0.59f,
-                size.width * 0.84f, size.height * 0.68f
-            )
-            cubicTo(
-                size.width * 0.90f, size.height * 0.74f,
-                size.width * 0.92f, size.height * 0.80f,
-                size.width * 0.92f, size.height * 0.86f
-            )
-        }
-        drawPath(
-            secondaryShoulders,
-            color,
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
-}
-
-@Composable
-private fun SettingsNavigationIcon(
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val outerRadius = size.minDimension * 0.44f
-        val rootRadius = size.minDimension * 0.34f
-        val points = 64
-        val gear = Path()
-        for (index in 0 until points) {
-            val angle = -PI / 2.0 + index * (2.0 * PI / points)
-            val toothPhase = index % 8
-            val radius = if (toothPhase <= 2) outerRadius else rootRadius
-            val x = center.x + cos(angle).toFloat() * radius
-            val y = center.y + sin(angle).toFloat() * radius
-            if (index == 0) gear.moveTo(x, y) else gear.lineTo(x, y)
-        }
-        gear.close()
-
-        drawPath(
-            gear,
-            color,
-            style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        drawCircle(
-            color,
-            radius = size.minDimension * 0.13f,
-            center = center,
-            style = Stroke(width = 2.1.dp.toPx())
-        )
-    }
+    Image(
+        painter = painterResource(id = resourceId),
+        contentDescription = null,
+        modifier = modifier,
+        colorFilter = ColorFilter.tint(color)
+    )
 }
 
 @Composable
