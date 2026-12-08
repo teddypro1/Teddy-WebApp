@@ -35,7 +35,7 @@ Last updated: 2026-12-08
 - No ImageKit API key values, database migrations, schema changes, or production media changes are included.
 
 ## Source checkpoint
-- Source and documentation checkpoint committed to `main` as `7990c35262e137b32b606be4d95ac4dfeec98b69` (follow-up adjustment may supersede this checkpoint).
+- Initial implementation committed to `main` as `758d0fc063d71dd9ec6144e94e3c8d983124a546`; Photo Picker compatibility and failed-upload avatar-state handling follow-ups committed as `7990c35262e137b32b606be4d95ac4dfeec98b69` and `930cf03cfe7136b3356da3d10f59618403825042`.
 
 ## Remaining setup and verification
 1. In Supabase Dashboard → Project → Edge Functions → Secrets, add:
