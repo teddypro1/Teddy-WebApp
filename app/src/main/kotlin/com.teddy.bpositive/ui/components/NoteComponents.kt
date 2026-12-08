@@ -30,10 +30,18 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun ProfileInfoRow(label: String, value: String) {
+fun ProfileInfoRow(label: String, value: String, isVerified: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        Text(value.ifBlank { "Not set" }, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        VerifiedName(
+            name = value.ifBlank { "Not set" },
+            isVerified = isVerified,
+            fontWeight = FontWeight.Medium,
+            fontSize = 15.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            badgeSize = 15.dp,
+            badgeSpacing = 3.dp
+        )
     }
 }
 
