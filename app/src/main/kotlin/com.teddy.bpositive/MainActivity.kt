@@ -607,6 +607,16 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             if (result.success) { inboxItems = result.items; inboxStatus = "" }
             else inboxStatus = result.message
         }
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            InboxRepository.load(session) { result ->
+                if (activeSession?.userId != session.userId) return@load
+                if (result.success) {
+                    inboxItems = result.items
+                    inboxStatus = ""
+                }
+            }
+        }
     }
 
     LaunchedEffect(activeSession) {
@@ -980,6 +990,8 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showConflicts by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableStateOf("Home") }
+    val tabBackStack = remember { mutableStateListOf<String>() }
+    var unreadChatsCount by remember { mutableStateOf(0) }
     var showUserSearch by rememberSaveable { mutableStateOf(false) }
 
     // The New Chat screen draws its hero behind a transparent status bar.
@@ -1001,6 +1013,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         conversation: com.teddy.bpositive.data.MessagingHomeRepository.ConversationSummary,
         messageId: String
     ) {
+        if (selectedTab != "Messages") tabBackStack.add(selectedTab)
         selectedTab = "Messages"
         showUserSearch = false
         showChatScreen = true
@@ -1654,6 +1667,53 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             notes.firstOrNull { it.id == note.id }?.let { syncNoteUpsert(it) }
         }
     }
+        val canHandleAppBack = openedNoteId != null || showChatScreen ||
+            showUserSearch || showVaultScreen || showNotesFeature || tabBackStack.isNotEmpty()
+
+        androidx.activity.compose.BackHandler(enabled = canHandleAppBack) {
+            when {
+                openedNoteId != null -> {
+                    val noteId = openedNoteId
+                    if (draftNoteId == noteId) {
+                        notes.removeAll { it.id == noteId }
+                        draftNoteId = null
+                        saveChanges()
+                    }
+                    openedNoteId = null
+                }
+                showChatScreen -> {
+                    showChatScreen = false
+                    activeConversationId = null
+                    activeChatProfile = null
+                    activeMessageId = null
+                }
+                showUserSearch -> {
+                    showUserSearch = false
+                    userSearchResults = emptyList()
+                    userSearchStatus = ""
+                }
+                showVaultScreen -> {
+                    showVaultScreen = false
+                    if (pendingVaultNoteAction != null) {
+                        selectedTab = "Home"
+                        showNotesFeature = true
+                    }
+                }
+                showNotesFeature -> {
+                    showNotesFeature = false
+                }
+                tabBackStack.isNotEmpty() -> {
+                    selectedTab = tabBackStack.removeAt(tabBackStack.lastIndex)
+                    showVaultScreen = false
+                    showTrash = selectedTab == "Trash"
+                    showConflicts = false
+                    showPinnedOnly = false
+                    searchQuery = ""
+                    if (selectedTab != "Home") showNotesFeature = false
+                }
+            }
+        }
+
         TeddyAppTheme(darkMode = darkMode) {
 
         Scaffold(
@@ -1676,7 +1736,10 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         AppBottomNavigationBar(
                             selectedTab = selectedTab,
                             showAdmin = hasVerifiedAdminAccess,
+                            hasUnreadInbox = inboxItems.any { !it.isRead },
+                            hasUnreadChats = unreadChatsCount > 0,
                             onTabSelected = { tab ->
+                                if (selectedTab != tab) tabBackStack.add(selectedTab)
                                 selectedTab = tab
                                 showVaultScreen = false
                                 showNotesFeature = false
@@ -1881,7 +1944,8 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                             userSearchResults = emptyList()
                             userSearchStatus = ""
                             showUserSearch = true
-                        }
+                        },
+                        onUnreadCountChange = { count -> unreadChatsCount = count }
                     )
                 } else {
                     Text("Sign in to view your conversations.")
@@ -2112,6 +2176,8 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         showTrash = false
                         showConflicts = false
                         selectedTab = "Home"
+                        tabBackStack.clear()
+                        unreadChatsCount = 0
                         showUserSearch = false
                         showChatScreen = false
                         activeConversationId = null
