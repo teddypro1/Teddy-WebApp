@@ -29,7 +29,7 @@ fun VerifiedName(
     fontSize: TextUnit = TextUnit.Unspecified,
     fontWeight: FontWeight? = null,
     color: Color = Color.Unspecified,
-    badgeSize: Dp = 16.dp,
+    badgeSize: Dp = 21.dp,
     badgeSpacing: Dp = 4.dp,
     maxLines: Int = 1
 ) {
