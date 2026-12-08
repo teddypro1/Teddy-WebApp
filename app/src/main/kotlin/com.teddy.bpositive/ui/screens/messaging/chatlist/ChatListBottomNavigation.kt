@@ -250,6 +250,67 @@ private fun DrawableNavigationIcon(
 }
 
 @Composable
+private fun ContactsNavigationIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        // Two-person outline: clear at the pill's compact 25dp icon size.
+        val stroke = 2.0.dp.toPx()
+        drawCircle(
+            color,
+            radius = size.minDimension * 0.135f,
+            center = Offset(size.width * 0.36f, size.height * 0.31f),
+            style = Stroke(width = stroke)
+        )
+        drawCircle(
+            color,
+            radius = size.minDimension * 0.115f,
+            center = Offset(size.width * 0.70f, size.height * 0.37f),
+            style = Stroke(width = stroke)
+        )
+
+        val primaryShoulders = Path().apply {
+            moveTo(size.width * 0.08f, size.height * 0.86f)
+            cubicTo(
+                size.width * 0.08f, size.height * 0.65f,
+                size.width * 0.20f, size.height * 0.55f,
+                size.width * 0.37f, size.height * 0.55f
+            )
+            cubicTo(
+                size.width * 0.55f, size.height * 0.55f,
+                size.width * 0.66f, size.height * 0.66f,
+                size.width * 0.66f, size.height * 0.86f
+            )
+        }
+        drawPath(
+            primaryShoulders,
+            color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+
+        val secondaryShoulders = Path().apply {
+            moveTo(size.width * 0.56f, size.height * 0.66f)
+            cubicTo(
+                size.width * 0.64f, size.height * 0.58f,
+                size.width * 0.76f, size.height * 0.59f,
+                size.width * 0.84f, size.height * 0.68f
+            )
+            cubicTo(
+                size.width * 0.90f, size.height * 0.74f,
+                size.width * 0.92f, size.height * 0.80f,
+                size.width * 0.92f, size.height * 0.86f
+            )
+        }
+        drawPath(
+            secondaryShoulders,
+            color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+@Composable
 private fun ProfileNavigationAvatar(
     modifier: Modifier = Modifier
 ) {
