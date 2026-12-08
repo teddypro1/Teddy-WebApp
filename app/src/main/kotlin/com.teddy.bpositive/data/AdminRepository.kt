@@ -54,6 +54,14 @@ object AdminRepository {
         val deliveryDetails: List<DeliveryDetail> = emptyList()
     )
 
+    fun loadVerifiedAdminId(session: SupabaseSessionManager.Session, onResult: (Result<String>) -> Unit) {
+        call(session, JSONObject().put("action", "verified_admin_identity")) { response ->
+            val adminId = response.data?.optString("verified_admin_user_id")
+                ?.takeIf { it.isNotBlank() && it != "null" }
+            onResult(Result(response.success && adminId != null, adminId, response.message))
+        }
+    }
+
     fun checkAdmin(session: SupabaseSessionManager.Session, onResult: (Result<Boolean>) -> Unit) {
         call(session, JSONObject().put("action", "check_admin")) { response ->
             val isAdmin = response.data?.optBoolean("is_admin", false) == true

@@ -60,6 +60,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.teddy.bpositive.ui.components.VerifiedName
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -104,12 +105,14 @@ fun MessagingUserSearchScreen(
     status: String,
     onBack: () -> Unit,
     onSearch: (String) -> Unit,
-    onStartChat: (UserSearchApi.PublicProfile) -> Unit
+    onStartChat: (UserSearchApi.PublicProfile) -> Unit,
+    verifiedAdminUserId: String? = null
 ) {
     // Plus Jakarta Sans for every Text on this screen.
     ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = PremiumFont)) {
         PremiumSearchContent(
-            contentPadding, profiles, isSearching, status, onBack, onSearch, onStartChat
+            contentPadding, profiles, isSearching, status, onBack, onSearch, onStartChat,
+            verifiedAdminUserId
         )
     }
 }
@@ -122,7 +125,8 @@ private fun PremiumSearchContent(
     status: String,
     onBack: () -> Unit,
     onSearch: (String) -> Unit,
-    onStartChat: (UserSearchApi.PublicProfile) -> Unit
+    onStartChat: (UserSearchApi.PublicProfile) -> Unit,
+    verifiedAdminUserId: String?
 ) {
     var query by remember { mutableStateOf("") }
     var lastRequestedQuery by remember { mutableStateOf("") }
@@ -346,6 +350,7 @@ private fun PremiumSearchContent(
                                 index = index,
                                 isOpening = openingId == profile.id,
                                 isDimmed = openingId != null && openingId != profile.id,
+                                isVerified = profile.id == verifiedAdminUserId,
                                 onMessage = {
                                     if (openingId == null) {
                                         openingId = profile.id
@@ -489,6 +494,7 @@ private fun PremiumPersonCard(
     index: Int,
     isOpening: Boolean,
     isDimmed: Boolean,
+    isVerified: Boolean = false,
     onMessage: () -> Unit
 ) {
     // Entrance: fade + rise 14dp, staggered 70ms per card (first three), played once.
@@ -539,12 +545,14 @@ private fun PremiumPersonCard(
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                profile.fullName,
+            VerifiedName(
+                name = profile.fullName,
+                isVerified = isVerified,
                 color = PremiumInk,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
-                maxLines = 1
+                badgeSize = 15.dp,
+                badgeSpacing = 3.dp
             )
             Text("@${profile.username}", color = PremiumMuted, fontSize = 12.5.sp)
         }

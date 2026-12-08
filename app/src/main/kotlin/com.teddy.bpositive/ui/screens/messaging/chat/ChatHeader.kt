@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
+import com.teddy.bpositive.ui.components.VerifiedName
 
 private val ChatHeaderIconColor = Color(0xFF171A1C)
 private val ChatHeaderAvatarFallback = Color(0xFFE9D8CF)
@@ -59,7 +60,8 @@ fun ChatHeader(
     onVoiceCall: () -> Unit = {},
     onMore: () -> Unit = {},
     showAvatar: Boolean = true,
-    showActions: Boolean = true
+    showActions: Boolean = true,
+    isVerified: Boolean = false
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -132,16 +134,14 @@ fun ChatHeader(
                     .padding(start = 9.dp, end = 4.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
             ) {
-                Text(
-                    text = displayName,
+                VerifiedName(
+                    name = displayName,
+                    isVerified = isVerified,
                     color = Color(0xFF151719),
-                    fontFamily = FontFamily.Default,
                     fontSize = 18.sp,
-                    lineHeight = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    badgeSize = 17.dp,
+                    badgeSpacing = 4.dp
                 )
                 if (statusText.isNotBlank()) {
                     Text(

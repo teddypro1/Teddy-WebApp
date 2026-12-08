@@ -38,6 +38,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
+import com.teddy.bpositive.ui.components.VerifiedName
 import com.teddy.bpositive.data.MessagingHomeRepository
 import com.teddy.bpositive.data.MessageDeliveryStatus
 import com.teddy.bpositive.ui.screens.messaging.chat.MessageStatusIndicator
@@ -81,6 +82,7 @@ fun ConversationListItem(
     avatarUrl: String? = null,
     messagePrefix: String? = null,
     messageStatus: MessageDeliveryStatus? = null,
+    isVerified: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
@@ -149,16 +151,15 @@ fun ConversationListItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = name,
+                VerifiedName(
+                    name = name,
+                    isVerified = isVerified,
                     modifier = Modifier.weight(1f),
                     color = ConversationPrimaryText,
                     fontSize = 15.5.sp,
-                    lineHeight = 19.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.1).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    badgeSize = 15.dp,
+                    badgeSpacing = 3.dp
                 )
 
                 Text(
@@ -248,6 +249,7 @@ fun ConversationList(
     isLoading: Boolean = false,
     status: String = "",
     currentUserId: String? = null,
+    verifiedAdminUserId: String? = null,
     showEncryptionFooter: Boolean = true,
     onStartFirstChat: () -> Unit = {},
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
@@ -294,6 +296,7 @@ fun ConversationList(
                 avatarUrl = conversation.avatarUrl,
                 messagePrefix = null,
                 messageStatus = if (isOutgoing) conversation.lastMessageStatus else null,
+                isVerified = conversation.otherUserId == verifiedAdminUserId,
                 onClick = { onConversationClick(conversation) }
             )
         }

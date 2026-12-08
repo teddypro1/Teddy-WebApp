@@ -8,6 +8,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
+import com.teddy.bpositive.ui.components.VerifiedName
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.text.KeyboardOptions
@@ -135,7 +136,8 @@ fun MessagingHomeScreen(
     refreshToken: Int = 0,
     onSearchScreenVisibilityChange: (Boolean) -> Unit = {},
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {},
-    onUnreadCountChange: (Int) -> Unit = {}
+    onUnreadCountChange: (Int) -> Unit = {},
+    verifiedAdminUserId: String? = null
 ) {
     val initialConversationCache = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
     var conversations by remember(session.userId) {
@@ -253,6 +255,7 @@ fun MessagingHomeScreen(
                     isLoading = isLoadingConversations,
                     status = conversationStatus,
                     currentUserId = session.userId,
+                    verifiedAdminUserId = verifiedAdminUserId,
                     onStartFirstChat = onFindPeople,
                     onConversationClick = onConversationClick
                 )
@@ -424,7 +427,8 @@ fun MessagingChatScreen(
     avatarUrl: String? = null,
     targetMessageId: String? = null,
     onBack: () -> Unit,
-    onMessagesMarkedRead: () -> Unit = {}
+    onMessagesMarkedRead: () -> Unit = {},
+    verifiedAdminUserId: String? = null
 ) {
     var messageText by remember { mutableStateOf("") }
     var messages by remember(session.userId, conversationId) {
@@ -696,6 +700,7 @@ fun MessagingChatScreen(
             ChatHeader(
                 displayName = displayName,
                 avatarUrl = avatarUrl,
+                isVerified = otherUserId == verifiedAdminUserId,
                 statusText = if (isOtherTyping) "Typing…" else presenceStatus,
                 onBack = onBack
             )

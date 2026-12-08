@@ -4,6 +4,7 @@ import com.teddy.bpositive.ui.theme.TeddyAppTheme
 
 import com.teddy.bpositive.data.SupabaseProfilesApi
 import com.teddy.bpositive.ui.components.ProfileInfoRow
+import com.teddy.bpositive.ui.components.VerifiedName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,6 +28,7 @@ fun ProfilePage(
     email: String,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     canEdit: Boolean = true,
+    verifiedAdminUserId: String? = null,
     onEdit: () -> Unit
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -83,10 +85,14 @@ fun ProfilePage(
                     }
 
                     Spacer(Modifier.height(14.dp))
-                    Text(
-                        profile?.fullName?.ifBlank { "Your Name" } ?: "Loading profile...",
+                    VerifiedName(
+                        name = profile?.fullName?.ifBlank { "Your Name" } ?: "Loading profile...",
+                        isVerified = profile?.id != null && profile.id == verifiedAdminUserId,
                         fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        badgeSize = 20.dp,
+                        badgeSpacing = 5.dp
                     )
                     Text(
                         profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Username not set",

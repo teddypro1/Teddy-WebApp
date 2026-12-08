@@ -346,6 +346,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     }
     var isAdmin by remember { mutableStateOf(false) }
     var adminVerifiedUserId by remember { mutableStateOf<String?>(null) }
+    var verifiedAdminAccountId by remember { mutableStateOf<String?>(null) }
     var isCheckingAdmin by remember { mutableStateOf(false) }
     var isSendingAdminNotification by remember { mutableStateOf(false) }
     var isLoadingAdminHistory by remember { mutableStateOf(false) }
@@ -623,6 +624,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         val session = activeSession
         isAdmin = false
         adminVerifiedUserId = null
+        verifiedAdminAccountId = null
         isSendingAdminNotification = false
         isLoadingAdminHistory = false
         isLoadingAdminDirectory = false
@@ -634,6 +636,11 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             return@LaunchedEffect
         }
         isCheckingAdmin = true
+        AdminRepository.loadVerifiedAdminId(session) { identityResult ->
+            if (activeSession?.userId == session.userId) {
+                verifiedAdminAccountId = identityResult.data
+            }
+        }
         AdminRepository.checkAdmin(session) { result ->
             if (activeSession?.userId != session.userId) return@checkAdmin
             val verifiedAdmin = result.success && result.data == true
@@ -1890,6 +1897,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         avatarUrl = activeChatProfile?.avatarUrl,
                         targetMessageId = activeMessageId,
                         onMessagesMarkedRead = { messagingReadRefreshToken++ },
+                        verifiedAdminUserId = verifiedAdminAccountId,
                         onBack = {
                             showChatScreen = false
                             activeConversationId = null
@@ -1911,6 +1919,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         userSearchResults = emptyList()
                         userSearchStatus = ""
                     },
+                    verifiedAdminUserId = verifiedAdminAccountId,
                     onSearch = { query ->
                         val session = activeSession ?: return@MessagingUserSearchScreen
                         isSearchingUsers = true
@@ -1952,6 +1961,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         contentPadding = padding,
                         session = messagingSession,
                         refreshToken = messagingReadRefreshToken,
+                        verifiedAdminUserId = verifiedAdminAccountId,
                         onSearchScreenVisibilityChange = { showMessageSearchScreen = it },
                         onConversationClick = { conversation ->
                             activeConversationId = conversation.conversationId
@@ -2016,6 +2026,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                     email = activeSession?.email.orEmpty(),
                     contentPadding = padding,
                     canEdit = hasValidatedInternet(context),
+                    verifiedAdminUserId = verifiedAdminAccountId,
                     onEdit = {
                     currentProfile?.let { profile ->
                         profileFullName = profile.fullName
