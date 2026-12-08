@@ -247,6 +247,22 @@ Deno.serve(async (req: Request) => {
     const user = await userResponse.json();
     if (!user?.id) return json({ error: "Authenticated user could not be verified." }, 401);
 
+    const action = typeof input.action === "string" ? input.action : "send";
+    if (action === "verified_admin_identity") {
+      const identityResponse = await fetch(
+        `${supabaseUrl}/rest/v1/admin_users?select=user_id&limit=1`,
+        { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } },
+      );
+      if (!identityResponse.ok) {
+        console.error("Verified admin identity lookup failed:", identityResponse.status);
+        return json({ error: "Could not verify the official account identity." }, 503);
+      }
+      const identityRows = await identityResponse.json();
+      const verifiedAdminUserId = Array.isArray(identityRows) &&
+        typeof identityRows[0]?.user_id === "string" ? identityRows[0].user_id : null;
+      return json({ success: true, verified_admin_user_id: verifiedAdminUserId });
+    }
+
     const adminResponse = await fetch(
       `${supabaseUrl}/rest/v1/admin_users?select=user_id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
       { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } },
@@ -258,7 +274,6 @@ Deno.serve(async (req: Request) => {
     const adminRows = await adminResponse.json();
     const isAdmin = Array.isArray(adminRows) &&
       adminRows.some((row: { user_id?: string }) => row.user_id === user.id);
-    const action = typeof input.action === "string" ? input.action : "send";
     if (action === "check_admin") return json({ success: true, is_admin: isAdmin });
     if (!isAdmin) return json({ error: "Administrator access required." }, 403);
 
