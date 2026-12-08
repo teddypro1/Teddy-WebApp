@@ -228,6 +228,7 @@ fun MessagingHomeScreen(
             conversations = conversations,
             isLoading = isLoadingConversations,
             currentUserId = session.userId,
+            verifiedAdminUserId = verifiedAdminUserId,
             selectedFilter = selectedSearchFilter,
             onFilterChange = { selectedSearchFilter = it },
             onBack = { setSearchScreenOpen(false) },
@@ -277,6 +278,7 @@ private fun MessagingConversationSearchScreen(
     conversations: List<MessagingHomeRepository.ConversationSummary>,
     isLoading: Boolean,
     currentUserId: String?,
+    verifiedAdminUserId: String? = null,
     selectedFilter: String,
     onFilterChange: (String) -> Unit,
     onBack: () -> Unit,
@@ -377,6 +379,7 @@ private fun MessagingConversationSearchScreen(
                     isLoading = false,
                     status = "",
                     currentUserId = currentUserId,
+                    verifiedAdminUserId = verifiedAdminUserId,
                     showEncryptionFooter = false,
                     onConversationClick = {
                         keyboardController?.hide()
