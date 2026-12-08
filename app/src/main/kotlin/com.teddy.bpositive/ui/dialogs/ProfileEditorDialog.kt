@@ -32,6 +32,9 @@ fun ProfileEditorDialog(
     onUsernameChange: (String) -> Unit,
     onBioChange: (String) -> Unit,
     onAvatarUrlChange: (String) -> Unit,
+    isUploadingImage: Boolean = false,
+    imageUploadStatus: String = "",
+    onPickImage: () -> Unit = {},
     onDismiss: () -> Unit,
     onSave: () -> Unit
 ) {
@@ -63,6 +66,20 @@ fun ProfileEditorDialog(
                             contentScale = ContentScale.Crop
                         )
                     }
+                }
+                OutlinedButton(
+                    onClick = onPickImage,
+                    enabled = !isUploadingImage && !isSaving,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (isUploadingImage) "Uploading..." else "Choose profile picture")
+                }
+                if (imageUploadStatus.isNotBlank()) {
+                    Text(
+                        imageUploadStatus,
+                        color = if (imageUploadStatus.startsWith("Upload failed")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
                 Text(email, modifier = Modifier.align(Alignment.CenterHorizontally),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)

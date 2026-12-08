@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -25,6 +26,7 @@ import com.teddy.bpositive.data.NoteSyncRepository
 import com.teddy.bpositive.data.SupabaseNotesApi
 import com.teddy.bpositive.data.SupabaseRealtimeSubscription
 import com.teddy.bpositive.data.SupabaseProfilesApi
+import com.teddy.bpositive.data.ImageKitProfileUploadApi
 import com.teddy.bpositive.data.UserSearchApi
 import com.teddy.bpositive.data.DirectConversationApi
 import com.teddy.bpositive.model.Note
@@ -68,6 +70,7 @@ import com.teddy.bpositive.ui.theme.TeddyAppTheme
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.background
@@ -580,6 +583,34 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var profileBio by remember(userId) { mutableStateOf("") }
     var profileAvatarUrl by remember(userId) { mutableStateOf("") }
     var isSavingProfile by remember { mutableStateOf(false) }
+    var isUploadingProfileImage by remember { mutableStateOf(false) }
+    var profileImageUploadStatus by remember { mutableStateOf("") }
+
+    val profileImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val session = activeSession
+            if (session == null || session.userId.isNullOrBlank()) {
+                profileImageUploadStatus = "Please sign in again before uploading."
+            } else {
+                profileAvatarUrl = uri.toString()
+                isUploadingProfileImage = true
+                profileImageUploadStatus = "Uploading profile picture..."
+                ImageKitProfileUploadApi.upload(context, session, uri) { result ->
+                    if (activeSession?.userId == session.userId) {
+                        isUploadingProfileImage = false
+                        if (result.success && !result.url.isNullOrBlank()) {
+                            profileAvatarUrl = result.url
+                            profileImageUploadStatus = "Upload complete. Save Profile to apply the new picture."
+                        } else {
+                            profileImageUploadStatus = "Upload failed: ${result.message}"
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(activeSession) {
         val session = activeSession ?: return@LaunchedEffect
@@ -2203,6 +2234,8 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         profileUsername = ""
                         profileBio = ""
                         profileAvatarUrl = ""
+                        isUploadingProfileImage = false
+                        profileImageUploadStatus = ""
                         showProfileDialog = false
                         showEditor = false
                         openedNoteId = null
@@ -2263,7 +2296,16 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             onUsernameChange = { value -> profileUsername = value.filter { it.isLetterOrDigit() || it == '_' || it == '.' } },
             onBioChange = { if (it.length <= 160) profileBio = it },
             onAvatarUrlChange = { profileAvatarUrl = it },
-            onDismiss = { if (!isSavingProfile) showProfileDialog = false },
+            isUploadingImage = isUploadingProfileImage,
+            imageUploadStatus = profileImageUploadStatus,
+            onPickImage = {
+                profileImagePicker.launch(
+                    ActivityResultContracts.PickVisualMediaRequest(
+                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                    )
+                )
+            },
+            onDismiss = { if (!isSavingProfile && !isUploadingProfileImage) showProfileDialog = false },
             onSave = {
                 val session = activeSession ?: return@ProfileEditorDialog
                 isSavingProfile = true

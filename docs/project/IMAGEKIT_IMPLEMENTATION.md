@@ -1,0 +1,51 @@
+# Teddy-WebApp — ImageKit Implementation Notes
+
+Last updated: 2026-12-08
+
+## Account configuration (confirmed)
+- ImageKit plan: Free.
+- Media Library Region: Singapore.
+- ImageKit ID: `teddylab`.
+- URL Endpoint: `https://ik.imagekit.io/teddylab`.
+- User has confirmed that both Public and Private API Keys are visible in the ImageKit dashboard. Key values must never be placed in this file, chat, GitHub, Android source, or logs.
+- Required Supabase Edge Function secrets (to be added by the user in Supabase Dashboard): `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_PUBLIC_KEY`.
+
+## Inspection findings before implementation
+- The live Supabase project is `axklmzuepqcbxsbxvtdn`, status ACTIVE_HEALTHY, PostgreSQL 17.
+- Live `public.profiles` contains `id`, `full_name`, `username`, `bio`, `avatar_url`, `created_at`, `updated_at`; RLS is enabled.
+- Live profile policies allow authenticated users to insert/update their own profile, and allow profile reads for self or active conversation peers.
+- No ImageKit-specific profile fields or media tables exist. Phase 1 can retain `profiles.avatar_url`; no database migration is included in this change.
+- Existing Profile UI displays `avatar_url` using Coil. Profile Editor previously offered only a manual avatar URL field.
+- Profile state and save flow are hosted in `MainActivity.kt`; profile persistence uses `SupabaseProfilesApi.saveProfile`.
+- Active Edge Functions are `register-device-token`, `send-chat-message-notification`, `send-push-notification`, and `manage-notification-topics`; existing functions use JWT verification.
+- Both migration directories were inspected: `backend/supabase/migrations/` and `supabase/migrations/`. No media migration was added.
+- Existing Profile RLS and notification/messaging Edge Functions are not modified.
+
+## Phase 1 — Profile Picture Upload (initial source implementation)
+- Add a new authenticated Edge Function source: `backend/supabase/functions/imagekit-profile-upload-auth/index.ts`.
+- It verifies the bearer session through Supabase Auth, then creates a short-lived (5-minute) ImageKit upload token and HMAC-SHA1 signature.
+- The ImageKit Private API Key is read only from the Edge Function environment. The response includes only token, expiry, signature and Public API Key.
+- Add `ImageKitProfileUploadApi.kt` to Android. It uses the authenticated Edge Function to obtain upload credentials, then uploads JPEG/PNG/WebP files directly to ImageKit's Upload API.
+- Client-side image size is limited to 5 MB; uploaded assets use a per-user `/profiles/<user-id>` folder, unique filenames, and the existing `profiles.avatar_url` field after the user saves the Profile.
+- Profile Editor gains a Photo Picker action, upload status and preview using the existing avatar image display. Save is disabled while upload is running.
+- The old avatar URL input and existing Profile fields remain available.
+- The new Edge Function source is committed to GitHub but is not deployed until the required secrets are configured.
+- No ImageKit API key values, database migrations, schema changes, or production media changes are included.
+
+## Remaining setup and verification
+1. In Supabase Dashboard → Project → Edge Functions → Secrets, add:
+   - `IMAGEKIT_PRIVATE_KEY` = ImageKit Private API Key.
+   - `IMAGEKIT_PUBLIC_KEY` = ImageKit Public API Key.
+   Do not send either value in chat.
+2. After the user confirms the secrets are saved, deploy the new function with JWT verification enabled.
+3. Verify unauthenticated requests are rejected and authenticated requests return a short-lived token/signature without exposing the private key.
+4. Pull the Android source in CodeAssist, build, then test on device: select image, upload, preview, save profile, reopen Profile, and verify the new avatar loads.
+5. Test invalid MIME type, image larger than 5 MB, network failure and upload-auth failure.
+6. Old uploaded avatar assets are not deleted in this initial implementation. Do not delete the old asset until new URL persistence and rendering are verified. Orphan cleanup and safe replacement/deletion need a separate follow-up.
+7. No chat image attachment implementation is included yet. Start Phase 2 only after Phase 1 is confirmed working.
+
+## User documentation preference
+- If the master context document becomes unwieldy, create a separate focused document for substantial feature details and link it from the master document.
+- Keep the master document as the canonical index/context, and update it with concise status, decisions, links and implementation gates.
+- Preserve the original master documentation; do not truncate or replace it when appending updates.
+- Record significant project decisions, source changes, deployment state, test status, and pending user actions in the appropriate documentation.
