@@ -140,7 +140,7 @@ fun ChatHeader(
                     color = Color(0xFF151719),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    badgeSize = 17.dp,
+                    badgeSize = 22.dp,
                     badgeSpacing = 4.dp
                 )
                 if (statusText.isNotBlank()) {
