@@ -134,7 +134,8 @@ fun MessagingHomeScreen(
     onFindPeople: () -> Unit,
     refreshToken: Int = 0,
     onSearchScreenVisibilityChange: (Boolean) -> Unit = {},
-    onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
+    onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {},
+    onUnreadCountChange: (Int) -> Unit = {}
 ) {
     val initialConversationCache = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
     var conversations by remember(session.userId) {
@@ -148,6 +149,10 @@ fun MessagingHomeScreen(
     var conversationSearchQuery by remember(session.userId) { mutableStateOf("") }
     var isSearchScreenOpen by remember(session.userId) { mutableStateOf(false) }
     var selectedSearchFilter by remember(session.userId) { mutableStateOf("All") }
+
+    androidx.compose.runtime.LaunchedEffect(conversations) {
+        onUnreadCountChange(conversations.sumOf { it.unreadCount.coerceAtLeast(0) })
+    }
 
     fun setSearchScreenOpen(open: Boolean) {
         isSearchScreenOpen = open
