@@ -39,7 +39,7 @@ fun ProfileInfoRow(label: String, value: String, isVerified: Boolean = false) {
             fontWeight = FontWeight.Medium,
             fontSize = 15.sp,
             color = MaterialTheme.colorScheme.onSurface,
-            badgeSize = 15.dp,
+            badgeSize = 20.dp,
             badgeSpacing = 3.dp
         )
     }
