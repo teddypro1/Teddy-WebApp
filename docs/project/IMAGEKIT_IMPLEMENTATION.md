@@ -34,6 +34,9 @@ Last updated: 2026-12-08
 - The new Edge Function source is committed to GitHub but is not deployed until the required secrets are configured.
 - No ImageKit API key values, database migrations, schema changes, or production media changes are included.
 
+## Source checkpoint
+- Source and documentation checkpoint committed to `main` as `7990c35262e137b32b606be4d95ac4dfeec98b69` (follow-up adjustment may supersede this checkpoint).
+
 ## Remaining setup and verification
 1. In Supabase Dashboard → Project → Edge Functions → Secrets, add:
    - `IMAGEKIT_PRIVATE_KEY` = ImageKit Private API Key.

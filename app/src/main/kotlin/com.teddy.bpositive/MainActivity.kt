@@ -595,6 +595,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             if (session == null || session.userId.isNullOrBlank()) {
                 profileImageUploadStatus = "Please sign in again before uploading."
             } else {
+                val previousAvatarUrl = profileAvatarUrl
                 profileAvatarUrl = uri.toString()
                 isUploadingProfileImage = true
                 profileImageUploadStatus = "Uploading profile picture..."
@@ -602,9 +603,10 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                     if (activeSession?.userId == session.userId) {
                         isUploadingProfileImage = false
                         if (result.success && !result.url.isNullOrBlank()) {
-                            profileAvatarUrl = result.url
+                            profileAvatarUrl = result.url.orEmpty()
                             profileImageUploadStatus = "Upload complete. Save Profile to apply the new picture."
                         } else {
+                            profileAvatarUrl = previousAvatarUrl
                             profileImageUploadStatus = "Upload failed: ${result.message}"
                         }
                     }
