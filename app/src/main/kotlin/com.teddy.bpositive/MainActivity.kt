@@ -994,6 +994,31 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var unreadChatsCount by remember { mutableStateOf(0) }
     var showUserSearch by rememberSaveable { mutableStateOf(false) }
 
+    // Keep the Chats badge current even while another app section is visible.
+    // MessagingHomeScreen owns its own refresh loop while the Messages tab is open.
+    LaunchedEffect(activeSession, selectedTab) {
+        val session = activeSession
+        if (session == null) {
+            unreadChatsCount = 0
+            return@LaunchedEffect
+        }
+        if (selectedTab == "Messages") return@LaunchedEffect
+
+        fun refreshUnreadChats() {
+            com.teddy.bpositive.data.MessagingHomeRepository.loadConversations(context, session) { result ->
+                if (activeSession?.userId == session.userId && result.success) {
+                    unreadChatsCount = result.conversations.sumOf { it.unreadCount.coerceAtLeast(0) }
+                }
+            }
+        }
+
+        refreshUnreadChats()
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            refreshUnreadChats()
+        }
+    }
+
     // The New Chat screen draws its hero behind a transparent status bar.
     MessagingSystemBarEffect(
         enabled = selectedTab == "Messages",
