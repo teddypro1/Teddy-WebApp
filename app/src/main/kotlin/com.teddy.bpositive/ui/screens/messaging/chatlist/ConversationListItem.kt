@@ -158,7 +158,7 @@ fun ConversationListItem(
                     color = ConversationPrimaryText,
                     fontSize = 15.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    badgeSize = 15.dp,
+                    badgeSize = 20.dp,
                     badgeSpacing = 3.dp
                 )
 
