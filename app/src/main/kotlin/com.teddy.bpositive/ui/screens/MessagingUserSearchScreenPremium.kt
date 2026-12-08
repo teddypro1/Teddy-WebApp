@@ -551,7 +551,7 @@ private fun PremiumPersonCard(
                 color = PremiumInk,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
-                badgeSize = 15.dp,
+                badgeSize = 20.dp,
                 badgeSpacing = 3.dp
             )
             Text("@${profile.username}", color = PremiumMuted, fontSize = 12.5.sp)
