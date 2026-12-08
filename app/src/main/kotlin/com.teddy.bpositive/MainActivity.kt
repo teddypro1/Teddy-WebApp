@@ -2111,7 +2111,10 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                     darkMode = darkMode,
                     accountEmail = activeSession?.email.orEmpty(),
                     isAdmin = hasVerifiedAdminAccess,
-                    onOpenAdminPanel = { selectedTab = "Admin" },
+                    onOpenAdminPanel = {
+                        if (selectedTab != "Admin") tabBackStack.add(selectedTab)
+                        selectedTab = "Admin"
+                    },
                     onOpenVault = { showVaultScreen = true },
                     contentPadding = padding,
                     onDarkModeChange = { enabled ->
