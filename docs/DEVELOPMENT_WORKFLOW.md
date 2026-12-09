@@ -33,6 +33,10 @@
 - Review RLS, grants, function security mode, search_path, Edge Function JWT settings and secret usage together.
 - Do not deploy migrations, Edge Functions, or production configuration as part of an unrelated Android cleanup.
 
+## Dependency maintenance
+
+Dependabot checks GitHub Actions dependencies weekly and opens reviewable pull requests. Review action-version changes before merging; the workflow pins third-party actions to immutable commit SHAs.
+
 ## Automated repository check
 
 A lightweight GitHub Actions workflow runs `scripts/check_repo_hygiene.py` on pushes to `main`, pull requests targeting `main`, and manual dispatch. It checks for selected high-confidence committed credential patterns, tracked local IDE history/signing files, required ignore rules and basic canonical migration inventory hygiene.
