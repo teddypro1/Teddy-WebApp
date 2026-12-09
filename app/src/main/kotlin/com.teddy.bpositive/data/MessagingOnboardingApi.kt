@@ -59,7 +59,7 @@ object MessagingOnboardingApi {
                                 Result(
                                     success = true,
                                     adminUserId = adminId,
-                                    shouldShowSuggestion = payload.optBoolean("should_show_suggestion", false)
+                                    shouldShowSuggestion = payload?.optBoolean("should_show_suggestion", false) ?: false
                                 )
                             }
                         }
