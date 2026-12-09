@@ -194,123 +194,52 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var verifiedUpdateApk by remember { mutableStateOf<File?>(null) }
 
     fun checkForAppUpdates(manualCheck: Boolean = false) {
-        val checkStartedAt = android.os.SystemClock.elapsedRealtime()
-        isCheckingUpdate = true
-        updateStatus = "Checking for updates..."
-
-        UpdateRepository.check(context) { result ->
-            val minimumLoadingTime = if (manualCheck) 1_200L else 0L
-            val elapsed = android.os.SystemClock.elapsedRealtime() - checkStartedAt
-            val remainingDelay = (minimumLoadingTime - elapsed).coerceAtLeast(0L)
-
-            Handler(Looper.getMainLooper()).postDelayed({
-                isCheckingUpdate = false
-                installedVersionName = result.installedVersionName
-                installedVersionCode = result.installedVersionCode
-                updateMetadata = result.metadata
-                updateStatus = result.message
-
-                val metadata = result.metadata
-                val mandatory = metadata != null && metadata.enabled &&
-                    result.installedVersionCode < metadata.minimumSupportedVersionCode
-                val available = metadata != null && metadata.enabled &&
-                    (result.installedVersionCode < metadata.latestVersionCode || mandatory)
-                isMandatoryUpdate = mandatory
-
-                if (available) {
-                    val preferences = context.getSharedPreferences("teddy_settings", Context.MODE_PRIVATE)
-                    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                    val laterVersion = preferences.getLong("update_later_version_code", -1L)
-                    val laterDate = preferences.getString("update_later_date", "")
-                    showUpdateDialog = mandatory || manualCheck ||
-                        laterVersion != metadata.latestVersionCode || laterDate != today
-                } else {
-                    showUpdateDialog = false
-                }
-            }, remainingDelay)
-        }
+        AppUpdateActions.checkForAppUpdates(
+            context = context,
+            manualCheck = manualCheck,
+            onCheckingChanged = { isCheckingUpdate = it },
+            onInstalledVersionChanged = { name, code ->
+                installedVersionName = name
+                installedVersionCode = code
+            },
+            onMetadataChanged = { updateMetadata = it },
+            onStatusChanged = { updateStatus = it },
+            onMandatoryChanged = { isMandatoryUpdate = it },
+            onDialogVisibilityChanged = { showUpdateDialog = it }
+        )
     }
 
     fun dismissOptionalUpdateForToday() {
-        val versionCode = updateMetadata?.latestVersionCode ?: return
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        context.getSharedPreferences("teddy_settings", Context.MODE_PRIVATE).edit()
-            .putLong("update_later_version_code", versionCode)
-            .putString("update_later_date", today)
-            .apply()
-        showUpdateDialog = false
+        AppUpdateActions.dismissOptionalUpdateForToday(context, updateMetadata) {
+            showUpdateDialog = false
+        }
     }
 
     fun installVerifiedUpdate(file: File) {
-        if (!file.exists()) {
-            verifiedUpdateApk = null
-            updateDownloadMessage = "Verified APK is no longer available. Download it again."
-            return
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 26 &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) {
-            val settingsIntent = android.content.Intent(
-                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                android.net.Uri.parse("package:${context.packageName}")
-            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(settingsIntent)
-            updateDownloadMessage = "Allow app installs from this source, then tap Install update again."
-            return
-        }
-        try {
-            val apkUri = androidx.core.content.FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file
-            )
-            val installIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(installIntent)
-            if (!isMandatoryUpdate) dismissOptionalUpdateForToday()
-        } catch (error: Exception) {
-            updateDownloadMessage = error.message ?: "Could not start Android Package Installer."
-        }
+        AppUpdateActions.installVerifiedUpdate(
+            context = context,
+            file = file,
+            mandatory = isMandatoryUpdate,
+            onVerifiedApkCleared = { verifiedUpdateApk = null },
+            onMessageChanged = { updateDownloadMessage = it },
+            onDismissOptionalUpdate = { dismissOptionalUpdateForToday() }
+        )
     }
 
     fun openUpdateDownload() {
-        val metadata = updateMetadata ?: return
-        val cachedApk = verifiedUpdateApk
-        if (cachedApk != null && cachedApk.exists()) {
-            installVerifiedUpdate(cachedApk)
-            return
-        }
-        if (isDownloadingUpdate) return
-        isDownloadingUpdate = true
-        updateDownloadProgress = 0f
-        updateDownloadBytes = 0L
-        updateTotalBytes = 0L
-        updateDownloadMessage = "Preparing secure download..."
-        UpdateRepository.downloadAndVerify(
+        AppUpdateActions.openUpdateDownload(
             context = context,
-            metadata = metadata,
-            onProgress = { progress ->
-                updateDownloadBytes = progress.downloadedBytes
-                updateTotalBytes = progress.totalBytes
-                updateDownloadProgress = progress.fraction
-                updateDownloadMessage = "Downloading update..."
-            },
-            onComplete = { result ->
-                isDownloadingUpdate = false
-                result.onSuccess { file ->
-                    verifiedUpdateApk = file
-                    updateDownloadProgress = 1f
-                    updateDownloadMessage = "Download complete. SHA-256 verified."
-                    installVerifiedUpdate(file)
-                }.onFailure { error ->
-                    verifiedUpdateApk = null
-                    updateDownloadMessage = error.message ?: "Update download failed."
-                    Toast.makeText(context, updateDownloadMessage, Toast.LENGTH_LONG).show()
-                }
-            }
+            metadata = updateMetadata,
+            cachedApk = verifiedUpdateApk,
+            isDownloading = isDownloadingUpdate,
+            mandatory = isMandatoryUpdate,
+            onDownloadingChanged = { isDownloadingUpdate = it },
+            onProgressChanged = { updateDownloadProgress = it },
+            onBytesChanged = { updateDownloadBytes = it },
+            onTotalBytesChanged = { updateTotalBytes = it },
+            onMessageChanged = { updateDownloadMessage = it },
+            onVerifiedApkChanged = { verifiedUpdateApk = it },
+            onInstallVerifiedApk = { installVerifiedUpdate(it) }
         )
     }
 
