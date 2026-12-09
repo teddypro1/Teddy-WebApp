@@ -8,7 +8,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-/** Atomically claims the one-time Admin suggestion for an eligible new account. */
+/** Atomically claims the one-time Admin suggestion for an account with no chat history. */
 object MessagingOnboardingApi {
     private val client = OkHttpClient()
     private val mainHandler = Handler(Looper.getMainLooper())
