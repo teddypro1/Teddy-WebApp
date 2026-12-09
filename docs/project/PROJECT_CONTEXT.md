@@ -2853,12 +2853,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 
 ### One-time eligibility and persistence
 - Added public.messaging_admin_suggestion_views, keyed by user_id, with RLS enabled. Authenticated users can insert only their own row through an owner-only WITH CHECK policy; they cannot read, update, or delete suggestion records.
-- Added authenticated-only public.claim_new_user_admin_contact_suggestion(); it checks whether the signed-in user has any active row in public.conversation_members. Account creation date is irrelevant.
-- Any account with no active conversation can receive the suggestion once, including accounts created before this feature was introduced. Accounts with an existing active conversation are evaluated and marked as already checked but are not shown the card.
-- The RPC uses SECURITY INVOKER, an empty search path, explicit schema-qualified references, and execute permission only for authenticated. It atomically records the one-time evaluation.
+- Added authenticated-only public.claim_new_user_admin_contact_suggestion(); account creation date is irrelevant. It checks whether the signed-in user has ever had any row in public.conversation_members, including inactive memberships.
+- Any existing or new account with no conversation history can receive the suggestion once. Accounts that have already had a conversation are marked as evaluated but are not shown the card.
+- The public RPC uses SECURITY INVOKER, an empty search path, and execute permission only for authenticated. A narrowly scoped helper in the non-exposed messaging_private schema uses SECURITY DEFINER with an empty search path and checks only auth.uid()'s own membership history.
 - The claim row is server-side and shared across devices; a dismissed or opened suggestion does not return on another device.
-- Migrations applied to Supabase project axklmzuepqcbxsbxvtdn: 20261209091059_messaging_new_user_admin_contact_suggestion, 20261209091316_messaging_admin_suggestion_invoker_security, and 20261209091842_admin_suggestion_for_accounts_without_chats.
-- Source migrations: supabase/migrations/20261209091059_messaging_new_user_admin_contact_suggestion.sql, supabase/migrations/20261209091316_messaging_admin_suggestion_invoker_security.sql, and supabase/migrations/20261209091842_admin_suggestion_for_accounts_without_chats.sql.
+- Migrations applied to Supabase project axklmzuepqcbxsbxvtdn: 20261209091059_messaging_new_user_admin_contact_suggestion, 20261209091316_messaging_admin_suggestion_invoker_security, 20261209091842_admin_suggestion_for_accounts_without_chats, and 20261209092103_admin_suggestion_check_full_conversation_history.
+- Source migrations: supabase/migrations/20261209091059_messaging_new_user_admin_contact_suggestion.sql, supabase/migrations/20261209091316_messaging_admin_suggestion_invoker_security.sql, supabase/migrations/20261209091842_admin_suggestion_for_accounts_without_chats.sql, and supabase/migrations/20261209092103_admin_suggestion_check_full_conversation_history.sql.
 
 ### Source files
 - Added MessagingOnboardingApi.kt for the authenticated claim RPC.
