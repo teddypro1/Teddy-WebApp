@@ -1,6 +1,7 @@
 package com.teddy.bpositive.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -14,12 +15,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.teddy.bpositive.data.ProfileCustomizationApi
 import com.teddy.bpositive.data.SupabaseProfilesApi
 import com.teddy.bpositive.ui.components.VerifiedName
 import java.text.SimpleDateFormat
@@ -32,12 +36,14 @@ fun ProfilePage(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     canEdit: Boolean = true,
     verifiedAdminUserId: String? = null,
+    customization: ProfileCustomizationApi.Customization = ProfileCustomizationApi.Customization(),
     onEdit: () -> Unit
 ) {
     val isVerifiedAdmin = profile?.id != null && profile.id == verifiedAdminUserId
     val displayName = profile?.fullName?.ifBlank { "Your Name" } ?: "Loading profile..."
     val username = profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Username not set"
     val initial = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "T"
+    val accent = profileAccent(customization.themeAccent)
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
@@ -50,19 +56,28 @@ fun ProfilePage(
     ) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(
-                modifier = Modifier.fillMaxWidth().height(154.dp).clip(RoundedCornerShape(28.dp))
-                    .background(Brush.linearGradient(listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.tertiary,
-                        MaterialTheme.colorScheme.primaryContainer
-                    )))
+                modifier = Modifier.fillMaxWidth().height(166.dp).clip(RoundedCornerShape(28.dp))
+                    .background(Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.72f), accent.copy(alpha = 0.42f))))
             ) {
+                if (customization.coverUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = customization.coverUrl,
+                        contentDescription = "Profile cover photo",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.58f)))
+                    )
+                )
                 Box(Modifier.align(Alignment.TopEnd).padding(20.dp).size(92.dp)
                     .clip(CircleShape).background(Color.White.copy(alpha = 0.10f)))
                 Text(
                     "YOUR SPACE",
                     modifier = Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 18.dp),
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = Color.White.copy(alpha = 0.94f),
                     style = MaterialTheme.typography.labelMedium,
                     letterSpacing = 2.sp,
                     fontWeight = FontWeight.Bold
@@ -80,11 +95,10 @@ fun ProfilePage(
                 ) {
                     Box(
                         modifier = Modifier.size(112.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer).padding(4.dp).clip(CircleShape),
+                            .background(accent.copy(alpha = 0.15f)).padding(4.dp).clip(CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(initial, color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                        Text(initial, color = accent, fontSize = 38.sp, fontWeight = FontWeight.Bold)
                         profile?.avatarUrl?.takeIf { it.isNotBlank() }?.let { avatar ->
                             AsyncImage(model = avatar, contentDescription = "Profile picture",
                                 modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
@@ -96,7 +110,7 @@ fun ProfilePage(
                         fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
                         badgeSize = 25.dp, badgeSpacing = 5.dp
                     )
-                    Text(username, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                    Text(username, color = accent, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         profile?.bio?.takeIf { it.isNotBlank() } ?: "Add a short introduction about yourself.",
                         modifier = Modifier.padding(top = 12.dp),
@@ -108,7 +122,8 @@ fun ProfilePage(
                     Spacer(Modifier.height(20.dp))
                     Button(
                         onClick = onEdit, enabled = canEdit && profile != null,
-                        modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)
+                        modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent)
                     ) { Text("Edit profile", fontWeight = FontWeight.SemiBold) }
                     if (!canEdit) {
                         Text("Connect to the internet to edit your profile.",
@@ -119,7 +134,29 @@ fun ProfilePage(
                 }
             }
 
-            Text("PERSONAL DETAILS", color = MaterialTheme.colorScheme.primary,
+            val links = listOf(
+                "Website" to customization.websiteUrl,
+                "Instagram" to customization.instagramUrl,
+                "Facebook" to customization.facebookUrl,
+                "GitHub" to customization.githubUrl
+            ).filter { it.second.isNotBlank() }
+            if (links.isNotEmpty()) {
+                Text("SOCIAL LINKS", color = accent, style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 4.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        links.forEachIndexed { index, item ->
+                            ProfileSocialLink(item.first, item.second, accent)
+                            if (index != links.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+            }
+
+            Text("PERSONAL DETAILS", color = accent,
                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
                 letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
 
@@ -141,19 +178,33 @@ fun ProfilePage(
 
             Card(
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f))
+                colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.10f))
             ) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("✦", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp)
+                    Text("✦", color = accent, fontSize = 22.sp)
                     Column(Modifier.weight(1f)) {
                         Text("Make it yours", fontWeight = FontWeight.SemiBold)
-                        Text("Keep your name, photo and introduction up to date.",
+                        Text("Your cover, links, privacy and accent are saved with your profile.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileSocialLink(label: String, url: String, accent: Color) {
+    val uriHandler = LocalUriHandler.current
+    Row(
+        Modifier.fillMaxWidth().clickable { runCatching { uriHandler.openUri(url) } },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(label, color = accent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+        Text(url, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -170,6 +221,13 @@ private fun ProfileDetailRow(label: String, value: String, verified: Boolean = f
                 fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+private fun profileAccent(value: String): Color = when (value.lowercase()) {
+    "ocean" -> Color(0xFF1677B8)
+    "violet" -> Color(0xFF7953C8)
+    "rose" -> Color(0xFFC64D78)
+    else -> Color(0xFF138456)
 }
 
 private fun formatProfileDate(value: String?): String {

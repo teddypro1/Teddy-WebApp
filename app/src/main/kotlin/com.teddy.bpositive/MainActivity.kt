@@ -27,6 +27,7 @@ import com.teddy.bpositive.data.SupabaseNotesApi
 import com.teddy.bpositive.data.SupabaseRealtimeSubscription
 import com.teddy.bpositive.data.SupabaseProfilesApi
 import com.teddy.bpositive.data.ImageKitProfileUploadApi
+import com.teddy.bpositive.data.ProfileCustomizationApi
 import com.teddy.bpositive.data.UserSearchApi
 import com.teddy.bpositive.data.DirectConversationApi
 import com.teddy.bpositive.model.Note
@@ -61,6 +62,7 @@ import com.teddy.bpositive.ui.screens.NotesScreen
 import com.teddy.bpositive.ui.screens.NoteDetailScreen
 import com.teddy.bpositive.ui.screens.NotificationInboxScreen
 import com.teddy.bpositive.ui.dialogs.ProfileEditorDialog
+import com.teddy.bpositive.ui.dialogs.ProfileImageCropDialog
 import com.teddy.bpositive.ui.dialogs.DeleteConfirmationDialog
 import com.teddy.bpositive.ui.dialogs.PermanentDeleteConfirmationDialog
 import com.teddy.bpositive.ui.components.AppBottomNavigationBar
@@ -586,6 +588,10 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var isSavingProfile by remember { mutableStateOf(false) }
     var isUploadingProfileImage by remember { mutableStateOf(false) }
     var profileImageUploadStatus by remember { mutableStateOf("") }
+    var profileCustomization by remember(userId) { mutableStateOf(ProfileCustomizationApi.Customization()) }
+    var showProfileCropDialog by rememberSaveable { mutableStateOf(false) }
+    var profileCropUri by remember { mutableStateOf<Uri?>(null) }
+    var profileCropPurpose by remember { mutableStateOf("avatar") }
 
     val profileImagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -593,24 +599,10 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         if (uri != null) {
             val session = activeSession
             if (session == null || session.userId.isNullOrBlank()) {
-                profileImageUploadStatus = "Please sign in again before uploading."
+                profileImageUploadStatus = "Please sign in again before choosing a photo."
             } else {
-                val previousAvatarUrl = profileAvatarUrl
-                profileAvatarUrl = uri.toString()
-                isUploadingProfileImage = true
-                profileImageUploadStatus = "Uploading profile picture..."
-                ImageKitProfileUploadApi.upload(context, session, uri) { result ->
-                    if (activeSession?.userId == session.userId) {
-                        isUploadingProfileImage = false
-                        if (result.success && !result.url.isNullOrBlank()) {
-                            profileAvatarUrl = result.url.orEmpty()
-                            profileImageUploadStatus = "Upload complete. Save Profile to apply the new picture."
-                        } else {
-                            profileAvatarUrl = previousAvatarUrl
-                            profileImageUploadStatus = "Upload failed: ${result.message}"
-                        }
-                    }
-                }
+                profileCropUri = uri
+                showProfileCropDialog = true
             }
         }
     }
@@ -727,6 +719,18 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 profileAvatarUrl = result.data.avatarUrl.orEmpty()
             } else {
                 Toast.makeText(context, "Could not load profile: " + result.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    LaunchedEffect(activeSession) {
+        val session = activeSession ?: return@LaunchedEffect
+        ProfileCustomizationApi.fetch(context, session) { result ->
+            if (activeSession?.userId != session.userId) return@fetch
+            if (result.success) {
+                profileCustomization = result.data
+            } else {
+                Toast.makeText(context, "Could not load profile settings: ${result.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -2061,6 +2065,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                     contentPadding = padding,
                     canEdit = hasValidatedInternet(context),
                     verifiedAdminUserId = verifiedAdminAccountId,
+                    customization = profileCustomization,
                     onEdit = {
                     currentProfile?.let { profile ->
                         profileFullName = profile.fullName
@@ -2237,6 +2242,9 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         profileUsername = ""
                         profileBio = ""
                         profileAvatarUrl = ""
+                        profileCustomization = ProfileCustomizationApi.Customization()
+                        showProfileCropDialog = false
+                        profileCropUri = null
                         isUploadingProfileImage = false
                         profileImageUploadStatus = ""
                         showProfileDialog = false
@@ -2291,6 +2299,8 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             username = profileUsername,
             bio = profileBio,
             avatarUrl = profileAvatarUrl,
+            customization = profileCustomization,
+            onCustomizationChange = { profileCustomization = it },
             email = activeSession?.email.orEmpty(),
             createdAt = currentProfile?.createdAt ?: "Loading...",
             isSaving = isSavingProfile,
@@ -2302,25 +2312,113 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             isUploadingImage = isUploadingProfileImage,
             imageUploadStatus = profileImageUploadStatus,
             onPickImage = {
+                profileCropPurpose = "avatar"
                 profileImagePicker.launch(
-                    PickVisualMediaRequest(
-                        ActivityResultContracts.PickVisualMedia.ImageOnly
-                    )
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             },
-            onDismiss = { if (!isSavingProfile && !isUploadingProfileImage) showProfileDialog = false },
+            onPickCoverImage = {
+                profileCropPurpose = "cover"
+                profileImagePicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onDismiss = {
+                if (!isSavingProfile && !isUploadingProfileImage) {
+                    currentProfile?.let { saved ->
+                        profileFullName = saved.fullName
+                        profileUsername = saved.username.orEmpty()
+                        profileBio = saved.bio
+                        profileAvatarUrl = saved.avatarUrl.orEmpty()
+                    }
+                    activeSession?.let { session ->
+                        ProfileCustomizationApi.fetch(context, session) { result ->
+                            if (activeSession?.userId == session.userId && result.success) {
+                                profileCustomization = result.data
+                            }
+                        }
+                    }
+                    profileImageUploadStatus = ""
+                    showProfileDialog = false
+                }
+            },
             onSave = {
                 val session = activeSession ?: return@ProfileEditorDialog
                 isSavingProfile = true
-                SupabaseProfilesApi.saveProfile(context, session, profileFullName, profileUsername, profileBio, profileAvatarUrl) { result ->
+                SupabaseProfilesApi.saveProfile(
+                    context, session, profileFullName, profileUsername, profileBio, profileAvatarUrl
+                ) { profileResult ->
                     if (activeSession?.userId != session.userId) return@saveProfile
-                    isSavingProfile = false
-                    if (result.success && result.data != null) {
-                        currentProfile = result.data
+                    if (!profileResult.success || profileResult.data == null) {
+                        isSavingProfile = false
+                        Toast.makeText(context, "Profile update failed: " + profileResult.message, Toast.LENGTH_LONG).show()
+                        return@saveProfile
+                    }
+                    ProfileCustomizationApi.save(context, session, profileCustomization) { customizationResult ->
+                        if (activeSession?.userId != session.userId) return@save
+                        if (!customizationResult.success) {
+                            currentProfile = profileResult.data
+                            isSavingProfile = false
+                            Toast.makeText(
+                                context,
+                                "Profile details saved, but customization could not be saved: ${customizationResult.message}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            return@save
+                        }
+                        currentProfile = profileResult.data
+                        profileCustomization = customizationResult.data
                         showProfileDialog = false
-                        Toast.makeText(context, "Profile updated successfully.", Toast.LENGTH_SHORT).show()
+                        ImageKitProfileUploadApi.cleanup(session) { cleanupResult ->
+                            if (activeSession?.userId != session.userId) return@cleanup
+                            val message = if (cleanupResult.success) {
+                                "Profile updated successfully."
+                            } else {
+                                "Profile saved. Old image cleanup will retry after your next profile save."
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                        isSavingProfile = false
+                    }
+                }
+            }
+        )
+    }
+
+    if (showProfileCropDialog && profileCropUri != null) {
+        ProfileImageCropDialog(
+            imageUri = profileCropUri!!,
+            isCover = profileCropPurpose == "cover",
+            onDismiss = {
+                showProfileCropDialog = false
+                profileCropUri = null
+            },
+            onCropped = { croppedUri ->
+                showProfileCropDialog = false
+                profileCropUri = null
+                val session = activeSession
+                if (session == null || session.userId.isNullOrBlank()) {
+                    profileImageUploadStatus = "Please sign in again before uploading."
+                } else {
+                    isUploadingProfileImage = true
+                    profileImageUploadStatus = if (profileCropPurpose == "cover") {
+                        "Uploading cover photo..."
                     } else {
-                        Toast.makeText(context, "Profile update failed: " + result.message, Toast.LENGTH_LONG).show()
+                        "Uploading profile picture..."
+                    }
+                    ImageKitProfileUploadApi.upload(context, session, croppedUri, profileCropPurpose) { uploadResult ->
+                        if (activeSession?.userId != session.userId) return@upload
+                        isUploadingProfileImage = false
+                        if (uploadResult.success && !uploadResult.url.isNullOrBlank()) {
+                            if (profileCropPurpose == "cover") {
+                                profileCustomization = profileCustomization.copy(coverUrl = uploadResult.url.orEmpty())
+                            } else {
+                                profileAvatarUrl = uploadResult.url.orEmpty()
+                            }
+                            profileImageUploadStatus = "Upload complete. Save Profile to apply the new photo."
+                        } else {
+                            profileImageUploadStatus = "Upload failed: ${uploadResult.message}"
+                        }
                     }
                 }
             }

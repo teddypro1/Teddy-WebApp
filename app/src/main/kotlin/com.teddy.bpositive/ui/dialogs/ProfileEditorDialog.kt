@@ -1,6 +1,7 @@
 package com.teddy.bpositive.ui.dialogs
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.teddy.bpositive.data.ProfileCustomizationApi
 
 @Composable
 fun ProfileEditorDialog(
@@ -32,6 +34,8 @@ fun ProfileEditorDialog(
     createdAt: String,
     isSaving: Boolean,
     canSave: Boolean,
+    customization: ProfileCustomizationApi.Customization = ProfileCustomizationApi.Customization(),
+    onCustomizationChange: (ProfileCustomizationApi.Customization) -> Unit = {},
     onFullNameChange: (String) -> Unit,
     onUsernameChange: (String) -> Unit,
     onBioChange: (String) -> Unit,
@@ -39,6 +43,7 @@ fun ProfileEditorDialog(
     isUploadingImage: Boolean = false,
     imageUploadStatus: String = "",
     onPickImage: () -> Unit = {},
+    onPickCoverImage: () -> Unit = {},
     onDismiss: () -> Unit,
     onSave: () -> Unit
 ) {
@@ -52,7 +57,7 @@ fun ProfileEditorDialog(
                     TextButton(onClick = onDismiss, enabled = !isSaving && !isUploadingImage) { Text("Cancel") }
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Text("Edit profile", fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                        Text("Update your public profile details",
+                        Text("Personalize your profile and privacy",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -85,13 +90,13 @@ fun ProfileEditorDialog(
                             Spacer(Modifier.height(14.dp))
                             Text("PROFILE PHOTO", color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-                            Text("Choose a clear photo that represents you.",
+                            Text("Choose and crop a clear profile picture.",
                                 modifier = Modifier.padding(top = 5.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(14.dp))
                             Button(onClick = onPickImage, enabled = !isUploadingImage && !isSaving,
                                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                                Text(if (isUploadingImage) "Uploading photo…" else "Choose a photo")
+                                Text(if (isUploadingImage) "Uploading photo…" else "Choose profile picture")
                             }
                             if (isUploadingImage) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
                             if (imageUploadStatus.isNotBlank()) {
@@ -99,6 +104,36 @@ fun ProfileEditorDialog(
                                     color = if (imageUploadStatus.startsWith("Upload failed"))
                                         MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+
+                    Card(
+                        Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            EditorSectionTitle("COVER PHOTO", "Add a wide banner to personalize your profile")
+                            Box(
+                                Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (customization.coverUrl.isNotBlank()) {
+                                    AsyncImage(model = customization.coverUrl, contentDescription = "Cover photo preview",
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                } else {
+                                    Text("Your profile cover", color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            OutlinedButton(onClick = onPickCoverImage, enabled = !isUploadingImage && !isSaving,
+                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                                Text(if (isUploadingImage) "Uploading…" else "Choose cover photo")
+                            }
+                            if (customization.coverUrl.isNotBlank()) {
+                                TextButton(onClick = { onCustomizationChange(customization.copy(coverUrl = "")) },
+                                    enabled = !isSaving && !isUploadingImage) { Text("Remove cover photo") }
                             }
                         }
                     }
@@ -134,6 +169,70 @@ fun ProfileEditorDialog(
                         }
                     }
 
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        EditorSectionTitle("SOCIAL LINKS", "Only links you add will be shown")
+                        SocialUrlField("Website", customization.websiteUrl) {
+                            onCustomizationChange(customization.copy(websiteUrl = it))
+                        }
+                        SocialUrlField("Instagram URL", customization.instagramUrl) {
+                            onCustomizationChange(customization.copy(instagramUrl = it))
+                        }
+                        SocialUrlField("Facebook URL", customization.facebookUrl) {
+                            onCustomizationChange(customization.copy(facebookUrl = it))
+                        }
+                        SocialUrlField("GitHub URL", customization.githubUrl) {
+                            onCustomizationChange(customization.copy(githubUrl = it))
+                        }
+                    }
+
+                    Card(
+                        Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            EditorSectionTitle("PRIVACY", "Choose what other Teddy users can discover")
+                            PreferenceSwitch(
+                                title = "Discoverable by username",
+                                subtitle = "Turn off to hide from New Chat username search.",
+                                checked = customization.isDiscoverable,
+                                enabled = !isSaving,
+                                onCheckedChange = { onCustomizationChange(customization.copy(isDiscoverable = it)) }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            PreferenceSwitch(
+                                title = "Show my bio",
+                                subtitle = "Hide your introduction from search previews.",
+                                checked = customization.showBio,
+                                enabled = !isSaving,
+                                onCheckedChange = { onCustomizationChange(customization.copy(showBio = it)) }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            PreferenceSwitch(
+                                title = "Show social links",
+                                subtitle = "Allow discoverable users to see your links.",
+                                checked = customization.showSocialLinks,
+                                enabled = !isSaving,
+                                onCheckedChange = { onCustomizationChange(customization.copy(showSocialLinks = it)) }
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        EditorSectionTitle("PROFILE THEME", "Choose an accent for your profile header")
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("emerald" to "Emerald", "ocean" to "Ocean", "violet" to "Violet", "rose" to "Rose")
+                                .forEach { (value, label) ->
+                                    FilterChip(
+                                        selected = customization.themeAccent == value,
+                                        onClick = { onCustomizationChange(customization.copy(themeAccent = value)) },
+                                        label = { Text(label) },
+                                        enabled = !isSaving
+                                    )
+                                }
+                        }
+                    }
+
                     Card(
                         Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
@@ -163,6 +262,38 @@ fun ProfileEditorDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SocialUrlField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value, onValueChange = { onChange(it.take(500)) },
+        label = { Text(label) }, placeholder = { Text("https://…") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)
+    )
+}
+
+@Composable
+private fun PreferenceSwitch(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 

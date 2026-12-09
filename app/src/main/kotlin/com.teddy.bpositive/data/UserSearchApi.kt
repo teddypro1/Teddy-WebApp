@@ -10,7 +10,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Authenticated, minimal-field username discovery through a narrowly scoped RPC. */
+/** Authenticated, privacy-aware username discovery through a narrowly scoped RPC. */
 object UserSearchApi {
     private val client = OkHttpClient()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -21,7 +21,12 @@ object UserSearchApi {
         val fullName: String,
         val username: String,
         val bio: String,
-        val avatarUrl: String?
+        val avatarUrl: String?,
+        val coverUrl: String? = null,
+        val websiteUrl: String? = null,
+        val instagramUrl: String? = null,
+        val facebookUrl: String? = null,
+        val githubUrl: String? = null
     )
 
     data class Result(
@@ -77,9 +82,13 @@ object UserSearchApi {
                                         id = item.getString("id"),
                                         fullName = item.optString("full_name").ifBlank { "Teddy user" },
                                         username = item.optString("username"),
-                                        bio = item.optString("bio"),
-                                        avatarUrl = item.optString("avatar_url")
-                                            .takeIf { it.isNotBlank() && it != "null" }
+                                        bio = item.optString("bio").takeUnless { it == "null" }.orEmpty(),
+                                        avatarUrl = item.optString("avatar_url").takeUnless { it.isBlank() || it == "null" },
+                                        coverUrl = item.optString("cover_url").takeUnless { it.isBlank() || it == "null" },
+                                        websiteUrl = item.optString("website_url").takeUnless { it.isBlank() || it == "null" },
+                                        instagramUrl = item.optString("instagram_url").takeUnless { it.isBlank() || it == "null" },
+                                        facebookUrl = item.optString("facebook_url").takeUnless { it.isBlank() || it == "null" },
+                                        githubUrl = item.optString("github_url").takeUnless { it.isBlank() || it == "null" }
                                     )
                                 }
                                 Result(true, profiles, if (profiles.isEmpty()) "No users found." else "${profiles.size} user(s) found.")

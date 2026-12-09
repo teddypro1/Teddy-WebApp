@@ -83,3 +83,20 @@ Last updated: 2026-12-08
 - Server-side enforcement of upload folder, MIME type and size remains a hardening item; current client checks alone are not a security boundary.
 - Safe old-avatar replacement/deletion and orphan cleanup remain pending. Do not delete the previous asset until a replacement URL is confirmed saved and rendered.
 - Chat image attachments remain Phase 2; not implemented.
+
+
+## 2026-12-09 — Profile media hardening and lifecycle follow-up
+
+The four Profile follow-up items are implemented in source as one change-set; Chat Image Attachments remain excluded.
+
+- Photo Picker now opens an in-app crop editor with pan, zoom, and 90-degree rotation. Avatar crops export to 512×512 JPEG; cover crops export to 1280×720 JPEG.
+- Profile customization persists cover URL, website/Instagram/Facebook/GitHub links, discoverability, bio/social-link visibility, and a profile-only accent choice in the new owner-protected public.profile_customizations table.
+- Live migration 20261209044419_profile_customizations_and_discovery_privacy was applied. The updated authenticated search_public_profiles RPC respects the three privacy settings while preserving existing defaults for users without a customization row.
+- The old V1 client-side upload-signature path is disabled (HTTP 410) because it did not bind the folder, MIME type, or size.
+- New imagekit-profile-media-upload authenticates the user, checks the actual JPEG/PNG/WebP byte signature and 5 MB limit, derives the user folder and tags server-side, and uploads to ImageKit using the private key only inside the Edge Function.
+- New imagekit-profile-media-cleanup reads the saved avatar and cover URLs, lists only the authenticated user's /profiles/<user-id> folder, and deletes only old tagged profile-avatar/profile-cover assets that are no longer referenced. It fails closed if saved URLs or the asset list cannot be verified.
+- The ImageKit Path Policy feature is not used because ImageKit documents it as Enterprise-only. Server-side validation is handled by the Supabase upload proxy.
+- Required existing secret: IMAGEKIT_PRIVATE_KEY. Supabase URL and anon/publishable key are read from the Edge Function environment. IMAGEKIT_PUBLIC_KEY is no longer needed by the new server-side upload flow.
+- Source documentation: PROFILE_CUSTOMIZATION_AND_MEDIA_HARDENING.md.
+- Edge Functions are deployed and ACTIVE with JWT verification enabled: imagekit-profile-media-upload v3, imagekit-profile-media-cleanup v2, and imagekit-profile-upload-auth v2 (legacy endpoint returns HTTP 410). Android Build/device regression tests remain pending user confirmation.
+- No chat attachment table, chat media storage, or messaging upload/rendering behavior is included.

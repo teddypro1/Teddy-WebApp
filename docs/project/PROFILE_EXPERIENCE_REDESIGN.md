@@ -29,12 +29,10 @@ Refresh the existing Profile tab and profile editor so they feel polished, consi
 
 ## Data and security boundaries
 - No new profile columns, tables, migrations, RLS changes, or Edge Function changes were introduced. The user's latest scope was a visual and UX enhancement using the existing Profile data.
-- No cover-photo storage, social-link fields, visibility preferences, or server-persisted theme customizations are claimed as implemented.
+- At the initial visual-redesign checkpoint, cover photos, social links, visibility preferences, and persisted profile accents were not yet included. They are implemented in the follow-up documented in PROFILE_CUSTOMIZATION_AND_MEDIA_HARDENING.md.
 - ImageKit upload credentials remain server-issued; this UI change does not alter upload authorization or private-key handling.
 - The Admin verified badge remains bound to the server-provided verified Admin user ID.
 
 ## Verification status
 - Source changes are committed to the profile-screen-redesign-20261209 working branch and are intended to be squash-merged as one commit on main.
-- Android Build and device-level UI validation have not been run by the assistant. User should Pull → Build in CodeAssist 3.48.2 and inspect Profile overview, full-screen editor, photo picker/upload, manual URL compatibility, Save, Cancel, and remove-photo behavior.
-- If Build reports any Compose/API incompatibility, fix it before treating the redesign as complete.
-- Crop/rotate controls, richer customization preferences, and safe ImageKit asset deletion are follow-up enhancements, not part of this visual refresh.
+- User confirmed that CodeAssist Android Build completed successfully after this redesign on 2026-12-09. The follow-up crop/customization/media-hardening changes have their own pending Build and device-validation checklist in PROFILE_CUSTOMIZATION_AND_MEDIA_HARDENING.md.

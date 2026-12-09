@@ -1,6 +1,6 @@
 # Teddy-WebApp — Project Context & Progress Log
 
-সর্বশেষ হালনাগাদ: ২০২৬-১২-০৮
+সর্বশেষ হালনাগাদ: ২০২৬-১২-০৯
 Repository: https://github.com/teddypro1/Teddy-WebApp  
 এই নথি AI development assistant-এর জন্য canonical project handoff। কোনো কাজ শুরুর আগে এই নথি পড়বে এবং live GitHub/Supabase state যাচাই করবে। নথির কোনো তথ্য পুরোনো হতে পারে; live state সর্বদা অগ্রাধিকার পাবে।
 
@@ -2751,4 +2751,43 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - No database schema, migrations, RLS policies, Edge Functions, or backend behavior were changed. The latest scope was visual/UX improvement using existing fields; persistent cover photo/social links/privacy preferences/custom themes are not implemented.
 - Crop/rotate, richer persisted customization, and safe old ImageKit asset deletion remain follow-up work.
 - Detailed source audit, UI changes, scope boundaries and test checklist: [docs/project/PROFILE_EXPERIENCE_REDESIGN.md](PROFILE_EXPERIENCE_REDESIGN.md).
-- Build/device verification is pending user confirmation. Do not claim the redesigned screens are build-verified until the user completes Pull → Build and tests on device.
+- User confirmed that the redesigned Profile screen/editor source completed CodeAssist Android Build successfully on 2026-12-09. The additional follow-up in Section 75 has a separate pending Build/device-validation gate.
+
+
+## 75. Profile Crop, Customization, Privacy & Image Lifecycle Hardening (2026-12-09)
+
+### Scope
+- User approved the four remaining Profile tasks as one source commit: crop/rotate, persisted profile customization, safe ImageKit asset cleanup, and server-side upload validation.
+- Chat Image Attachments are explicitly excluded and will be handled only after this Profile change-set is successfully built and tested.
+
+### Android source changes in this change-set
+- Added ProfileImageCropDialog with drag positioning, zoom, 90-degree rotate/reset, sampled decoding, square avatar output (512×512 JPEG), and 16:9 cover output (1280×720 JPEG).
+- Added ProfileCustomizationApi and editor controls for cover photo, website/Instagram/Facebook/GitHub links, discoverability, bio visibility, social-link visibility, and profile accent (Emerald/Ocean/Violet/Rose).
+- ProfileScreen renders the saved cover and profile-only accent; the selected accent does not change the app-wide theme.
+- UserSearchApi and MessagingUserSearchScreenPremium display only the social links and bio returned by the privacy-aware search RPC.
+- Privacy semantics: disabling discoverability removes the user from New Chat username search; hiding bio/social links affects search previews. It does not remove existing conversations or change the existing conversation-peer profile access model.
+
+### Live Supabase migration — applied
+- Added owner-only RLS-protected public.profile_customizations table for cover URL, social URLs, privacy preferences, and theme accent.
+- Updated authenticated public.search_public_profiles RPC to honor discoverability, bio visibility, and social-link visibility.
+- Migration: supabase/migrations/20261209044419_profile_customizations_and_discovery_privacy.sql.
+- Live Supabase project axklmzuepqcbxsbxvtdn recorded migration version 20261209044419_profile_customizations_and_discovery_privacy.
+- No change to existing public.profiles columns or profile owner RLS policy.
+
+### ImageKit server-side security and cleanup
+- New Edge Function source: imagekit-profile-media-upload. It authenticates the user, validates actual JPEG/PNG/WebP magic bytes and a 5 MB maximum, derives the user's folder and managed tags server-side, and uploads with IMAGEKIT_PRIVATE_KEY on the server.
+- New Edge Function source: imagekit-profile-media-cleanup. It reads the persisted avatar/cover references through the user's session and deletes only old tagged assets in that authenticated user's /profiles/<user-id>/ folder. It preserves the currently referenced avatar and cover and fails closed if it cannot verify the profile or asset list.
+- Existing imagekit-profile-upload-auth is changed to HTTP 410 to disable the less-restrictive legacy V1 direct-upload signature path.
+- ImageKit Path Policy is not used because current ImageKit documentation marks it Enterprise-only; the upload proxy performs server-side validation.
+- Existing IMAGEKIT_PRIVATE_KEY secret is required; it must remain exclusively in Supabase Edge Function secrets. IMAGEKIT_PUBLIC_KEY is not needed by the new proxy path.
+
+### Documentation
+- Detailed implementation, security boundaries, deployment steps and test checklist: docs/project/PROFILE_CUSTOMIZATION_AND_MEDIA_HARDENING.md.
+- ImageKit implementation history updated in docs/project/IMAGEKIT_IMPLEMENTATION.md.
+- Initial Profile redesign record updated in docs/project/PROFILE_EXPERIENCE_REDESIGN.md.
+
+### Deployment and verification gate
+- Edge Functions are deployed ACTIVE with JWT verification enabled: imagekit-profile-media-upload v3, imagekit-profile-media-cleanup v2, and imagekit-profile-upload-auth v2 (legacy endpoint returns HTTP 410).
+- Android CodeAssist Build and device regression tests for crop/rotate, avatar/cover upload, customization persistence, privacy search behavior, and safe cleanup: pending user confirmation.
+- Do not claim this follow-up is production-complete until Edge Function deployment and user device verification are confirmed.
+- Chat Image Attachments remain Phase 2 and are not part of this change-set.

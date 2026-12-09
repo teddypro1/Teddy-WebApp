@@ -53,6 +53,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -509,6 +510,13 @@ private fun PremiumPersonCard(
     val colors = premiumAvatarGradients[
         (profile.username.hashCode() and 0x7fffffff) % premiumAvatarGradients.size
     ]
+    val uriHandler = LocalUriHandler.current
+    val publicLinks = listOf(
+        "Website" to profile.websiteUrl,
+        "Instagram" to profile.instagramUrl,
+        "Facebook" to profile.facebookUrl,
+        "GitHub" to profile.githubUrl
+    ).filter { !it.second.isNullOrBlank() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -555,6 +563,22 @@ private fun PremiumPersonCard(
                 badgeSpacing = 3.dp
             )
             Text("@${profile.username}", color = PremiumMuted, fontSize = 12.5.sp)
+            if (profile.bio.isNotBlank()) {
+                Text(profile.bio, color = PremiumMuted, fontSize = 11.5.sp, maxLines = 2)
+            }
+            if (publicLinks.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    publicLinks.forEach { (label, url) ->
+                        Text(
+                            label,
+                            color = PremiumEm700,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { runCatching { uriHandler.openUri(url.orEmpty()) } }
+                        )
+                    }
+                }
+            }
         }
 
         val pill = RoundedCornerShape(14.dp)
