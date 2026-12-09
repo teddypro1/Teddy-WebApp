@@ -1,12 +1,14 @@
-# Build outputs
+# Android / CodeAssist build outputs
 build/
 **/build/
 .gradle/
+out/
 
-# CodeAssist machine-local / derived files.
-# Keep the durable project model (workspace.json, plugins.json, etc.) in Git.
+# CodeAssist machine-local / derived files
+# Keep durable project model files such as workspace.json and plugins.json tracked.
 .platform/caches/
 .platform/sync/
+.platform/local-history/
 .platform/.deps-reconciled
 .platform/*.jar
 .platform/sdks.json
@@ -21,20 +23,32 @@ local.properties
 # IDE files
 .idea/
 *.iml
+.vscode/
 
-# Android packages
+# Android packages and generated artifacts
 *.apk
 *.aab
+*.aar
+*.class
 
-# Signing keys and credentials
+# Signing keys and local signing configuration
 *.jks
 *.keystore
+*.p12
+*.pfx
 keystore.properties
+key.properties
 
 # Environment variables and secrets
 .env
 .env.*
 !.env.example
+
+# Temporary files and logs
+*.log
+*.tmp
+*.swp
+*~
 
 # Operating system files
 .DS_Store

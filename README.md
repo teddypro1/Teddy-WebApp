@@ -1,176 +1,94 @@
-# Teddy WebApp
+# Teddy-WebApp
 
-A personal workspace application currently implemented as an Android app, with notes, profile management, cloud synchronization, and offline support.
+Teddy-WebApp is the official **Main Application** repository for the Teddy project. The active product is a native Android personal-workspace application built with Kotlin and Jetpack Compose.
 
-> **Current status:** Android application with Supabase authentication and cloud-backed notes is implemented. The separate website and Cloudflare Workers API are still planned and have not been implemented.
+> **Current status:** The Android application and its Supabase-backed services are implemented and actively developed. The separate browser website and Cloudflare Workers API remain planned work; they are not part of the currently verified Android request path.
 
-## Project overview
+## Project responsibilities
 
-Teddy WebApp is intended to provide a personal workspace across Android and the web. The Android client is currently the active application. It connects directly to Supabase for authentication, database operations, profile data, and realtime updates.
+- **Teddy-WebApp:** production Android app, business logic, data access, backend integrations, Supabase contracts, security and final UI.
+- **[Teddy-UI](https://github.com/teddypro1/Teddy-UI):** isolated UI/UX experimentation and prototype lab. It is not a runtime dependency and must use mock/sample data rather than production credentials or user records.
 
-The website and a shared Cloudflare Workers API remain future work; they are not part of the current running architecture.
+See [Repository Strategy](docs/REPOSITORY_STRATEGY.md) for the promotion and cross-repository rules.
 
 ## Android application
 
 ### Technology
 
-- **Language:** Kotlin
-- **UI:** Jetpack Compose
-- **Design system:** Material 3
-- **Backend services:** Supabase Auth and Supabase PostgreSQL
-- **Networking:** OkHttp
-- **Profile images:** Coil Compose
-- **Local persistence:** SharedPreferences
-- **Session protection:** Android Keystore-backed AES-GCM encryption
+- Kotlin and Jetpack Compose
+- Material 3
+- CodeAssist module configuration in `app/module.toml`
+- OkHttp for HTTP operations
+- Coil Compose for profile imagery
+- Supabase Auth, PostgreSQL, REST and Realtime
+- Supabase Edge Functions for privileged server-side workflows
+- Android Keystore-backed encryption for protected local session/data flows
 
-### Implemented features
+### Implemented application areas
 
-#### Notes and workspace
-- Create and edit notes
-- Pin and unpin notes
-- Search notes by title and content
-- Filter pinned notes
-- Sort notes by latest or oldest update
-- View note statistics
-- Delete notes to Trash
-- Restore notes from Trash
-- Permanently delete notes with confirmation
-- Light and dark themes
-- Home, Trash, Profile, and Settings navigation
+- **Workspace and Notes:** create/edit, pinning, search, sorting, Trash, restore, permanent deletion, offline persistence and cloud synchronization.
+- **Sync and recovery:** per-account local data, pending sync queues, realtime updates and conflict-copy recovery for concurrent/offline note edits.
+- **Messaging:** direct conversations, Chat List and Chat Screen, encrypted local message cache/outbox, realtime updates, delivery/read receipts and notification integration.
+- **Profiles:** profile editing, avatar and cover media, social links, privacy/discoverability controls and profile appearance preferences.
+- **Notifications:** user inbox, device-token registration, topic preferences and administrator push-notification workflows.
+- **Secure Vault:** protected vault data and encryption-related flows.
+- **Administration and updates:** administrator tools, delivery diagnostics and in-app update checking.
 
-#### Accounts and profiles
-- Email/password sign-up and sign-in through Supabase Auth
-- Restore an existing authenticated session
-- Refresh expired access tokens and retry eligible unauthorized requests
-- Sign out and clear account-specific visible state
-- View and edit profile information
-- Profile name, username, bio, and avatar URL
+Feature details and verification status are recorded in `docs/project/PROJECT_CONTEXT.md` and the focused documents under `docs/`.
 
-#### Cloud synchronization and offline support
-- Per-account local note storage
-- Queue local note changes while offline
-- Synchronize pending changes when validated internet connectivity returns
-- Realtime note updates through Supabase Realtime
-- Profile refresh when relevant realtime updates arrive
-- Conflict detection for concurrent edits, with separate conflict copies
-- Restore a conflict copy as a new note
-- Preserve local account data between sign-outs while keeping accounts isolated
-
-### Important implementation notes
-
-- Local note data is scoped by authenticated user ID. One account's local notes must not be displayed or uploaded as another account's data.
-- Supabase Row Level Security (RLS) is used to restrict user-owned records.
-- The Android application must use only the Supabase publishable/anon client key. Never embed a Supabase service-role key in the app.
-- Session credentials are protected using Android Keystore-backed encryption.
-- The app currently communicates with Supabase directly. A Cloudflare Workers API is not currently in the request path.
-
-## Android source structure
-
-Main source root: `app/src/main/kotlin/com.teddy.bpositive/`
+## Current architecture
 
 ```text
-com.teddy.bpositive/
-├── MainActivity.kt
-├── data/
-│   ├── LocalNotesStorage.kt
-│   ├── NoteSyncRepository.kt
-│   ├── NoteSyncStore.kt
-│   ├── SupabaseAuth.kt
-│   ├── SupabaseAuthRepository.kt
-│   ├── SupabaseClient.kt
-│   ├── SupabaseConfig.kt
-│   ├── SupabaseNotesApi.kt
-│   ├── SupabaseProfilesApi.kt
-│   ├── SupabaseRealtimeSubscription.kt
-│   └── SupabaseSessionManager.kt
-├── model/
-│   └── Note.kt
-├── ui/
-│   ├── components/
-│   │   ├── AppBottomNavigationBar.kt
-│   │   ├── NoteComponents.kt
-│   │   └── WorkspaceTopBar.kt
-│   ├── dialogs/
-│   │   ├── NoteDeletionDialogs.kt
-│   │   └── ProfileEditorDialog.kt
-│   ├── screens/
-│   │   ├── AuthScreen.kt
-│   │   ├── HomeScreen.kt
-│   │   ├── ProfileScreen.kt
-│   │   └── WorkspaceScreens.kt
-│   └── theme/
-│       └── TeddyAppTheme.kt
-└── utils/
-    ├── DateTimeUtils.kt
-    ├── NetworkUtils.kt
-    └── NoteUtils.kt
+Android app
+  ├── Supabase Auth
+  ├── Supabase PostgreSQL / REST APIs
+  ├── Supabase Realtime
+  └── Supabase Edge Functions
+        ├── Device-token registration
+        ├── Notification topic management
+        ├── Push and chat notifications
+        └── Profile media upload / cleanup
+
+Planned, not currently deployed:
+Browser website ──> possible shared API ──> Supabase
 ```
 
-### Package responsibilities
-
-| Package | Responsibility |
-|---|---|
-| `data/` | Local storage, Supabase APIs, authentication, session handling, sync queue, conflict handling, and realtime subscription |
-| `model/` | Core note data model |
-| `ui/components/` | Reusable UI components and workspace navigation/top bar |
-| `ui/dialogs/` | Note deletion and profile editing dialogs |
-| `ui/screens/` | Authentication, Home, Profile, Trash, and Settings screens |
-| `ui/theme/` | Material 3 light and dark theme |
-| `utils/` | Date/time, network, filtering, sorting, and note transformation helpers |
-
-`MainActivity.kt` remains the Android entry point and coordinates app-level state and screen composition. The codebase has been separated into focused packages, but it is not yet a fully ViewModel-based architecture.
-
-## Supabase data and access control
-
-The Android app uses Supabase Auth and PostgreSQL. The implemented data model includes:
-
-- `notes`: user-owned notes, client IDs, timestamps, pin state, and soft-delete state
-- `profiles`: user profile information
-- `note_conflicts`: preserved copies of conflicting note edits
-
-Row Level Security policies are used to scope user data to the authenticated user. Database schema, indexes, triggers, and policies are managed in the Supabase project.
-
-The notes synchronization flow uses a per-user local queue and client identifiers to reconcile local and cloud records. Realtime events are filtered by the active user's ID.
-
-## Planned work
-
-The following are future directions, not current implemented features:
-
-1. Build the separate web application.
-2. Decide whether a Cloudflare Workers API is needed for the shared Android/web backend contract.
-3. Document and test a stable cross-platform API contract if the Worker layer is introduced.
-4. Expand automated testing for synchronization, conflict handling, session lifecycle, and account isolation.
-5. Consider a ViewModel-based state-management layer as the application grows.
-
-## Security principles
-
-- Never commit passwords, access tokens, private keys, or environment files.
-- Never include a Supabase service-role key in Android or browser code.
-- Keep Row Level Security enabled for user-owned data.
-- Validate the authenticated user before accessing account-specific data.
-- Keep session handling and local account data isolated by user.
-- Use HTTPS for remote service communication.
+The Android client communicates directly with Supabase for supported authentication and data operations. Edge Functions handle workflows that require server-side credentials or privileged execution. Do not introduce a Cloudflare Worker into the current request path unless that architecture is separately designed and approved.
 
 ## Repository layout
 
-```text
-Teddy-WebApp/
-├── app/                 # Android application
-├── backend/             # Planning notes for a possible Worker API
-├── docs/                # Architecture documentation
-├── web/                 # Website planning notes; app not implemented
-├── .gitignore
-└── README.md
-```
+The maintained source layout is documented in [Repository Structure](docs/REPOSITORY_STRUCTURE.md). At a glance:
+
+- `app/` — Android module and application source.
+- `backend/supabase/functions/` — Supabase Edge Function source.
+- `supabase/migrations/` — canonical database migration history.
+- `backend/supabase/migrations/` — retained historical/legacy migration material; not a second migration stream.
+- `docs/` — architecture, feature, history and project handoff documentation.
+- `reference/codeassist/` — CodeAssist-specific reference material.
+- `web/` — website planning only.
 
 ## Development workflow
 
-1. Open the Android project in CodeAssist or a compatible Android development environment.
-2. Pull the latest changes from the `main` branch.
-3. Sync Gradle dependencies.
-4. Build and test the Android application.
-5. Make related source changes together in focused commits.
-6. Update this README when implemented features, architecture, or repository structure materially change.
+1. Read the canonical [Project Context](docs/project/PROJECT_CONTEXT.md) and relevant feature notes.
+2. Inspect the live source and deployed Supabase contract before making behavior or database changes.
+3. Keep changes focused and preserve unrelated features.
+4. Review the diff for secrets, local IDE state, generated files and unintended changes.
+5. Pull the latest `main` source in CodeAssist using **Source Control → Pull**.
+6. Run **Build** in CodeAssist and test affected behavior on the device.
+7. Record Build and runtime verification separately; a successful compile alone does not prove runtime correctness.
+
+See [Development Workflow](docs/DEVELOPMENT_WORKFLOW.md) for the detailed checklist.
+
+## Security principles
+
+- Use only a Supabase publishable/anon client key in Android. A client key is not an authorization boundary; RLS and server-side authorization must enforce access.
+- Never embed Supabase service-role credentials, Firebase service-account JSON, ImageKit private keys, database passwords, access tokens or signing keys in app source.
+- Keep privileged credentials in server-side Supabase secrets.
+- Keep RLS enabled and verify grants, policies, function security mode and search paths for database access.
+- Preserve account isolation for local caches, sync queues and realtime subscriptions.
+- Do not commit user data, local IDE history, signing files, environment files or build output.
+
+Read [Security Policy](SECURITY.md) before reporting or handling a vulnerability.
 
 ## License and Copyright
 
@@ -183,14 +101,3 @@ No open-source license is granted for this project. Except for the limited right
 Making this repository public does not place the project in the public domain and does not grant a general license to reuse its source code.
 
 The Android application may be distributed separately through official releases. Any permission to install or use a released application binary does not grant permission to reuse, copy, modify, or redistribute the source code.
-
-
-## Repository strategy — Main Application
-
-Teddy-WebApp is the official **Main Application** repository for the Teddy project. It owns the production Android app, application architecture, backend/API integrations, Supabase authentication and database access, business logic, persistence, synchronization, and final production UI.
-
-The companion [Teddy-UI](https://github.com/teddypro1/Teddy-UI) repository is the **UI/UX experimentation and testing lab**. New components, layouts, interaction patterns and visual refinements are prototyped and reviewed there first. Once accepted, the UI is deliberately adapted to Teddy-WebApp's theme, architecture, state and real data flow, then integrated and verified here.
-
-Teddy-UI is not a runtime dependency or a second production app. Keep production backend behavior, database contracts, credentials, privileged workflows and real user data out of the UI lab. Prefer mock/sample data for isolated experiments.
-
-See [Repository Strategy](docs/REPOSITORY_STRATEGY.md) for the shared promotion workflow and cross-repository rules.

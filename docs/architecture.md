@@ -1,6 +1,6 @@
 # Teddy-WebApp Architecture
 
-Last reviewed: 2026-11-20.
+Last reviewed: 2026-12-09.
 
 ## Current implementation status
 
@@ -113,3 +113,12 @@ When implementation changes, update this document from verified live source and 
 - Chat entry renders in-memory messages immediately while encrypted disk-cache loading runs asynchronously; message enqueue and pending-outbox reads are also off-main-thread. Overlapping history refreshes are coalesced into at most one trailing refresh rather than allowing concurrent duplicate fetches.
 - No UI styling/layout, Chat List visuals, message send protocol, offline outbox semantics, notifications, authentication, Supabase schema, or RLS behavior was intentionally changed.
 - **CodeAssist Build / device performance verification:** Pending user Pull and Build. Measure chat-open latency, long-history scroll smoothness, send responsiveness, and receipt updates on device.
+
+
+## Current source organization (2026-12-09)
+
+The Android source is organized by responsibility under `app/src/main/kotlin/com.teddy.bpositive/`: `data/` contains repositories, Supabase APIs, transport and persistence; `messaging/domain/` contains pure messaging state/coordination rules; `security/` contains encryption and secure-vault code; `model/` contains shared models; and `ui/` contains Compose components, dialogs, screens, messaging sub-screens and theme. JVM tests live under `app/src/test/kotlin/`. See [Repository Structure](REPOSITORY_STRUCTURE.md) for the maintained directory map.
+
+The current implementation also includes profile media upload/cleanup through Supabase Edge Functions, privacy-aware profile customization, messaging with an encrypted local cache/outbox, and a persistent first-visit Admin contact suggestion. Consult the canonical [Project Context](project/PROJECT_CONTEXT.md) for feature-level implementation and verification history. Do not infer that a documented feature has passed a new build/device test unless its verification status says so.
+
+The canonical database migration stream is `../supabase/migrations/`; `backend/supabase/migrations/` is retained historical/legacy material. Review both before database changes and do not replay the legacy directory as a second migration stream.
