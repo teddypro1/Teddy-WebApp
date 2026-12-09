@@ -2741,3 +2741,14 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Existing manual Avatar URL field: retained and compatible.
 - Crop UI, server-side enforcement of allowed upload path/MIME/size, and orphan/old-asset cleanup remain separate hardening/follow-up items; do not imply they are complete.
 - Chat image attachments remain Phase 2 and are not implemented.
+
+
+## 74. Profile Experience Redesign (2026-12-09)
+- User approved a focused visual and UX redesign of the existing Profile experience. The dedicated Profile tab remains in place; the existing edit entry points and state flow are preserved.
+- Reworked ui/screens/ProfileScreen.kt into a polished profile overview with a gradient hero, identity card, avatar, backend-verified Admin badge, bio, clear edit action, and personal details.
+- Reworked ui/dialogs/ProfileEditorDialog.kt into a full-screen editor with grouped sections, photo preview/upload feedback, clearer field guidance, bio character count, and persistent Save action.
+- Existing ImageKit Photo Picker/upload and manual Avatar URL paths remain compatible and continue to save to the same profiles.avatar_url field.
+- No database schema, migrations, RLS policies, Edge Functions, or backend behavior were changed. The latest scope was visual/UX improvement using existing fields; persistent cover photo/social links/privacy preferences/custom themes are not implemented.
+- Crop/rotate, richer persisted customization, and safe old ImageKit asset deletion remain follow-up work.
+- Detailed source audit, UI changes, scope boundaries and test checklist: [docs/project/PROFILE_EXPERIENCE_REDESIGN.md](PROFILE_EXPERIENCE_REDESIGN.md).
+- Build/device verification is pending user confirmation. Do not claim the redesigned screens are build-verified until the user completes Pull → Build and tests on device.
