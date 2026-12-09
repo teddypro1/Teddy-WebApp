@@ -272,6 +272,7 @@ fun MessagingHomeScreen(
                     verifiedAdminUserId = verifiedAdminUserId,
                     suggestedAdminUserId = verifiedAdminUserId,
                     showSuggestedAdminContact = showSuggestedAdminContact &&
+                        !isLoadingConversations &&
                         conversations.none { it.otherUserId == verifiedAdminUserId },
                     onSuggestedAdminClick = { adminId ->
                         showSuggestedAdminContact = false
