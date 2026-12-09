@@ -2852,11 +2852,11 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - The existing EncryptionFooter and its wording/layout are unchanged. It remains at the end of the same LazyColumn, after the suggested item and conversation content; no encryption capability or end-to-end encryption claim was added.
 
 ### One-time eligibility and persistence
-- Added public.messaging_admin_suggestion_views, keyed by user_id, with RLS enabled. Authenticated clients receive INSERT only, constrained by an owner-only WITH CHECK policy; they cannot SELECT, UPDATE, or DELETE suggestion records.
-- Added authenticated-only public.claim_new_user_admin_contact_suggestion(); it uses the signed-in user identity, checks profiles.created_at >= 2026-12-09 00:00:00+00, and atomically records the first claim. The function is SECURITY DEFINER with an empty search path, explicit schema-qualified references, and execute revoked from PUBLIC/anon.
+- Added public.messaging_admin_suggestion_views, keyed by user_id, with RLS enabled. Authenticated users can insert only their own row through an owner-only WITH CHECK policy; they cannot read, update, or delete suggestion records.
+- Added authenticated-only public.claim_new_user_admin_contact_suggestion(); it checks the signed-in user's own profiles.created_at against 2026-12-09 00:00:00+00 and atomically records the first claim. The final RPC uses SECURITY INVOKER, an empty search path, explicit schema-qualified references, and execute permission only for authenticated.
 - Existing profile rows in the live project predate 2026-12-09 UTC, so existing accounts are not eligible. The claim row is server-side and shared across devices; a dismissed or opened suggestion does not return on another device.
-- Migration applied to Supabase project axklmzuepqcbxsbxvtdn: 20261209091059_messaging_new_user_admin_contact_suggestion.
-- Source migration: supabase/migrations/20261209091059_messaging_new_user_admin_contact_suggestion.sql.
+- Migrations applied to Supabase project axklmzuepqcbxsbxvtdn: 20261209091059_messaging_new_user_admin_contact_suggestion and 20261209091316_messaging_admin_suggestion_invoker_security.
+- Source migrations: supabase/migrations/20261209091059_messaging_new_user_admin_contact_suggestion.sql and supabase/migrations/20261209091316_messaging_admin_suggestion_invoker_security.sql.
 
 ### Source files
 - Added MessagingOnboardingApi.kt for the authenticated claim RPC.
