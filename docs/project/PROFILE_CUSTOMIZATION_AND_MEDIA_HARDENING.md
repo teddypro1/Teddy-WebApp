@@ -112,3 +112,13 @@ After Android Build:
 - App-wide theme changes; only the Profile accent is personalized here.
 - Deletion of untagged legacy assets or assets outside /profiles/<user-id>/.
 - Any Supabase schema/RLS changes for chat media.
+
+
+## 7. Profile editor UX refinements (2026-12-09)
+
+- The Profile screen status bar follows the selected profile accent color, with light status icons; the existing Messages/New Chat system-bar behavior is preserved.
+- The full-screen editor has one save action: the persistent bottom **Save Changes** button. The duplicate header Save button is removed.
+- Manual profile-avatar URL entry and its URL display are removed. Avatar selection is through **Choose Profile Picture** and the existing crop/upload flow only. **Remove Profile Picture** remains available to clear the avatar.
+- Member-since timestamps are formatted using the device's current locale and timezone, with localized date and time.
+- No database, RLS, Edge Function, ImageKit upload, or cleanup behavior is changed.
+- Android Build and device validation for this UI refinement remain pending.

@@ -61,10 +61,6 @@ fun ProfileEditorDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    TextButton(onClick = onSave,
-                        enabled = !isSaving && !isUploadingImage && fullName.isNotBlank() && canSave) {
-                        Text(if (isSaving) "Saving…" else "Save")
-                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -104,6 +100,12 @@ fun ProfileEditorDialog(
                                     color = if (imageUploadStatus.startsWith("Upload failed"))
                                         MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (avatarUrl.isNotBlank()) {
+                                TextButton(onClick = { onAvatarUrlChange("") },
+                                    enabled = !isSaving && !isUploadingImage) {
+                                    Text("Remove profile picture")
+                                }
                             }
                         }
                     }
@@ -153,20 +155,6 @@ fun ProfileEditorDialog(
                                 Text("${bio.length}/160")
                             } },
                             minLines = 3, maxLines = 5, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        EditorSectionTitle("PHOTO URL", "Keep support for an existing external image URL")
-                        OutlinedTextField(value = avatarUrl, onValueChange = onAvatarUrlChange,
-                            label = { Text("Avatar image URL (optional)") }, placeholder = { Text("https://…") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
-                        Text("The photo picker and this URL use the same profile picture field. The last value saved is displayed.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        if (avatarUrl.isNotBlank()) {
-                            TextButton(onClick = { onAvatarUrlChange("") },
-                                enabled = !isSaving && !isUploadingImage) { Text("Remove profile photo") }
-                        }
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -241,7 +229,7 @@ fun ProfileEditorDialog(
                             Text("ACCOUNT", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
                             Text(email, style = MaterialTheme.typography.bodyMedium)
-                            Text("Member since $createdAt", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Text("Member since ${formatMemberSince(createdAt)}", color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -263,6 +251,23 @@ fun ProfileEditorDialog(
             }
         }
     }
+}
+
+private fun formatMemberSince(value: String): String {
+    if (value.isBlank() || value == "Loading...") return value.ifBlank { "Unavailable" }
+    val instant = runCatching { java.time.Instant.parse(value) }.getOrElse {
+        runCatching { java.time.OffsetDateTime.parse(value).toInstant() }.getOrElse {
+            runCatching {
+                java.time.LocalDateTime.parse(value)
+                    .atZone(java.time.ZoneId.systemDefault()).toInstant()
+            }.getOrElse { return value }
+        }
+    }
+    return java.time.format.DateTimeFormatter
+        .ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM)
+        .withLocale(java.util.Locale.getDefault())
+        .withZone(java.time.ZoneId.systemDefault())
+        .format(instant)
 }
 
 @Composable

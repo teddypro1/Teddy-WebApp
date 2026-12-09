@@ -2791,3 +2791,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Android CodeAssist Build and device regression tests for crop/rotate, avatar/cover upload, customization persistence, privacy search behavior, and safe cleanup: pending user confirmation.
 - Do not claim this follow-up is production-complete until Edge Function deployment and user device verification are confirmed.
 - Chat Image Attachments remain Phase 2 and are not part of this change-set.
+
+
+## 76. Profile Editor UX Refinements (2026-12-09)
+- Profile status-bar color now follows the saved profile accent (Emerald, Ocean, Violet, Rose), with light system icons for contrast. Messaging and New Chat system-bar behavior remains unchanged.
+- Removed the duplicate header Save action; the persistent bottom Save Changes button is the single save action in the full-screen editor.
+- Removed manual avatar URL entry and URL display. Profile pictures can only be set through Choose Profile Picture and the crop/upload flow. The existing Remove Profile Picture action clears the saved avatar reference; cover and social-link controls remain unchanged.
+- Member-since timestamps on both Profile overview and Edit Profile are formatted with the device locale and current timezone, including localized date and time.
+- This is an Android UI-only refinement: no schema, RLS, Edge Function, or upload lifecycle changes.
+- Build/device verification for this refinement is pending user confirmation.

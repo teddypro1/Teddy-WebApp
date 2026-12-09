@@ -26,7 +26,12 @@ import coil.compose.AsyncImage
 import com.teddy.bpositive.data.ProfileCustomizationApi
 import com.teddy.bpositive.data.SupabaseProfilesApi
 import com.teddy.bpositive.ui.components.VerifiedName
-import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
@@ -232,10 +237,14 @@ private fun profileAccent(value: String): Color = when (value.lowercase()) {
 
 private fun formatProfileDate(value: String?): String {
     if (value.isNullOrBlank()) return "Unavailable"
-    return try {
-        SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-            .format(java.util.Date.from(java.time.Instant.parse(value)))
-    } catch (_: Exception) {
-        value.substringBefore("T").ifBlank { "Unavailable" }
+    val instant = runCatching { Instant.parse(value) }.getOrElse {
+        runCatching { OffsetDateTime.parse(value).toInstant() }.getOrElse {
+            runCatching { LocalDateTime.parse(value).atZone(ZoneId.systemDefault()).toInstant() }
+                .getOrElse { return value.substringBefore("T").ifBlank { "Unavailable" } }
+        }
     }
+    return DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
+        .withLocale(Locale.getDefault())
+        .withZone(ZoneId.systemDefault())
+        .format(instant)
 }
