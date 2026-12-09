@@ -76,6 +76,7 @@ import com.teddy.bpositive.ui.components.WorkspaceTopBar
 import com.teddy.bpositive.ui.dialogs.DeleteConfirmationDialog
 import com.teddy.bpositive.ui.dialogs.PermanentDeleteConfirmationDialog
 import com.teddy.bpositive.ui.profile.ProfileDialogs
+import com.teddy.bpositive.app.updates.AppUpdateActions
 import com.teddy.bpositive.app.messaging.MessagingNavigationEffects
 import com.teddy.bpositive.ui.dialogs.UpdatePromptDialog
 import com.teddy.bpositive.ui.screens.AdminPanelScreen

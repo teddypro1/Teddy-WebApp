@@ -2920,3 +2920,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - The existing 60-second refresh interval, local conversation-cache-first lookup, network fallback, stale-account guard, unread-count calculation, notification error message, and notification-route clearing behavior are retained.
 - No Messaging screen UI, Messaging API, Supabase query/RPC, database schema, migration, RLS policy, or Edge Function is changed.
 - Android CodeAssist Pull → Build and Messaging regression checks are pending user confirmation. Do not mark this extraction Build-successful until the user confirms.
+
+
+## 85. Refactor Compile Error Fixes (2026-12-09; CodeAssist Build pending)
+
+- Fixed the visibility of `UpdatePromptDialog`: changed its declaration from file-private to public so `TeddyNotesApp.kt` can import and call the composable from a separate source file. The private byte-formatting helper remains private.
+- Added the missing `com.teddy.bpositive.app.updates.AppUpdateActions` import to `TeddyNotesApp.kt`. The helper's package declaration was already correct; the unresolved references and downstream lambda type-inference errors were caused by the missing import.
+- Added the missing `androidx.compose.runtime.Composable` import to `ui/system/AppSystemBarEffects.kt`. The subsequent composable-context errors were cascading from this unresolved annotation.
+- These are compile-scope/import corrections only. No runtime behavior, app feature, Messaging logic, Supabase/backend code, schema, migration, RLS policy, or Edge Function is intentionally changed.
+- User-reported CodeAssist compiler errors are the basis for this correction. Android CodeAssist Pull → Build is pending user confirmation; do not claim the errors are resolved in a successful build until the user confirms.

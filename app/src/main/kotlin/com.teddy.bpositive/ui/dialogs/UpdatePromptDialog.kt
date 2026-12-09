@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 
 @Composable
-private fun UpdatePromptDialog(
+fun UpdatePromptDialog(
     metadata: UpdateMetadata,
     mandatory: Boolean,
     isDownloading: Boolean,

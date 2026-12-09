@@ -2,6 +2,7 @@ package com.teddy.bpositive.ui.system
 
 import android.app.Activity
 import androidx.core.view.WindowCompat
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
