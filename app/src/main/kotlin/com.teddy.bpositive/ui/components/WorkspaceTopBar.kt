@@ -37,7 +37,7 @@ fun WorkspaceTopBar(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .background(Color(0xFF5377E8), RoundedCornerShape(13.dp)),
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(13.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

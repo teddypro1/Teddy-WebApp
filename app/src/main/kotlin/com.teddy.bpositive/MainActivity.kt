@@ -117,7 +117,7 @@ private fun UnauthenticatedStatusBarEffect(
     val applyAppearance = remember(window, composeView) {
         {
             window?.let { currentWindow ->
-                val lightSurface = android.graphics.Color.rgb(248, 249, 252)
+                val lightSurface = android.graphics.Color.rgb(234, 244, 238)
                 composeView.setBackgroundColor(lightSurface)
                 currentWindow.decorView.setBackgroundColor(lightSurface)
                 currentWindow.writeStatusBarColorCompat(lightSurface)
@@ -172,8 +172,8 @@ private fun AppSystemBarEffect(
                     newChatScreen -> android.graphics.Color.TRANSPARENT
                     profileScreen -> profileStatusBarColor
                     messagesScreen -> android.graphics.Color.WHITE
-                    darkMode -> android.graphics.Color.rgb(16, 19, 28)
-                    else -> android.graphics.Color.rgb(243, 245, 251)
+                    darkMode -> android.graphics.Color.rgb(7, 26, 20)
+                    else -> android.graphics.Color.rgb(234, 244, 238)
                 }
                 composeView.setBackgroundColor(statusBarBackground)
                 currentWindow.decorView.setBackgroundColor(statusBarBackground)
@@ -1813,7 +1813,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             }
         }
 
-        TeddyAppTheme(darkMode = darkMode) {
+        TeddyAppTheme(darkMode = darkMode, useEmeraldPalette = selectedTab != "Messages") {
 
         Scaffold(
             containerColor = if (selectedTab == "Messages") Color.White

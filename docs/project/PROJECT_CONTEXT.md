@@ -2825,3 +2825,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Kept the emerald palette local to HomeScreen; the app-wide Ocean/blue Material theme and other screens are not changed.
 - Preserved Home content, Notes callback, scroll behavior, and the hidden Home WorkspaceTopBar behavior. No navigation, backend, database, Supabase, or ImageKit changes.
 - Android Build and device appearance verification for this follow-up are pending user confirmation.
+
+
+## 79. App-Wide Emerald Surface Theme (2026-12-09)
+- Extended the Home Screen emerald identity across authenticated app destinations outside the Messages tab: Home, Trash, Inbox, Notes, Note Detail, Profile, Settings, Secure Vault, and Admin.
+- Replaced the former blue-gray light canvas with a soft mint/emerald-tinted background and coordinated near-white green-tinted surfaces/cards, borders, and emerald Material 3 controls. Dark mode uses deep forest-green backgrounds and layered emerald surfaces with readable mint text.
+- The emerald Material color scheme is applied conditionally to every non-Messages destination. The Messages tab retains its existing legacy color scheme and white canvas so both Chat List and Chat Screen remain unchanged.
+- Updated the Workspace top-bar brand tile and the non-Messages Android status-bar surface to use the emerald palette. Existing Profile accent status bar, New Chat transparent status bar, and Messages white status bar remain unchanged.
+- No navigation behavior, chat UI, business logic, backend, database, Supabase, or ImageKit changes.
+- Android Build and device verification are pending user confirmation.
