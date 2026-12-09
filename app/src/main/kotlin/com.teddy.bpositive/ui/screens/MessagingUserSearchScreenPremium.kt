@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.teddy.bpositive.R
 import com.teddy.bpositive.data.UserSearchApi
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -538,10 +540,12 @@ private fun PremiumPersonCard(
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .background(Brush.linearGradient(colors), RoundedCornerShape(19.dp))
+                .clip(RoundedCornerShape(19.dp))
+                .background(Brush.linearGradient(colors))
                 .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(19.dp)),
             contentAlignment = Alignment.Center
         ) {
+            // Keep initials visible underneath while the real avatar loads or if it fails.
             Text(
                 profile.fullName.split(" ")
                     .filter { it.isNotBlank() }
@@ -551,6 +555,18 @@ private fun PremiumPersonCard(
                 fontSize = 16.sp,
                 fontWeight = FontWeight.ExtraBold
             )
+            profile.avatarUrl
+                ?.takeIf { it.isNotBlank() }
+                ?.let { avatarUrl ->
+                    AsyncImage(
+                        model = avatarUrl,
+                        contentDescription = "${profile.fullName}'s profile picture",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(19.dp))
+                    )
+                }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             VerifiedName(

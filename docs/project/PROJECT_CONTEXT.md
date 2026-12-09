@@ -2834,3 +2834,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Updated the Workspace top-bar brand tile and the non-Messages Android status-bar surface to use the emerald palette. Existing Profile accent status bar, New Chat transparent status bar, and Messages white status bar remain unchanged.
 - No navigation behavior, chat UI, business logic, backend, database, Supabase, or ImageKit changes.
 - Android Build and device verification are pending user confirmation.
+
+
+## 80. Real Profile Pictures in New Chat Search (2026-12-09)
+- Updated only the New Chat user-result cards opened from the Chat List FAB: each card now renders the user's saved `profiles.avatar_url` image using the existing Coil image-loading dependency.
+- Preserved the existing username-search flow and privacy-aware `search_public_profiles` RPC. The RPC already returns `avatar_url`, and `UserSearchApi.PublicProfile` already maps it to `avatarUrl`; no new backend function, database column, migration, RLS change, or Supabase deployment was necessary.
+- The existing initials avatar remains visible as the fallback when a profile has no saved picture or the image cannot be loaded. Images are cropped to the existing rounded-square avatar frame.
+- Scope is limited to `MessagingUserSearchScreenPremium.kt`; Chat List, Chat Screen, navigation, and other profile-picture surfaces are unchanged.
+- Android CodeAssist Pull → Build and device verification are pending user confirmation.
+
