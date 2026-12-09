@@ -38,7 +38,7 @@ fun HomeScreen(
 
     // Match the app's emerald navigation identity without changing the global theme.
     val emerald = Color(0xFF34D399)
-    val pageBackground = if (isDark) Color(0xFF071A14) else Color(0xFFF2F9F5)
+    val pageBackground = if (isDark) Color(0xFF071A14) else Color(0xFFE1F2E7)
     val cardBackground = if (isDark) Color(0xFF10271F) else Color(0xFFFFFFFF)
     val softSurface = if (isDark) Color(0xFF17372B) else Color(0xFFE5F3EB)
     val primaryText = if (isDark) Color(0xFFE8F5ED) else Color(0xFF123328)
