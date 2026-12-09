@@ -32,3 +32,9 @@
 - Use only the canonical migration stream described in `docs/REPOSITORY_STRUCTURE.md`.
 - Review RLS, grants, function security mode, search_path, Edge Function JWT settings and secret usage together.
 - Do not deploy migrations, Edge Functions, or production configuration as part of an unrelated Android cleanup.
+
+## Automated repository check
+
+A lightweight GitHub Actions workflow runs `scripts/check_repo_hygiene.py` on pushes to `main`, pull requests targeting `main`, and manual dispatch. It checks for selected high-confidence committed credential patterns, tracked local IDE history/signing files, required ignore rules and basic canonical migration inventory hygiene.
+
+This workflow does **not** compile the Android module, run Android instrumentation tests, parse/execute SQL migrations, or verify deployed Supabase configuration. The Android Build and device regression cycle remains in CodeAssist.

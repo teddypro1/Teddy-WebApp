@@ -27,3 +27,17 @@ Allow the maintainer reasonable time to investigate and prepare a fix before pub
 ## Security review boundaries
 
 A source review is not a penetration test. Verify deployed Edge Function settings, RLS policies, database grants, storage policies, provider restrictions, and GitHub security settings independently.
+
+## GitHub repository settings (owner action)
+
+At the 2026-12-09 repository audit, the `main` branch was not protected. Source commits cannot enable GitHub account/repository settings.
+
+Recommended one-time owner review:
+
+1. Open **Repository Settings → Code security and analysis**. Enable secret scanning and push protection when the repository plan/settings make them available.
+2. Open **Repository Settings → Rules → Rulesets** and create a ruleset targeting `main`.
+3. Prevent branch deletion and force pushes. Keep direct owner pushes allowed if continuing the established direct-to-`main` workflow.
+4. Do not require pull requests, signed commits or CI status checks unless the project intentionally changes its direct-push workflow and the required checks/signing are already configured.
+5. Revisit these settings when a verified Android build workflow exists.
+
+The repository hygiene workflow checks committed source for selected high-confidence credential patterns. It is a defense-in-depth check, not a replacement for GitHub secret scanning, provider-side key restrictions, credential rotation or a security audit.
