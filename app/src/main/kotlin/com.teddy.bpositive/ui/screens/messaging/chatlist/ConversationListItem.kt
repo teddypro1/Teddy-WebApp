@@ -251,6 +251,10 @@ fun ConversationList(
     currentUserId: String? = null,
     verifiedAdminUserId: String? = null,
     showEncryptionFooter: Boolean = true,
+    suggestedAdminUserId: String? = null,
+    showSuggestedAdminContact: Boolean = false,
+    onSuggestedAdminClick: (String) -> Unit = {},
+    onDismissSuggestedAdmin: () -> Unit = {},
     onStartFirstChat: () -> Unit = {},
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
 ) {
@@ -260,6 +264,15 @@ fun ConversationList(
             .background(Color.White),
         contentPadding = PaddingValues(bottom = 84.dp)
     ) {
+        if (showSuggestedAdminContact && !suggestedAdminUserId.isNullOrBlank()) {
+            item(key = "suggested-admin-contact") {
+                SuggestedAdminContactCard(
+                    onClick = { onSuggestedAdminClick(suggestedAdminUserId) },
+                    onDismiss = onDismissSuggestedAdmin
+                )
+            }
+        }
+
         if (isLoading && conversations.isEmpty()) {
             item {
                 Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
