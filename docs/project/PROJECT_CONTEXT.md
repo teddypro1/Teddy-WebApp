@@ -2800,3 +2800,20 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Member-since timestamps on both Profile overview and Edit Profile are formatted with the device locale and current timezone, including localized date and time.
 - This is an Android UI-only refinement: no schema, RLS, Edge Function, or upload lifecycle changes.
 - Build/device verification for this refinement is pending user confirmation.
+
+
+## 77. App-Wide Status Bar & Home Screen Refresh (2026-12-09)
+
+### Status bar visibility and contrast
+- Replaced the Messages/Profile-only status-bar effect with an app-wide authenticated-screen controller.
+- Light appearance uses the app's light canvas with dark Android status icons; dark appearance uses the dark canvas with light icons.
+- Messages retains its established white status bar with dark icons. New Chat retains its transparent hero/status-bar treatment and white icons. Profile retains its selected profile-accent status bar and light icons.
+- Added an explicit light status-bar treatment to the session-loading and unauthenticated Auth screens so Android status icons remain visible there as well.
+- Status-bar appearance is reapplied after Activity resume and Compose theme/screen changes.
+
+### Home screen redesign
+- Rebuilt HomeScreen with a responsive scroll layout, theme-driven welcome hero, improved spacing and hierarchy, a refined Notes feature card, and a clear primary Open Notes action.
+- All Home surfaces, text, card borders, and CTA colors derive from MaterialTheme.colorScheme so the screen follows the selected light/dark app theme.
+- Hid WorkspaceTopBar on the Home tab. Other destinations retain their existing top bar behavior. Profile remains accessible through bottom navigation and Appearance settings remain available in Settings.
+- No navigation destinations, Notes behavior, backend, database, Supabase, or ImageKit behavior changed.
+- Android Build and device regression verification for this change-set are pending user confirmation.

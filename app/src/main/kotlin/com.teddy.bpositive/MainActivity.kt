@@ -107,24 +107,52 @@ import java.util.Date
 import java.util.Locale
 
 
-/**
- * Owns the system-bar appearance for Messages, New Chat, and the Profile tab.
- * Profile follows its saved accent; Messages and New Chat retain their existing
- * white/transparent appearances. Changes are reapplied after Activity resume.
- */
 @Composable
-private fun MessagingSystemBarEffect(
-    enabled: Boolean,
-    newChatScreen: Boolean,
-    profileScreen: Boolean,
-    profileStatusBarColor: Int,
+private fun UnauthenticatedStatusBarEffect(
     activity: Activity?,
     composeView: android.view.View
 ) {
     val window = activity?.window
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val latestEnabled = rememberUpdatedState(enabled)
+    val applyAppearance = remember(window, composeView) {
+        {
+            window?.let { currentWindow ->
+                val lightSurface = android.graphics.Color.rgb(248, 249, 252)
+                composeView.setBackgroundColor(lightSurface)
+                currentWindow.decorView.setBackgroundColor(lightSurface)
+                currentWindow.writeStatusBarColorCompat(lightSurface)
+                WindowCompat.getInsetsController(currentWindow, currentWindow.decorView)
+                    .isAppearanceLightStatusBars = true
+            }
+        }
+    }
+    SideEffect { applyAppearance() }
+    DisposableEffect(window, lifecycleOwner, applyAppearance) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) applyAppearance()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
 
+/**
+ * Applies a contrast-safe status bar across every authenticated app screen.
+ * Messages and New Chat retain their white/transparent treatments; Profile
+ * follows its saved accent. Other screens match the selected app appearance.
+ */
+@Composable
+private fun AppSystemBarEffect(
+    newChatScreen: Boolean,
+    messagesScreen: Boolean,
+    profileScreen: Boolean,
+    profileStatusBarColor: Int,
+    darkMode: Boolean,
+    activity: Activity?,
+    composeView: android.view.View
+) {
+    val window = activity?.window
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val originalStatusBarColor = remember(window) {
         window?.readStatusBarColorCompat() ?: android.graphics.Color.TRANSPARENT
     }
@@ -136,36 +164,27 @@ private fun MessagingSystemBarEffect(
     val originalComposeBackground = remember(composeView) { composeView.background }
     val originalDecorBackground = remember(window) { window?.decorView?.background }
 
-    val applyAppearance = remember(window, composeView, newChatScreen, profileScreen, profileStatusBarColor) {
+    val applyAppearance = remember(window, composeView, newChatScreen, messagesScreen, profileScreen, profileStatusBarColor, darkMode) {
         {
             val currentWindow = window
             if (currentWindow != null) {
-                if (latestEnabled.value) {
-                    // Android 15+ draws the transparent status bar over app content.
-                    // Keep it transparent on New Chat so the hero gradient shows
-                    // through; other messaging screens retain their white bar.
-                    val statusBarBackground = when {
-                        newChatScreen -> android.graphics.Color.TRANSPARENT
-                        profileScreen -> profileStatusBarColor
-                        else -> android.graphics.Color.WHITE
-                    }
-                    composeView.setBackgroundColor(statusBarBackground)
-                    currentWindow.decorView.setBackgroundColor(statusBarBackground)
-                    currentWindow.writeStatusBarColorCompat(statusBarBackground)
-                    WindowCompat.getInsetsController(currentWindow, currentWindow.decorView)
-                        .isAppearanceLightStatusBars = !newChatScreen && !profileScreen
-                } else {
-                    composeView.background = originalComposeBackground
-                    currentWindow.decorView.background = originalDecorBackground
-                    currentWindow.writeStatusBarColorCompat(originalStatusBarColor)
-                    WindowCompat.getInsetsController(currentWindow, currentWindow.decorView)
-                        .isAppearanceLightStatusBars = originalStatusBarIconsAreLight
+                val statusBarBackground = when {
+                    newChatScreen -> android.graphics.Color.TRANSPARENT
+                    profileScreen -> profileStatusBarColor
+                    messagesScreen -> android.graphics.Color.WHITE
+                    darkMode -> android.graphics.Color.rgb(16, 19, 28)
+                    else -> android.graphics.Color.rgb(243, 245, 251)
                 }
+                composeView.setBackgroundColor(statusBarBackground)
+                currentWindow.decorView.setBackgroundColor(statusBarBackground)
+                currentWindow.writeStatusBarColorCompat(statusBarBackground)
+                WindowCompat.getInsetsController(currentWindow, currentWindow.decorView)
+                    .isAppearanceLightStatusBars = messagesScreen || (!newChatScreen && !profileScreen && !darkMode)
             }
         }
     }
 
-    // Apply immediately after each relevant Compose state/theme update.
+    // Apply immediately after each screen/theme update.
     SideEffect { applyAppearance() }
 
     // Reapply on resume so system UI changes cannot leave stale dark-mode icons.
@@ -529,6 +548,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     }
 
     if (isCheckingSession) {
+        UnauthenticatedStatusBarEffect(activity = hostActivity, composeView = view)
         MaterialTheme {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -541,6 +561,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     }
 
     if (!isAuthenticated) {
+        UnauthenticatedStatusBarEffect(activity = hostActivity, composeView = view)
         AuthScreen(
             onAuthenticated = { session ->
                 isAdmin = false
@@ -1069,12 +1090,13 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         }
     }
 
-    // The New Chat screen draws its hero behind a transparent status bar.
-    MessagingSystemBarEffect(
-        enabled = selectedTab == "Messages" || selectedTab == "Profile",
+    // Keep status icons visible on every app screen, including screens outside Messages.
+    AppSystemBarEffect(
         newChatScreen = selectedTab == "Messages" && showUserSearch,
+        messagesScreen = selectedTab == "Messages" && !showUserSearch,
         profileScreen = selectedTab == "Profile",
         profileStatusBarColor = profileAccentStatusBarColor(profileCustomization.themeAccent),
+        darkMode = darkMode,
         activity = hostActivity,
         composeView = view
     )
@@ -1847,7 +1869,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 }
             },
             topBar = {
-                if (openedNoteId == null && !(selectedTab == "Home" && showNotesFeature) && !(selectedTab == "Messages" && (showChatScreen || !showUserSearch)) && !(selectedTab == "Messages" && showUserSearch)) WorkspaceTopBar(
+                if (selectedTab != "Home" && openedNoteId == null && !(selectedTab == "Messages" && (showChatScreen || !showUserSearch)) && !(selectedTab == "Messages" && showUserSearch)) WorkspaceTopBar(
                     fullName = currentProfile?.fullName.orEmpty(),
                     avatarUrl = currentProfile?.avatarUrl.orEmpty(),
                     darkMode = darkMode,
