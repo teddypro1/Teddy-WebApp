@@ -42,6 +42,9 @@ Teddy-WebApp/
 
 ## Android package responsibilities
 
+For the current package ownership map and the staged feature-oriented target, see [Android Source Map](architecture/ANDROID_SOURCE_MAP.md). This is guidance for future incremental work; it does not mean production files have already been moved.
+
+
 | Package | Responsibility |
 |---|---|
 | `data/` | Supabase APIs, repositories, sync, realtime, messaging persistence and transport |
