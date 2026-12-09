@@ -2898,3 +2898,25 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 ### Validation gate
 - Live database logic and permissions: verified.
 - Android CodeAssist Pull → Build and on-device display/dismiss/open/re-entry testing: pending user confirmation. Do not claim the Android build or device behavior is verified until the user reports it.
+
+
+## 83. Android App Orchestration Refactor — First Three Extractions (2026-12-09; USER-CONFIRMED BUILD SUCCESSFUL)
+
+- User confirmed that the source changes across the first three refactor commits completed CodeAssist Build successfully.
+- `MainActivity.kt` is now a small Android Activity entry point responsible for Activity lifecycle, notification-intent parsing/state, permission setup, edge-to-edge configuration, and launching `TeddyNotesApp`.
+- `app/TeddyNotesApp.kt` remains the Compose application orchestrator and owns app-wide session, navigation, screen state, and composition. Its responsibilities have been reduced by moving focused UI/effect/action implementations into dedicated files.
+- `ui/system/AppSystemBarEffects.kt` owns the app-wide authenticated/unauthenticated system-bar appearance effects.
+- `ui/dialogs/UpdatePromptDialog.kt` owns the in-app update prompt UI.
+- `ui/profile/ProfileDialogs.kt` owns the Profile Editor and profile image crop dialog UI; Profile state and save/upload callbacks remain in the parent composition.
+- `app/updates/AppUpdateActions.kt` owns update-check, optional-prompt dismissal, verified APK installation, and download/verification action orchestration. Compose state remains in `TeddyNotesApp`.
+- Refactor commits: `05e2bc510155fe485fe2324ec4b69d219dd63436`, `05f8488c9557bfde26af169c591cc575d81ca458`, and `176e9891eba7ea15ad164284fd0e18ebdd33faa3`.
+- These changes were source-organization refactors only. No Supabase schema, migrations, RLS policies, Edge Functions, backend request paths, or data behavior were changed.
+
+## 84. Messaging Navigation Effects Extraction (2026-12-09; CodeAssist Build pending)
+
+### Source organization
+- Added `app/messaging/MessagingNavigationEffects.kt` to own two app-level Messaging effects previously declared inside `TeddyNotesApp`: periodic unread-chat badge refresh while the user is outside the Messages tab, and notification deep-link resolution/opening.
+- `TeddyNotesApp.kt` now delegates those effects to `MessagingNavigationEffects`. It continues to own the actual navigation state and applies state changes through callbacks, keeping Compose state ownership in the parent.
+- The existing 60-second refresh interval, local conversation-cache-first lookup, network fallback, stale-account guard, unread-count calculation, notification error message, and notification-route clearing behavior are retained.
+- No Messaging screen UI, Messaging API, Supabase query/RPC, database schema, migration, RLS policy, or Edge Function is changed.
+- Android CodeAssist Pull → Build and Messaging regression checks are pending user confirmation. Do not mark this extraction Build-successful until the user confirms.

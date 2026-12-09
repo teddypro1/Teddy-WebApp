@@ -76,6 +76,7 @@ import com.teddy.bpositive.ui.components.WorkspaceTopBar
 import com.teddy.bpositive.ui.dialogs.DeleteConfirmationDialog
 import com.teddy.bpositive.ui.dialogs.PermanentDeleteConfirmationDialog
 import com.teddy.bpositive.ui.profile.ProfileDialogs
+import com.teddy.bpositive.app.messaging.MessagingNavigationEffects
 import com.teddy.bpositive.ui.dialogs.UpdatePromptDialog
 import com.teddy.bpositive.ui.screens.AdminPanelScreen
 import com.teddy.bpositive.ui.screens.AuthScreen
@@ -782,31 +783,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var unreadChatsCount by remember { mutableStateOf(0) }
     var showUserSearch by rememberSaveable { mutableStateOf(false) }
 
-    // Keep the Chats badge current even while another app section is visible.
-    // MessagingHomeScreen owns its own refresh loop while the Messages tab is open.
-    LaunchedEffect(activeSession, selectedTab) {
-        val session = activeSession
-        if (session == null) {
-            unreadChatsCount = 0
-            return@LaunchedEffect
-        }
-        if (selectedTab == "Messages") return@LaunchedEffect
-
-        fun refreshUnreadChats() {
-            com.teddy.bpositive.data.MessagingHomeRepository.loadConversations(context, session) { result ->
-                if (activeSession?.userId == session.userId && result.success) {
-                    unreadChatsCount = result.conversations.sumOf { it.unreadCount.coerceAtLeast(0) }
-                }
-            }
-        }
-
-        refreshUnreadChats()
-        while (true) {
-            kotlinx.coroutines.delay(60_000L)
-            refreshUnreadChats()
-        }
-    }
-
     // Keep status icons visible on every app screen, including screens outside Messages.
     AppSystemBarEffect(
         newChatScreen = selectedTab == "Messages" && showUserSearch,
@@ -825,55 +801,32 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var activeMessageId by rememberSaveable { mutableStateOf<String?>(null) }
     var messagingReadRefreshToken by rememberSaveable { mutableStateOf(0) }
 
-    fun openNotificationConversation(
-        conversation: com.teddy.bpositive.data.MessagingHomeRepository.ConversationSummary,
-        messageId: String
-    ) {
-        if (selectedTab != "Messages") tabBackStack.add(selectedTab)
-        selectedTab = "Messages"
-        showUserSearch = false
-        showChatScreen = true
-        activeConversationId = conversation.conversationId
-        activeChatProfile = UserSearchApi.PublicProfile(
-            id = conversation.otherUserId,
-            fullName = conversation.displayName,
-            username = conversation.username.orEmpty(),
-            bio = "",
-            avatarUrl = conversation.avatarUrl
-        )
-        activeMessageId = messageId
-    }
-
-    LaunchedEffect(pendingChatNotification?.messageId, activeSession?.userId) {
-        val route = pendingChatNotification ?: return@LaunchedEffect
-        val session = activeSession ?: return@LaunchedEffect
-        val cached = com.teddy.bpositive.data.MessagingHomeRepository
-            .cachedConversations(context, session.userId)
-        val cachedConversation = cached?.firstOrNull {
-            it.conversationId == route.conversationId
+    MessagingNavigationEffects(
+        context = context,
+        session = activeSession,
+        currentUserId = activeSession?.userId,
+        selectedTab = selectedTab,
+        pendingChatNotification = pendingChatNotification,
+        onUnreadCountChange = { unreadChatsCount = it },
+        onOpenNotificationConversation = { conversation, messageId ->
+            if (selectedTab != "Messages") tabBackStack.add(selectedTab)
+            selectedTab = "Messages"
+            showUserSearch = false
+            showChatScreen = true
+            activeConversationId = conversation.conversationId
+            activeChatProfile = UserSearchApi.PublicProfile(
+                id = conversation.otherUserId,
+                fullName = conversation.displayName,
+                username = conversation.username.orEmpty(),
+                bio = "",
+                avatarUrl = conversation.avatarUrl
+            )
+            activeMessageId = messageId
+        },
+        onClearPendingNotification = { route ->
+            hostActivity?.clearPendingChatNotification(route)
         }
-        if (cachedConversation != null) {
-            openNotificationConversation(cachedConversation, route.messageId)
-            hostActivity.clearPendingChatNotification(route)
-        } else {
-            com.teddy.bpositive.data.MessagingHomeRepository.loadConversations(context, session) { result ->
-                if (activeSession?.userId != session.userId) return@loadConversations
-                val conversation = result.conversations.firstOrNull {
-                    it.conversationId == route.conversationId
-                }
-                if (conversation != null) {
-                    openNotificationConversation(conversation, route.messageId)
-                } else {
-                    Toast.makeText(
-                        context,
-                        "Could not open this chat. Connect to the internet and try again.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-                hostActivity.clearPendingChatNotification(route)
-            }
-        }
-    }
+    )
     var showVaultScreen by rememberSaveable { mutableStateOf(false) }
     var pendingVaultNoteAction by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
     LaunchedEffect(hasVerifiedAdminAccess) {
