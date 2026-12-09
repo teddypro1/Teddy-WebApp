@@ -2817,3 +2817,11 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Hid WorkspaceTopBar on the Home tab. Other destinations retain their existing top bar behavior. Profile remains accessible through bottom navigation and Appearance settings remain available in Settings.
 - No navigation destinations, Notes behavior, backend, database, Supabase, or ImageKit behavior changed.
 - Android Build and device regression verification for this change-set are pending user confirmation.
+
+
+## 78. Home Screen Emerald Palette Alignment (2026-12-09)
+- Updated only HomeScreen visual colors to align with the existing emerald identity used by the main navigation dock, including its `#34D399` emerald accent and deep green surfaces.
+- Added coordinated emerald-tinted light and dark palettes for the page canvas, hero gradient, Notes card, supporting surface, borders, text, and primary action. The selected light/dark appearance is detected from the active Material color scheme.
+- Kept the emerald palette local to HomeScreen; the app-wide Ocean/blue Material theme and other screens are not changed.
+- Preserved Home content, Notes callback, scroll behavior, and the hidden Home WorkspaceTopBar behavior. No navigation, backend, database, Supabase, or ImageKit changes.
+- Android Build and device appearance verification for this follow-up are pending user confirmation.
