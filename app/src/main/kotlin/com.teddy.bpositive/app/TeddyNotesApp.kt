@@ -75,8 +75,7 @@ import com.teddy.bpositive.ui.components.TrashNoteCard
 import com.teddy.bpositive.ui.components.WorkspaceTopBar
 import com.teddy.bpositive.ui.dialogs.DeleteConfirmationDialog
 import com.teddy.bpositive.ui.dialogs.PermanentDeleteConfirmationDialog
-import com.teddy.bpositive.ui.dialogs.ProfileEditorDialog
-import com.teddy.bpositive.ui.dialogs.ProfileImageCropDialog
+import com.teddy.bpositive.ui.profile.ProfileDialogs
 import com.teddy.bpositive.ui.dialogs.UpdatePromptDialog
 import com.teddy.bpositive.ui.screens.AdminPanelScreen
 import com.teddy.bpositive.ui.screens.AuthScreen
@@ -2135,137 +2134,132 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         }
     }
 
-    if (showProfileDialog) {
-        ProfileEditorDialog(
-            fullName = profileFullName,
-            username = profileUsername,
-            bio = profileBio,
-            avatarUrl = profileAvatarUrl,
-            customization = profileCustomization,
-            onCustomizationChange = { profileCustomization = it },
-            email = activeSession?.email.orEmpty(),
-            createdAt = currentProfile?.createdAt ?: "Loading...",
-            isSaving = isSavingProfile,
-            canSave = hasValidatedInternet(context),
-            onFullNameChange = { profileFullName = it },
-            onUsernameChange = { value -> profileUsername = value.filter { it.isLetterOrDigit() || it == '_' || it == '.' } },
-            onBioChange = { if (it.length <= 160) profileBio = it },
-            onAvatarUrlChange = { profileAvatarUrl = it },
-            isUploadingImage = isUploadingProfileImage,
-            imageUploadStatus = profileImageUploadStatus,
-            onPickImage = {
-                profileCropPurpose = "avatar"
-                profileImagePicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
-            },
-            onPickCoverImage = {
-                profileCropPurpose = "cover"
-                profileImagePicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
-            },
-            onDismiss = {
-                if (!isSavingProfile && !isUploadingProfileImage) {
-                    currentProfile?.let { saved ->
-                        profileFullName = saved.fullName
-                        profileUsername = saved.username.orEmpty()
-                        profileBio = saved.bio
-                        profileAvatarUrl = saved.avatarUrl.orEmpty()
-                    }
-                    activeSession?.let { session ->
-                        ProfileCustomizationApi.fetch(context, session) { result ->
-                            if (activeSession?.userId == session.userId && result.success) {
-                                profileCustomization = result.data
-                            }
-                        }
-                    }
-                    profileImageUploadStatus = ""
-                    showProfileDialog = false
+    ProfileDialogs(
+        showProfileDialog = showProfileDialog,
+        fullName = profileFullName,
+        username = profileUsername,
+        bio = profileBio,
+        avatarUrl = profileAvatarUrl,
+        customization = profileCustomization,
+        onCustomizationChange = { profileCustomization = it },
+        email = activeSession?.email.orEmpty(),
+        createdAt = currentProfile?.createdAt ?: "Loading...",
+        isSaving = isSavingProfile,
+        canSave = hasValidatedInternet(context),
+        onFullNameChange = { profileFullName = it },
+        onUsernameChange = { value -> profileUsername = value.filter { it.isLetterOrDigit() || it == '_' || it == '.' } },
+        onBioChange = { if (it.length <= 160) profileBio = it },
+        onAvatarUrlChange = { profileAvatarUrl = it },
+        isUploadingImage = isUploadingProfileImage,
+        imageUploadStatus = profileImageUploadStatus,
+        onPickImage = {
+            profileCropPurpose = "avatar"
+            profileImagePicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        },
+        onPickCoverImage = {
+            profileCropPurpose = "cover"
+            profileImagePicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        },
+        onDismissProfile = {
+            if (!isSavingProfile && !isUploadingProfileImage) {
+                currentProfile?.let { saved ->
+                    profileFullName = saved.fullName
+                    profileUsername = saved.username.orEmpty()
+                    profileBio = saved.bio
+                    profileAvatarUrl = saved.avatarUrl.orEmpty()
                 }
-            },
-            onSave = {
-                val session = activeSession ?: return@ProfileEditorDialog
-                isSavingProfile = true
-                SupabaseProfilesApi.saveProfile(
-                    context, session, profileFullName, profileUsername, profileBio, profileAvatarUrl
-                ) { profileResult ->
-                    if (activeSession?.userId != session.userId) return@saveProfile
-                    if (!profileResult.success || profileResult.data == null) {
-                        isSavingProfile = false
-                        Toast.makeText(context, "Profile update failed: " + profileResult.message, Toast.LENGTH_LONG).show()
-                        return@saveProfile
-                    }
-                    ProfileCustomizationApi.save(context, session, profileCustomization) { customizationResult ->
-                        if (activeSession?.userId != session.userId) return@save
-                        if (!customizationResult.success) {
-                            currentProfile = profileResult.data
-                            isSavingProfile = false
-                            Toast.makeText(
-                                context,
-                                "Profile details saved, but customization could not be saved: ${customizationResult.message}",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            return@save
+                activeSession?.let { session ->
+                    ProfileCustomizationApi.fetch(context, session) { result ->
+                        if (activeSession?.userId == session.userId && result.success) {
+                            profileCustomization = result.data
                         }
+                    }
+                }
+                profileImageUploadStatus = ""
+                showProfileDialog = false
+            }
+        },
+        onSaveProfile = {
+            val session = activeSession ?: return@ProfileDialogs
+            isSavingProfile = true
+            SupabaseProfilesApi.saveProfile(
+                context, session, profileFullName, profileUsername, profileBio, profileAvatarUrl
+            ) { profileResult ->
+                if (activeSession?.userId != session.userId) return@saveProfile
+                if (!profileResult.success || profileResult.data == null) {
+                    isSavingProfile = false
+                    Toast.makeText(context, "Profile update failed: " + profileResult.message, Toast.LENGTH_LONG).show()
+                    return@saveProfile
+                }
+                ProfileCustomizationApi.save(context, session, profileCustomization) { customizationResult ->
+                    if (activeSession?.userId != session.userId) return@save
+                    if (!customizationResult.success) {
                         currentProfile = profileResult.data
-                        profileCustomization = customizationResult.data
-                        showProfileDialog = false
-                        ImageKitProfileUploadApi.cleanup(session) { cleanupResult ->
-                            if (activeSession?.userId != session.userId) return@cleanup
-                            val message = if (cleanupResult.success) {
-                                "Profile updated successfully."
-                            } else {
-                                "Profile saved. Old image cleanup will retry after your next profile save."
-                            }
-                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                        }
                         isSavingProfile = false
+                        Toast.makeText(
+                            context,
+                            "Profile details saved, but customization could not be saved: ${customizationResult.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        return@save
                     }
-                }
-            }
-        )
-    }
-
-    if (showProfileCropDialog && profileCropUri != null) {
-        ProfileImageCropDialog(
-            imageUri = profileCropUri!!,
-            isCover = profileCropPurpose == "cover",
-            onDismiss = {
-                showProfileCropDialog = false
-                profileCropUri = null
-            },
-            onCropped = { croppedUri ->
-                showProfileCropDialog = false
-                profileCropUri = null
-                val session = activeSession
-                if (session == null || session.userId.isNullOrBlank()) {
-                    profileImageUploadStatus = "Please sign in again before uploading."
-                } else {
-                    isUploadingProfileImage = true
-                    profileImageUploadStatus = if (profileCropPurpose == "cover") {
-                        "Uploading cover photo..."
-                    } else {
-                        "Uploading profile picture..."
-                    }
-                    ImageKitProfileUploadApi.upload(context, session, croppedUri, profileCropPurpose) { uploadResult ->
-                        if (activeSession?.userId != session.userId) return@upload
-                        isUploadingProfileImage = false
-                        if (uploadResult.success && !uploadResult.url.isNullOrBlank()) {
-                            if (profileCropPurpose == "cover") {
-                                profileCustomization = profileCustomization.copy(coverUrl = uploadResult.url.orEmpty())
-                            } else {
-                                profileAvatarUrl = uploadResult.url.orEmpty()
-                            }
-                            profileImageUploadStatus = "Upload complete. Save Profile to apply the new photo."
+                    currentProfile = profileResult.data
+                    profileCustomization = customizationResult.data
+                    showProfileDialog = false
+                    ImageKitProfileUploadApi.cleanup(session) { cleanupResult ->
+                        if (activeSession?.userId != session.userId) return@cleanup
+                        val message = if (cleanupResult.success) {
+                            "Profile updated successfully."
                         } else {
-                            profileImageUploadStatus = "Upload failed: ${uploadResult.message}"
+                            "Profile saved. Old image cleanup will retry after your next profile save."
                         }
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
+                    isSavingProfile = false
+                }
+            }
+        },
+        showProfileCropDialog = showProfileCropDialog,
+        profileCropUri = profileCropUri,
+        profileCropPurpose = profileCropPurpose,
+        onDismissCrop = {
+            showProfileCropDialog = false
+            profileCropUri = null
+        },
+        onCropped = { croppedUri ->
+            showProfileCropDialog = false
+            profileCropUri = null
+            val session = activeSession
+            if (session == null || session.userId.isNullOrBlank()) {
+                profileImageUploadStatus = "Please sign in again before uploading."
+            } else {
+                isUploadingProfileImage = true
+                profileImageUploadStatus = if (profileCropPurpose == "cover") {
+                    "Uploading cover photo..."
+                } else {
+                    "Uploading profile picture..."
+                }
+                ImageKitProfileUploadApi.upload(context, session, croppedUri, profileCropPurpose) { uploadResult ->
+                    if (activeSession?.userId != session.userId) return@upload
+                    isUploadingProfileImage = false
+                    if (uploadResult.success && !uploadResult.url.isNullOrBlank()) {
+                        if (profileCropPurpose == "cover") {
+                            profileCustomization = profileCustomization.copy(coverUrl = uploadResult.url.orEmpty())
+                        } else {
+                            profileAvatarUrl = uploadResult.url.orEmpty()
+                        }
+                        profileImageUploadStatus = "Upload complete. Save Profile to apply the new photo."
+                    } else {
+                        profileImageUploadStatus = "Upload failed: ${uploadResult.message}"
                     }
                 }
             }
-        )
-    }
+        }
+    )
 
     if (showUpdateDialog && updateMetadata != null) {
         UpdatePromptDialog(
