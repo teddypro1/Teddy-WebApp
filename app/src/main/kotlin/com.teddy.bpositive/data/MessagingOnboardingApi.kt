@@ -8,7 +8,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-/** Atomically claims the one-time Admin suggestion for an account with no chat history. */
+/** Reads the verified Admin identity and current first-chat suggestion state atomically. */
 object MessagingOnboardingApi {
     private val client = OkHttpClient()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -16,6 +16,7 @@ object MessagingOnboardingApi {
 
     data class Result(
         val success: Boolean,
+        val adminUserId: String? = null,
         val shouldShowSuggestion: Boolean = false,
         val message: String = ""
     )
@@ -33,7 +34,7 @@ object MessagingOnboardingApi {
             Thread {
                 val result = try {
                     val request = Request.Builder()
-                        .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/claim_new_user_admin_contact_suggestion")
+                        .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/claim_admin_contact_suggestion")
                         .addHeader("apikey", SupabaseConfig.API_KEY)
                         .addHeader("Authorization", "Bearer ${activeSession.accessToken}")
                         .addHeader("Accept", "application/json")
@@ -49,10 +50,18 @@ object MessagingOnboardingApi {
                                 "Could not check the Admin suggestion. HTTP ${response.code}"
                             })
                         } else {
-                            Result(
-                                success = true,
-                                shouldShowSuggestion = body.trim().equals("true", ignoreCase = true)
-                            )
+                            val payload = runCatching { JSONObject(body) }.getOrNull()
+                            val adminId = payload?.optString("admin_user_id")
+                                ?.takeIf { it.isNotBlank() && it != "null" }
+                            if (adminId == null) {
+                                Result(false, message = "The verified Admin identity is unavailable.")
+                            } else {
+                                Result(
+                                    success = true,
+                                    adminUserId = adminId,
+                                    shouldShowSuggestion = payload?.optBoolean("should_show_suggestion", false) ?: false
+                                )
+                            }
                         }
                     }
                 } catch (error: Exception) {
@@ -78,5 +87,34 @@ object MessagingOnboardingApi {
         }
 
         send(session, false)
+    }
+
+    /** Persists an explicit dismiss/open action so the card stays available until acted on. */
+    fun dismissAdminContactSuggestion(
+        session: SupabaseSessionManager.Session,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        if (session.userId.isNullOrBlank()) {
+            onResult(false)
+            return
+        }
+
+        Thread {
+            val success = try {
+                val request = Request.Builder()
+                    .url("${SupabaseConfig.BASE_URL}/rest/v1/rpc/dismiss_admin_contact_suggestion")
+                    .addHeader("apikey", SupabaseConfig.API_KEY)
+                    .addHeader("Authorization", "Bearer ${session.accessToken}")
+                    .addHeader("Accept", "application/json")
+                    .post("{}".toRequestBody(jsonType))
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    response.isSuccessful && response.body?.string()?.trim()?.equals("true", true) == true
+                }
+            } catch (_: Exception) {
+                false
+            }
+            mainHandler.post { onResult(success) }
+        }.start()
     }
 }

@@ -153,14 +153,19 @@ fun MessagingHomeScreen(
     var isSearchScreenOpen by remember(session.userId) { mutableStateOf(false) }
     var selectedSearchFilter by remember(session.userId) { mutableStateOf("All") }
     var showSuggestedAdminContact by remember(session.userId) { mutableStateOf(false) }
+    var suggestedAdminUserId by remember(session.userId) { mutableStateOf<String?>(null) }
 
-    androidx.compose.runtime.LaunchedEffect(session.userId, verifiedAdminUserId) {
-        val adminId = verifiedAdminUserId
-        if (!adminId.isNullOrBlank() && adminId != session.userId) {
-            com.teddy.bpositive.data.MessagingOnboardingApi.claimAdminContactSuggestion(session) { result ->
-                if (result.success && result.shouldShowSuggestion) {
-                    showSuggestedAdminContact = true
-                }
+    // Resolve the verified Admin identity and eligibility in one server RPC.
+    // The suggestion remains visible on later visits until the user dismisses or opens it.
+    androidx.compose.runtime.LaunchedEffect(session.userId) {
+        com.teddy.bpositive.data.MessagingOnboardingApi.claimAdminContactSuggestion(session) { result ->
+            if (result.success) {
+                val adminId = result.adminUserId
+                suggestedAdminUserId = adminId
+                showSuggestedAdminContact = result.shouldShowSuggestion &&
+                    !adminId.isNullOrBlank() && adminId != session.userId
+            } else {
+                android.util.Log.w("TeddyMessaging", "Admin suggestion check failed: ${result.message}")
             }
         }
     }
@@ -270,15 +275,19 @@ fun MessagingHomeScreen(
                     status = conversationStatus,
                     currentUserId = session.userId,
                     verifiedAdminUserId = verifiedAdminUserId,
-                    suggestedAdminUserId = verifiedAdminUserId,
+                    suggestedAdminUserId = suggestedAdminUserId,
                     showSuggestedAdminContact = showSuggestedAdminContact &&
                         !isLoadingConversations &&
-                        conversations.none { it.otherUserId == verifiedAdminUserId },
+                        conversations.none { it.otherUserId == suggestedAdminUserId },
                     onSuggestedAdminClick = { adminId ->
                         showSuggestedAdminContact = false
+                        com.teddy.bpositive.data.MessagingOnboardingApi.dismissAdminContactSuggestion(session)
                         onSuggestedAdminClick(adminId)
                     },
-                    onDismissSuggestedAdmin = { showSuggestedAdminContact = false },
+                    onDismissSuggestedAdmin = {
+                        showSuggestedAdminContact = false
+                        com.teddy.bpositive.data.MessagingOnboardingApi.dismissAdminContactSuggestion(session)
+                    },
                     onStartFirstChat = onFindPeople,
                     onConversationClick = onConversationClick
                 )

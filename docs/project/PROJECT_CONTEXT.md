@@ -2870,3 +2870,31 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Live database check confirmed RLS enabled, SECURITY INVOKER mode, authenticated-only function execution, INSERT-only owner-scoped table access, and no anon function execution. Supabase security advisor no longer reports this new function/table; remaining warnings are pre-existing functions and leaked-password protection.
 - Android CodeAssist Pull → Build and on-device first-visit/dismiss/open/second-device checks are pending user confirmation. Do not claim Android compilation or device behavior is verified until the user reports it.
 
+
+
+## 82. Suggested Admin Contact — RPC/RLS and repeat-visit reliability fix (2026-12-09)
+
+### Root cause found and corrected
+- The earlier claim RPC used `INSERT ... ON CONFLICT (user_id) DO NOTHING` as a SECURITY INVOKER against a deliberately INSERT-only RLS table. PostgreSQL's conflict-check path was rejected by the table's RLS policy, so the app never received a successful claim. A direct authenticated SQL reproduction confirmed the failure.
+- The original Android screen also depended on a separately loaded verified Admin ID before it would even call the claim RPC. The revised flow resolves the verified Admin ID and eligibility together in one authenticated RPC, removing that timing/dependency gate.
+- The claim helper now runs in the non-exposed `messaging_private` schema as SECURITY DEFINER, with an empty search_path, no parameters, and an explicit `auth.uid()` requirement. The public RPC remains SECURITY INVOKER and authenticated-only.
+- The private helper checks the signed-in account's complete conversation membership history (including inactive memberships), obtains the single verified Admin ID, and creates the user's claim row. It returns the suggestion while the account has no conversation history and has not explicitly dismissed/opened the card.
+- Added `dismissed_at` and an authenticated-only dismiss RPC. The card remains eligible to reappear if the user leaves and returns to Chat List before acting; dismissing or opening it persists across devices. Existing conversation history still prevents display.
+- The table remains private to users: authenticated clients have no table SELECT or UPDATE privilege/policy. Private helpers are scoped to `auth.uid()`; public wrappers use SECURITY INVOKER. No message, encryption, conversation, or footer behavior changed.
+
+### Android changes
+- `MessagingOnboardingApi` calls the combined claim RPC and parses both `admin_user_id` and `should_show_suggestion`; it also persists dismiss/open actions.
+- `MessagingHomeScreen` no longer waits for MainActivity's separate verified-Admin-ID lookup. It uses the identity returned by the claim RPC and logs claim failures for diagnostics.
+- The card remains in the existing ConversationList LazyColumn, hidden if the Admin conversation already exists. The existing EncryptionFooter remains unchanged at the end of the list.
+
+### Live Supabase migrations applied and verified
+- `20261209100229_admin_contact_suggestion_rpc_returns_verified_admin_identity`
+- `20261209100242_grant_conflict_target_column_select_for_admin_suggestion_claim` (temporary diagnostic privilege; later revoked)
+- `20261209100324_fix_admin_suggestion_claim_insert_only_rls_conflict_handling`
+- `20261209100357_persist_admin_contact_suggestion_until_user_dismisses`
+- A rollback-only authenticated-role test verified: first visit shows, re-entry still shows, dismiss succeeds, post-dismiss is hidden, and accounts with existing conversation history are hidden.
+- Post-test privilege check confirms authenticated has no SELECT/UPDATE access to the claim table, authenticated can execute the public RPCs, and anon cannot. Security advisor reports no new suggestion-function/table issue; remaining warnings are pre-existing.
+
+### Validation gate
+- Live database logic and permissions: verified.
+- Android CodeAssist Pull → Build and on-device display/dismiss/open/re-entry testing: pending user confirmation. Do not claim the Android build or device behavior is verified until the user reports it.
