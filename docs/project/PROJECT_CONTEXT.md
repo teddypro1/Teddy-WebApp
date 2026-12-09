@@ -1215,7 +1215,7 @@ Build grouping may be adjusted to reduce repeated CodeAssist build cycles, but e
 ## 18.9 Messaging Build 02 — Navigation and UI foundation (USER-CONFIRMED BUILD SUCCESSFUL)
 
 - Added a dedicated **Chats** destination to the existing bottom navigation. The destination is named `Messages` internally to keep routing explicit.
-- Added `app/src/main/kotlin/com.teddy.bpositive/ui/screens/MessagingScreens.kt` with:
+- Added `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/MessagingScreens.kt` with:
   - Messaging conversation-list landing UI and empty state.
   - Search-field visual placeholder (not connected to search yet).
   - Reusable one-to-one chat-screen UI shell with participant header, message area and composer callback; it is not connected to a backend or a conversation route yet.
@@ -1284,7 +1284,7 @@ Build grouping may be adjusted to reduce repeated CodeAssist build cycles, but e
   - Inserts/reactivates both memberships in the same database transaction and returns the existing or newly created conversation UUID.
   - Verified EXECUTE: authenticated=true, anon=false, PUBLIC=false.
 - No database migration was needed. Build 01 already provides the required RPC, membership table, uniqueness constraint and RLS model. No production rows, schema, policies, Realtime settings, billing or plan settings were changed.
-- Added `app/src/main/kotlin/com.teddy.bpositive/data/DirectConversationApi.kt`: authenticated RPC call with access-token refresh retry and response/error handling.
+- Added `app/src/main/kotlin/com.teddy.bpositive/data/messaging/DirectConversationApi.kt`: authenticated RPC call with access-token refresh retry and response/error handling.
 - Updated `MainActivity.kt`: selecting **Start chat** now calls the RPC; on success it opens the existing one-to-one Chat screen with the selected user's name and username. Returning from Chat goes back to Messages. The composer remains a UI shell; actual message sending is Build 05.
 - Source commits:
   - `b398a1067b68836a9ee7217a6c34aebb0e3742ed` — add direct conversation creation API.
@@ -1758,7 +1758,7 @@ User reviewed the standalone CodeAssist Live Preview against the original WhatsA
 ### UI Step 06 — New Chat FAB integrated into Messages screen (2026-11-27)
 
 User asked for a commit that would make the refined New Chat FAB visible in the actual app screen, not only in its isolated Live Preview. Inspection confirmed the component was not yet called by the Messages screen; the screen still used its older Material 3 plus-only FAB.
-- Updated `app/src/main/kotlin/com.teddy.bpositive/ui/screens/MessagingScreens.kt` only: replaced the old generic plus FAB in `MessagingHomeScreen` with `ChatListFloatingActions(modifier = Modifier.fillMaxSize(), onNewChatClick = onFindPeople)`.
+- Updated `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/MessagingScreens.kt` only: replaced the old generic plus FAB in `MessagingHomeScreen` with `ChatListFloatingActions(modifier = Modifier.fillMaxSize(), onNewChatClick = onFindPeople)`.
 - Added the import for `ChatListFloatingActions` and removed the now-unused Material3 `FloatingActionButton` import.
 - This preserves the existing New Chat action: tapping the custom FAB still calls the existing `onFindPeople` callback. No new navigation/data behavior was introduced.
 - The custom FAB component remains in `chatlist/ChatListFloatingActions.kt` with 40dp size, 9dp corner radius, 3dp shadow, 12dp end/bottom inset and Canvas-drawn chat-bubble-plus icon. No Meta AI FAB.
@@ -2085,7 +2085,7 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 ## 25. Chat List Header-to-Search spacing refinement (2026-11-27)
 
 - Compared the current Chat List layout against the user's WhatsApp screenshots. The explicit 8dp Spacer between `ChatListHeader()` and `ChatListSearchBar()` was creating an unnecessary vertical gap.
-- Removed only that 8dp Spacer in `app/src/main/kotlin/com.teddy.bpositive/ui/screens/MessagingScreens.kt`, placing the search bar immediately after the 56dp header.
+- Removed only that 8dp Spacer in `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/MessagingScreens.kt`, placing the search bar immediately after the 56dp header.
 - Preserved the search bar's 46dp height, horizontal 9dp inset, internal icon/text spacing, and the existing 8dp gap below the search bar before the conversation list.
 - Chat Screen Header and both header heights remain unchanged at 56dp. No other UI component, navigation, data flow or backend code was modified.
 - Source commit: `f546e928f424fed014a7913145c280772df2a955`.
@@ -2598,7 +2598,7 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 
 ## 68. New Chat screen redesign — Claude HTML reference ported (2026-12-07; CodeAssist Build pending)
 
-- Replaced the existing `MessagingUserSearchScreen` presentation in `app/src/main/kotlin/com.teddy.bpositive/ui/screens/MessagingScreens.kt` with the user's approved Claude HTML/CSS design direction: deep-green gradient hero, back control, “New chat” heading/subtitle, floating username search field, results heading/count pill, rounded user cards, green Message actions, mint informational tip and fixed privacy footer.
+- Replaced the existing `MessagingUserSearchScreen` presentation in `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/MessagingScreens.kt` with the user's approved Claude HTML/CSS design direction: deep-green gradient hero, back control, “New chat” heading/subtitle, floating username search field, results heading/count pill, rounded user cards, green Message actions, mint informational tip and fixed privacy footer.
 - Reused existing `ic_arrow_back.xml` and the four new user-created resources: `ic_search.xml`, `ic_chat_bubble.xml`, `ic_info.xml`, and `ic_lock.xml`.
 - Real Supabase user search remains in place. The screen searches by username automatically after a 350 ms debounce (minimum two characters), filters the displayed results to the current query, supports the keyboard Search action, and avoids overlapping requests. Existing private conversation creation and navigation remain connected to the Message action.
 - Real profile avatars are shown when available; initials are used as fallback. No fake/demo user profiles or invented online indicators are shown.
@@ -2623,7 +2623,7 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Build status: not yet verified by the user; Pull → Build is pending.
 
 ## Claude Premium New Chat screen integration — latest
-- Added `app/src/main/kotlin/com.teddy.bpositive/ui/screens/MessagingUserSearchScreenPremium.kt` based on the user-uploaded `MessagingUserSearchScreenPremium.kt` source.
+- Added `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/MessagingUserSearchScreenPremium.kt` based on the user-uploaded `MessagingUserSearchScreenPremium.kt` source.
 - Replaced the former `MessagingUserSearchScreen` implementation in `MessagingScreens.kt`; the existing MainActivity call and callback parameters remain unchanged.
 - Reused project drawable resources for the icons: `ic_arrow_back.xml` and `ic_search.xml`. The hand-drawn Canvas back/search glyphs from the uploaded source were not used.
 - Added `enableEdgeToEdge()` before `setContent`. The premium screen ignores Scaffold top content padding, applies only bottom padding, and uses `statusBarsPadding()` inside the gradient hero so the hero draws behind the transparent status bar while its controls remain below the system icons.
@@ -2937,3 +2937,18 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - In the successful Admin identity branch, Kotlin has already smart-cast `payload` to non-null because a non-null `adminId` can only be derived from a non-null payload. The `optBoolean` default remains `false`; behavior is unchanged.
 - No API/RPC, request, session, database, Supabase schema, migration, RLS policy, Edge Function, or UI behavior was changed.
 - Android CodeAssist Pull → Build is pending user confirmation.
+
+## 87. Home and Messaging Source Tree Organization (2026-12-09; CodeAssist Build pending)
+
+### Home Screen audit
+- The Home UI is already isolated in `ui/screens/HomeScreen.kt`; it contains the Home presentation and navigation callback only.
+- No dedicated Home-only backend/API implementation exists. Notes loading, persistence and cloud synchronization belong to the existing Notes/data architecture and are not Home-specific. No duplicate Home source file was created.
+
+### Messaging source organization
+- Grouped Messaging-specific data/API/repository/storage/realtime/outbox/notification classes under `app/src/main/kotlin/com.teddy.bpositive/data/messaging/`.
+- Grouped the two top-level Messaging screen files under `app/src/main/kotlin/com.teddy.bpositive/ui/screens/messaging/`; the existing `chat/` and `chatlist/` subfolders remain intact.
+- Moved the Messaging transport unit test under `app/src/test/kotlin/com.teddy.bpositive/data/messaging/`.
+- The existing `app/messaging/`, `messaging/domain/`, and `ui/screens/messaging/chat/` / `chatlist/` structures remain in place.
+- This is a source-path organization only: Kotlin package declarations, class/function names, call sites, Android manifest class names, API/RPC calls, runtime behavior, UI, database, Supabase schema/migrations/RLS and Edge Functions are unchanged.
+- Shared app-wide FCM token registration and general notification-topic preferences remain in `data/`; they are not exclusively owned by the Messaging feature.
+- CodeAssist Pull → Build and Messaging regression verification are pending user confirmation.
