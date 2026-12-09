@@ -2929,3 +2929,11 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Added the missing `androidx.compose.runtime.Composable` import to `ui/system/AppSystemBarEffects.kt`. The subsequent composable-context errors were cascading from this unresolved annotation.
 - These are compile-scope/import corrections only. No runtime behavior, app feature, Messaging logic, Supabase/backend code, schema, migration, RLS policy, or Edge Function is intentionally changed.
 - User-reported CodeAssist compiler errors are the basis for this correction. Android CodeAssist Pull → Build is pending user confirmation; do not claim the errors are resolved in a successful build until the user confirms.
+
+## 86. MessagingOnboardingApi Kotlin Warning Cleanup (2026-12-09; CodeAssist Build pending)
+
+- User confirmed the preceding refactor compile fixes now Build successfully and reported one Kotlin warning in `MessagingOnboardingApi.kt` at the `should_show_suggestion` parsing line.
+- Removed the unnecessary safe call and Elvis fallback: `payload?.optBoolean("should_show_suggestion", false) ?: false` is now `payload.optBoolean("should_show_suggestion", false)`.
+- In the successful Admin identity branch, Kotlin has already smart-cast `payload` to non-null because a non-null `adminId` can only be derived from a non-null payload. The `optBoolean` default remains `false`; behavior is unchanged.
+- No API/RPC, request, session, database, Supabase schema, migration, RLS policy, Edge Function, or UI behavior was changed.
+- Android CodeAssist Pull → Build is pending user confirmation.
