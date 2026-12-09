@@ -1,10 +1,5 @@
 package com.teddy.bpositive.ui.screens
-import androidx.compose.ui.tooling.preview.Preview
-import com.teddy.bpositive.ui.theme.TeddyAppTheme
 
-import com.teddy.bpositive.data.SupabaseProfilesApi
-import com.teddy.bpositive.ui.components.ProfileInfoRow
-import com.teddy.bpositive.ui.components.VerifiedName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,11 +11,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.teddy.bpositive.data.SupabaseProfilesApi
+import com.teddy.bpositive.ui.components.VerifiedName
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 @Composable
 fun ProfilePage(
@@ -31,179 +34,150 @@ fun ProfilePage(
     verifiedAdminUserId: String? = null,
     onEdit: () -> Unit
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val horizontalPadding = if (maxWidth < 360.dp) 14.dp else 18.dp
-        val topInset = contentPadding.calculateTopPadding()
-        val bottomInset = contentPadding.calculateBottomPadding()
+    val isVerifiedAdmin = profile?.id != null && profile.id == verifiedAdminUserId
+    val displayName = profile?.fullName?.ifBlank { "Your Name" } ?: "Loading profile..."
+    val username = profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Username not set"
+    val initial = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "T"
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-        ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(
+            start = 16.dp, end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 12.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(154.dp).clip(RoundedCornerShape(28.dp))
+                    .background(Brush.linearGradient(listOf(
+                        MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.tertiary,
+                        MaterialTheme.colorScheme.primaryContainer
+                    )))
+            ) {
+                Box(Modifier.align(Alignment.TopEnd).padding(20.dp).size(92.dp)
+                    .clip(CircleShape).background(Color.White.copy(alpha = 0.10f)))
+                Text(
+                    "YOUR SPACE",
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 18.dp),
+                    color = Color.White.copy(alpha = 0.88f),
+                    style = MaterialTheme.typography.labelMedium,
+                    letterSpacing = 2.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
                 Column(
-                    modifier = Modifier
-                        .widthIn(max = 640.dp)
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .padding(
-                    start = horizontalPadding,
-                    top = topInset + 22.dp,
-                    end = horizontalPadding,
-                    bottom = bottomInset + 22.dp
-                ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(22.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(104.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                        modifier = Modifier.size(112.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer).padding(4.dp).clip(CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            profile?.fullName?.trim()?.firstOrNull()?.uppercase() ?: "👤",
-                            fontSize = 38.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Text(initial, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontSize = 38.sp, fontWeight = FontWeight.Bold)
                         profile?.avatarUrl?.takeIf { it.isNotBlank() }?.let { avatar ->
-                            AsyncImage(
-                                model = avatar,
-                                contentDescription = "Profile picture",
-                                modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
+                            AsyncImage(model = avatar, contentDescription = "Profile picture",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                         }
                     }
-
                     Spacer(Modifier.height(14.dp))
                     VerifiedName(
-                        name = profile?.fullName?.ifBlank { "Your Name" } ?: "Loading profile...",
-                        isVerified = profile?.id != null && profile.id == verifiedAdminUserId,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        badgeSize = 25.dp,
-                        badgeSpacing = 5.dp
+                        name = displayName, isVerified = isVerifiedAdmin, fontSize = 23.sp,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
+                        badgeSize = 25.dp, badgeSpacing = 5.dp
                     )
+                    Text(username, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Username not set",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 14.sp
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        email,
+                        profile?.bio?.takeIf { it.isNotBlank() } ?: "Add a short introduction about yourself.",
+                        modifier = Modifier.padding(top = 12.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
-                        softWrap = true
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 21.sp
                     )
-                    if (!profile?.bio.isNullOrBlank()) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            profile.bio.orEmpty(),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            softWrap = true
-                        )
-                    }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(20.dp))
                     Button(
-                        onClick = onEdit,
-                        enabled = canEdit,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text(if (canEdit) "Edit Profile" else "Profile editing requires internet")
+                        onClick = onEdit, enabled = canEdit && profile != null,
+                        modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)
+                    ) { Text("Edit profile", fontWeight = FontWeight.SemiBold) }
+                    if (!canEdit) {
+                        Text("Connect to the internet to edit your profile.",
+                            modifier = Modifier.padding(top = 8.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
 
-            Text("Personal Information", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("PERSONAL DETAILS", color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
 
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    ProfileInfoRow(
-                        "Full Name",
-                        profile?.fullName.orEmpty(),
-                        isVerified = profile?.id != null && profile.id == verifiedAdminUserId
-                    )
+            Card(
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+                    ProfileDetailRow("Full name", profile?.fullName.orEmpty().ifBlank { "Not set" }, isVerifiedAdmin)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ProfileInfoRow(
-                        "Username",
-                        profile?.username?.let { "@$it" }.orEmpty().ifBlank { "Not set" }
-                    )
+                    ProfileDetailRow("Username", profile?.username?.let { "@$it" }.orEmpty().ifBlank { "Not set" })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ProfileInfoRow("Email", email)
+                    ProfileDetailRow("Email address", email.ifBlank { "Unavailable" })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ProfileInfoRow(
-                        "Account Created",
-                        profile?.createdAt.orEmpty().ifBlank { "Unavailable" }
-                    )
+                    ProfileDetailRow("Member since", formatProfileDate(profile?.createdAt))
                 }
             }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f))
+            ) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("✦", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text("Make it yours", fontWeight = FontWeight.SemiBold)
+                        Text("Keep your name, photo and introduction up to date.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
     }
 }
 
-@Preview(showBackground = true, name = "Profile Page")
 @Composable
-private fun ProfilePagePreview() {
-    TeddyAppTheme(darkMode = false) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-                Column(
-                    Modifier.fillMaxWidth().padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        Modifier.size(104.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("P", fontSize = 38.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text("Preview User", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("@preview_user", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text("preview@example.com", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                    Spacer(Modifier.height(10.dp))
-                    Text("A sample profile for Compose Preview.", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Spacer(Modifier.height(18.dp))
-                    Button(onClick = {}, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                        Text("Edit Profile")
-                    }
-                }
-            }
-            Text("Personal Information", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ProfileInfoRow("Full Name", "Preview User")
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ProfileInfoRow("Username", "@preview_user")
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ProfileInfoRow("Email", "preview@example.com")
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ProfileInfoRow("Account Created", "01 Nov 2026")
-                }
-            }
+private fun ProfileDetailRow(label: String, value: String, verified: Boolean = false) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+        if (verified) {
+            VerifiedName(name = value, isVerified = true, fontSize = 15.sp,
+                fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface,
+                badgeSize = 20.dp, badgeSpacing = 3.dp)
+        } else {
+            Text(value, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+private fun formatProfileDate(value: String?): String {
+    if (value.isNullOrBlank()) return "Unavailable"
+    return try {
+        SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+            .format(java.util.Date.from(java.time.Instant.parse(value)))
+    } catch (_: Exception) {
+        value.substringBefore("T").ifBlank { "Unavailable" }
     }
 }
