@@ -137,6 +137,7 @@ fun MessagingHomeScreen(
     onSearchScreenVisibilityChange: (Boolean) -> Unit = {},
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {},
     onUnreadCountChange: (Int) -> Unit = {},
+    onSuggestedAdminClick: (String) -> Unit = {},
     verifiedAdminUserId: String? = null
 ) {
     val initialConversationCache = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
@@ -151,6 +152,18 @@ fun MessagingHomeScreen(
     var conversationSearchQuery by remember(session.userId) { mutableStateOf("") }
     var isSearchScreenOpen by remember(session.userId) { mutableStateOf(false) }
     var selectedSearchFilter by remember(session.userId) { mutableStateOf("All") }
+    var showSuggestedAdminContact by remember(session.userId) { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(session.userId, verifiedAdminUserId) {
+        val adminId = verifiedAdminUserId
+        if (!adminId.isNullOrBlank() && adminId != session.userId) {
+            com.teddy.bpositive.data.MessagingOnboardingApi.claimAdminContactSuggestion(session) { result ->
+                if (result.success && result.shouldShowSuggestion) {
+                    showSuggestedAdminContact = true
+                }
+            }
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(conversations) {
         onUnreadCountChange(conversations.sumOf { it.unreadCount.coerceAtLeast(0) })
@@ -257,6 +270,14 @@ fun MessagingHomeScreen(
                     status = conversationStatus,
                     currentUserId = session.userId,
                     verifiedAdminUserId = verifiedAdminUserId,
+                    suggestedAdminUserId = verifiedAdminUserId,
+                    showSuggestedAdminContact = showSuggestedAdminContact &&
+                        conversations.none { it.otherUserId == verifiedAdminUserId },
+                    onSuggestedAdminClick = { adminId ->
+                        showSuggestedAdminContact = false
+                        onSuggestedAdminClick(adminId)
+                    },
+                    onDismissSuggestedAdmin = { showSuggestedAdminContact = false },
                     onStartFirstChat = onFindPeople,
                     onConversationClick = onConversationClick
                 )
