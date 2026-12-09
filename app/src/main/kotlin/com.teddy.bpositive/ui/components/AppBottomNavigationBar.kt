@@ -44,6 +44,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teddy.bpositive.R
+import com.teddy.bpositive.ui.theme.PlusJakartaSans
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
 
 private data class AppNavTab(
@@ -202,6 +203,7 @@ private fun RowScope.DockItem(
             Text(
                 text = tab.label,
                 color = labelTint,
+                fontFamily = PlusJakartaSans,
                 fontSize = 9.5.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
