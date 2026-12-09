@@ -2843,3 +2843,28 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Scope is limited to `MessagingUserSearchScreenPremium.kt`; Chat List, Chat Screen, navigation, and other profile-picture surfaces are unchanged.
 - Android CodeAssist Pull → Build and device verification are pending user confirmation.
 
+## 81. First-Visit Suggested Admin Contact in Chat List (2026-12-09)
+
+### Chat List UI
+- Added a compact Suggested Contact — Admin Account card with a soft emerald surface, subtle border, verified-name badge, initial avatar, Message affordance, and dismiss control.
+- The card is rendered as an item inside the existing ConversationList LazyColumn, before conversation rows/empty state. It scrolls with the same list and does not overlay the FAB or replace the existing Chat List layout.
+- Selecting the card uses the existing canonical DirectConversationApi.createOrGet flow and opens the verified Admin conversation. The card is hidden if the Admin conversation is already present.
+- The existing EncryptionFooter and its wording/layout are unchanged. It remains at the end of the same LazyColumn, after the suggested item and conversation content; no encryption capability or end-to-end encryption claim was added.
+
+### One-time eligibility and persistence
+- Added public.messaging_admin_suggestion_views, keyed by user_id, with RLS enabled and no direct client table privileges.
+- Added authenticated-only public.claim_new_user_admin_contact_suggestion(); it uses the signed-in user identity, checks profiles.created_at >= 2026-12-09 00:00:00+00, and atomically records the first claim. The function is SECURITY DEFINER with an empty search path, explicit schema-qualified references, and execute revoked from PUBLIC/anon.
+- Existing profile rows in the live project predate 2026-12-09 UTC, so existing accounts are not eligible. The claim row is server-side and shared across devices; a dismissed or opened suggestion does not return on another device.
+- Migration applied to Supabase project axklmzuepqcbxsbxvtdn: 20261209091059_messaging_new_user_admin_contact_suggestion.
+- Source migration: supabase/migrations/20261209091059_messaging_new_user_admin_contact_suggestion.sql.
+
+### Source files
+- Added MessagingOnboardingApi.kt for the authenticated claim RPC.
+- Added SuggestedAdminContactCard.kt for the compact Chat List card.
+- Updated ConversationListItem.kt, MessagingScreens.kt, and MainActivity.kt to render the card and open the verified Admin conversation.
+- No change to existing conversation/message tables, message encryption/cache implementation, message sending, read receipts, navigation destinations, or the New Chat search flow.
+
+### Verification
+- Live database check confirmed RLS enabled, authenticated users have no direct table privileges, authenticated users can execute the claim function, and anon users cannot.
+- Android CodeAssist Pull → Build and on-device first-visit/dismiss/open/second-device checks are pending user confirmation. Do not claim Android compilation or device behavior is verified until the user reports it.
+
