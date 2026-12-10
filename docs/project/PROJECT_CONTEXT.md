@@ -2998,3 +2998,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Initials are shown immediately when no nonblank avatar URL exists, and are restored if image loading fails. The result-card dimensions, rounded-square crop, search behavior, profile data mapping, and other UI remain unchanged.
 - Scope is limited to `MessagingUserSearchScreenPremium.kt` and this documentation entry. No API, backend, Supabase, migration, RLS, navigation, Chat List, or Chat Screen changes.
 - Cloud validation is triggered by this commit's `[cloud-build]` marker. Record the GitHub Actions Android Cloud Build result separately; a successful cloud APK build does not replace user-run CodeAssist/device verification.
+
+
+## 91. Find User Avatar Image Rendering Correction (2026-12-10)
+
+- Follow-up to Section 90 after device testing: the first painter-state implementation prevented the initials flash but the user reported that profile images no longer rendered in Find User results; only the per-user pink/gradient square remained visible.
+- Restored Coil `AsyncImage` for the actual image request and rendering path. The gradient remains visible while the request is loading; initials are not rendered during loading. If no nonblank avatar URL exists, initials appear immediately; if the image request fails, initials appear as fallback.
+- The `AsyncImage` state callback tracks only request failure; the normal Coil image composable remains responsible for displaying a successful image.
+- Scope remains limited to `MessagingUserSearchScreenPremium.kt` and this project context entry. No API, backend, Supabase, database, migration, RLS, navigation, Chat List, or Chat Screen changes.
+- A new opt-in Android Cloud Build is triggered by the commit's `[cloud-build]` marker. Record its actual result separately; successful compilation does not by itself confirm device image loading.

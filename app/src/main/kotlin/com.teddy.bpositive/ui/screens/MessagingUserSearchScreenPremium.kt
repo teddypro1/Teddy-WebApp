@@ -71,9 +71,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.teddy.bpositive.R
 import com.teddy.bpositive.data.UserSearchApi
+import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
-import coil.compose.rememberAsyncImagePainter
-import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -562,29 +561,27 @@ private fun PremiumPersonCard(
                     fontWeight = FontWeight.ExtraBold
                 )
             } else {
-                // Keep the gradient visible while loading; never flash initials before the image.
-                val avatarPainter = rememberAsyncImagePainter(model = avatarUrl)
-                when (avatarPainter.state) {
-                    is AsyncImagePainter.State.Success -> {
-                        Image(
-                            painter = avatarPainter,
-                            contentDescription = "${profile.fullName}'s profile picture",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(19.dp))
-                        )
+                // Use AsyncImage's normal Coil request/render pipeline. Keep the gradient
+                // visible during loading, and show initials only if the request fails.
+                var avatarLoadFailed by remember(avatarUrl) { mutableStateOf(false) }
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = "${profile.fullName}'s profile picture",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(19.dp)),
+                    onState = { state ->
+                        avatarLoadFailed = state is AsyncImagePainter.State.Error
                     }
-                    is AsyncImagePainter.State.Error -> {
-                        // Preserve the fallback if the saved image cannot be loaded.
-                        Text(
-                            initials,
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                    else -> Unit
+                )
+                if (avatarLoadFailed) {
+                    Text(
+                        initials,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
             }
         }
