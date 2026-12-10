@@ -176,7 +176,7 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - Added `MessagingRepository.acceptRealtimeMessage(...)` to validate the event's conversation/message fields and merge the Realtime row directly into the initialized in-memory conversation cache.
 - Merge continues to use the stable `client_message_id`, so the sender's optimistic pending bubble is reconciled with the canonical server row without duplicates.
 - The active screen receives the cache update through its existing observer; encrypted SQLite persistence continues through the existing background persistence executor.
-- The Realtime subscription now invokes the direct-row callback for `messages` INSERT events and schedules only the existing targeted receipt reconciliation for that message.
+- The Realtime subscription now invokes the direct-row callback for `messages` INSERT events. Receipt state is applied directly from the subsequent `message_receipts` Realtime row; accepted message INSERTs no longer trigger a redundant receipt REST read.
 - If the event is incomplete or the conversation cache has not initialized, the existing authoritative history refresh remains as a safe fallback.
 
 ### Compatibility / scope
@@ -204,3 +204,10 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 ### Verification boundary
 - Database inspection confirms the recent receipt rows exist and have `delivered_at`; the newest inspected row had no `read_at` yet, so it was delivered but not yet seen at inspection time.
 - Source is committed. Android compilation and two-device runtime verification are still required; do not claim that the UI fix is device-verified until the new Cloud Build is installed and tested.
+
+
+### Final send/receipt path refinement
+- After the authenticated `send_message` RPC returns its canonical server ID, publish the monotonic SENT/DELIVERED/READ cache snapshot to Compose immediately. Encrypted SQLite acknowledgement/preview reconciliation continues afterward on the serialized persistence executor.
+- Duplicate `messages` INSERT rows now merge into the existing cached message and preserve its current receipt counters/status instead of resetting it to SENT.
+- For an accepted message INSERT, do not issue a follow-up receipt GET. The recipient's receipt INSERT/UPDATE is the independent Realtime source of delivery/seen progress; only an unavailable cache or incomplete event uses the fallback fetch.
+- This keeps the foreground path to: optimistic local bubble → server RPC acknowledgement → direct receipt event → cache/UI update, without the previous avoidable receipt read after each new message.
