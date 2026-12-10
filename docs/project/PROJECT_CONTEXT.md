@@ -2950,3 +2950,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Manual `workflow_dispatch` always runs the Debug APK build regardless of commit message.
 - This is an isolated workflow trigger change plus documentation. The CodeAssist native build configuration, `app/module.toml`, `.platform/`, Android source, backend and Supabase files are unchanged.
 - Verification: workflow configuration and documentation were committed; the Android Cloud Build itself remains unverified until a run completes and uploads its APK artifact.
+
+
+## 88. Kotlin 2.3 Cloud Build DSL Compatibility Fix (2026-12-10)
+
+- The first manual Android Cloud Build attempt reached Gradle project configuration but failed while compiling `cloud-build/build.gradle.kts`: Kotlin 2.3.0 rejects the deprecated `kotlinOptions { jvmTarget = "17" }` DSL.
+- Replaced that configuration with the supported Kotlin compiler options DSL: `kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }`, importing `org.jetbrains.kotlin.gradle.dsl.JvmTarget`.
+- Java source/target compatibility remains Java 17. Kotlin bytecode target remains JVM 17.
+- This is limited to the isolated `cloud-build/` Gradle adapter and this project context record. CodeAssist native configuration, app source, backend, Supabase, migrations, and production signing remain unchanged.
+- The fix is pushed with the opt-in `[cloud-build]` commit marker. A new Actions run is expected to validate the adapter; do not claim Android compilation/APK success until that run completes successfully and uploads its artifact.
