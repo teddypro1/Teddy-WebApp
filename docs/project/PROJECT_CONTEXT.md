@@ -3096,3 +3096,19 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - The owner must perform the GitHub UI-only publishing steps because the connected GitHub actions available here do not expose Release deletion/creation or release-asset upload: delete the old v1.0.0 and v1.0.1 Releases (including their tags), create a new Release tagged `v1.0.1`, and upload the extracted APK renamed to `app-release.apk`.
 - Keep root `update.json` unchanged until the new release asset is publicly available. Then update its SHA-256 to the verified APK checksum above, keep the existing version fields and `minimumSupportedVersionCode` unchanged, and verify the public download URL before considering publication complete.
 - No APK was published, no Release/tag was deleted or created, and no update metadata was changed by this audit. No application source, backend, Supabase, database, migration, RLS, signing configuration, or workflow was changed.
+
+
+## 16. 2026-12-10 — v1.0.1 Production Release finalized and device-tested
+
+- GitHub Release: https://github.com/teddypro1/Teddy-WebApp/releases/tag/v1.0.1
+- Asset: `TeddyWebAppCloudBuild-release.apk`; size **11,382,263 bytes**.
+- Version: `1.0.1`; VersionCode: `2`; application ID: `com.teddy.bpositive`.
+- APK download URL: https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.1/TeddyWebAppCloudBuild-release.apk
+- Verified APK SHA-256: `7569b8f50c8a61462fa3240d126ad798d2ceac9dc4033db13eb964085021ae82`.
+- Production signing certificate SHA-256 fingerprint: `78:AD:2D:DC:C3:53:CB:A0:0B:42:A1:13:F8:BA:F2:50:4D:CE:BE:95:43:6E:ED:90:76:72:C6:2F:E8:FB:60:D7`.
+- Previous CodeAssist signing certificate fingerprint: `45:B6:DB:7D:B8:58:F8:16:0E:6B:74:D0:9C:23:42:E1:07:AD:C5:86:D0:82:9D:EE:35:E2:4B:B6:52:8D:BA:48`. These certificates differ. Existing installs signed with the previous key cannot update in place; uninstall the old app before installing this release. Uninstalling may remove local app data.
+- User tested the Production release on two phones and reported successful operation. A phone with the old-signed app did not receive an in-app update; this is expected Android signing-certificate mismatch behavior, not a failure of the new release.
+- Live `update.json` now points to the exact APK asset URL and verified SHA-256 above. `minimumSupportedVersionCode` remains `1`.
+- Metadata correction commit: `58516838982e1cfc29caa06f7c6b4d908ebd9945`.
+- Detailed release and signing record: [Release History](../history/RELEASE_HISTORY.md).
+- Never store keystore files, private keys, passwords or signing secrets in documentation.
