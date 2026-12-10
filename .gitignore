@@ -53,3 +53,6 @@ key.properties
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Temporary Firebase config copied into the isolated cloud-build workspace at runtime
+/cloud-build/google-services.json

@@ -2929,3 +2929,14 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Added the missing `androidx.compose.runtime.Composable` import to `ui/system/AppSystemBarEffects.kt`. The subsequent composable-context errors were cascading from this unresolved annotation.
 - These are compile-scope/import corrections only. No runtime behavior, app feature, Messaging logic, Supabase/backend code, schema, migration, RLS policy, or Edge Function is intentionally changed.
 - User-reported CodeAssist compiler errors are the basis for this correction. Android CodeAssist Pull → Build is pending user confirmation; do not claim the errors are resolved in a successful build until the user confirms.
+
+## 86. Isolated GitHub Actions Android Cloud Build (2026-12-10; first run pending)
+
+- Added a separate Gradle adapter under `cloud-build/`. It reads the existing Android source sets and resources from `app/src/`; it does not modify or replace CodeAssist's native workspace configuration.
+- Added `.github/workflows/android-cloud-build.yml`, which runs only on manual `workflow_dispatch` from GitHub Actions. A push to `main` does not automatically start this build.
+- Initial target is Debug APK only. The workflow uses Java 17, Android SDK 36, Gradle 8.13, Android Gradle Plugin 8.13.0, Kotlin/Compose compiler plugin 2.3.0, and Google Services plugin 4.4.4.
+- Cloud adapter configuration mirrors the currently tracked `app/module.toml` namespace, application ID, SDK levels, version, Compose/BuildConfig flags, source-set locations and declared dependency versions.
+- The workflow copies the already tracked `app/google-services.json` into the ignored `cloud-build/` working directory during the runner job. The duplicate is not committed.
+- Debug uses the runner's default debug signing. The production release keystore, passwords, Release signing, GitHub Releases, app source behavior, Supabase configuration, migrations, and Edge Functions are not part of this setup.
+- Build output is uploaded as a GitHub Actions artifact for 7 days. The artifact is not a published Release.
+- **Verification status:** the workflow and isolated Gradle adapter are committed, but the first GitHub Actions run has not yet been executed/verified. The adapter is experimental until the first Debug APK build completes successfully. If it fails, fix the cloud adapter first; preserve the CodeAssist-native build configuration.

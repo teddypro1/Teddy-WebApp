@@ -8,15 +8,26 @@
 4. Update the source and the relevant documentation together.
 5. Review the diff for accidental credentials, generated files, local IDE state and unrelated formatting changes.
 6. Commit the intended source changes to the established `main` branch.
-7. In CodeAssist 3.48.2, use **Source Control → Pull**, then **Build**.
-8. Test the affected feature on a device and report Build and runtime results separately.
+7. Use GitHub Actions → **Android Cloud Build** → **Run workflow** to build the Debug APK in the cloud.
+8. Download the APK artifact and test it on the device. Report Cloud Build and runtime results separately.
 
 ## CodeAssist project notes
 
-- The Android module is configured through `app/module.toml`.
+- The Android module remains configured through `app/module.toml` and the native CodeAssist workspace in `.platform/`.
 - Keep the durable CodeAssist project metadata in `.platform/` when it is required by the workspace.
 - Do not commit machine-local caches, local history, SDK paths, local properties, signing material or generated build output.
-- Do not replace the CodeAssist workflow with assumed Gradle commands or add an unverified build pipeline. Reassess the module configuration before introducing CI.
+- The Cloud Build adapter lives only in `cloud-build/`; it must not replace or rewrite CodeAssist's native configuration.
+- If a cloud build issue occurs, first inspect and adjust the isolated adapter. Do not change the app module configuration merely to satisfy CI unless the user separately approves that change.
+
+## Cloud Build workflow
+
+- `.github/workflows/android-cloud-build.yml` is manually dispatched; pushing to `main` does not automatically start an Android build.
+- The workflow builds a Debug APK only, using Java 17, Android SDK 36 and the isolated Gradle project in `cloud-build/`.
+- The adapter points to the existing source/resource directories under `app/src/` and mirrors the tracked `app/module.toml` settings and dependencies.
+- The workflow copies `app/google-services.json` into the ignored `cloud-build/` working directory at runtime. No signing secrets are needed for Debug.
+- The production Release signing key is not used, stored or uploaded. Release APK generation and GitHub Releases remain separate, explicitly approved tasks.
+- A successful workflow proves cloud compilation for that commit; device behavior still requires installation and testing.
+- The first workflow run is the compatibility check. Until it completes successfully, treat the Gradle adapter as experimental and do not claim Cloud Build is verified.
 
 ## Testing expectations
 
@@ -41,4 +52,4 @@ Dependabot checks GitHub Actions dependencies weekly and opens reviewable pull r
 
 A lightweight GitHub Actions workflow runs `scripts/check_repo_hygiene.py` on pushes to `main`, pull requests targeting `main`, and manual dispatch. It checks for selected high-confidence committed credential patterns, tracked local IDE history/signing files, required ignore rules and basic canonical migration inventory hygiene.
 
-This workflow does **not** compile the Android module, run Android instrumentation tests, parse/execute SQL migrations, or verify deployed Supabase configuration. The Android Build and device regression cycle remains in CodeAssist.
+This workflow does **not** compile the Android module, run Android instrumentation tests, parse/execute SQL migrations, or verify deployed Supabase configuration. Android Debug APK compilation is handled by the separate manual Cloud Build workflow described above.
