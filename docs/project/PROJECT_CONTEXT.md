@@ -3031,3 +3031,26 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - **Required one-time owner action before the next Cloud Build:** create a dedicated non-production Debug keystore (never reuse the production Release keystore), encode the complete JKS file as one-line Base64, then add the four values under GitHub repository **Settings → Secrets and variables → Actions → New repository secret** using the exact names above. Keep the JKS and passwords private; never commit or paste them into chat. The Base64 secret must represent the exact same JKS file for every subsequent run.
 - GitHub connector access available during this change cannot create or update Actions Secrets because GitHub's sensitive Secrets API is not supported. Therefore the workflow/code wiring can be committed, but persistent signing is not operational until the owner completes the four secret entries. After saving them, run **Actions → Android Cloud Build → Run workflow** on `main`.
 - This change affects only `.github/workflows/android-cloud-build.yml`, `cloud-build/build.gradle.kts`, and this documentation. It does not change CodeAssist's signing configuration, production Release signing, app source, backend, Supabase, database, migrations, or RLS.
+
+
+## 94. Signing Key Inventory and Release Distribution Plan (2026-12-10)
+
+### Cloud Debug signing
+- The Android Cloud Build uses a dedicated persistent Cloud Debug keystore, separate from all production signing credentials.
+- The keystore is supplied to GitHub Actions through repository Actions Secrets. Secret names and workflow wiring are documented in Section 93; secret values and keystore bytes must never be recorded in this document or committed.
+- The user has added the required secrets and reports that a Cloud Debug APK built successfully and installed. The user also reports that a later Cloud Debug APK installed as an update without uninstalling the earlier Cloud Debug APK. This confirms consistent signing identity across those Cloud Debug runs, based on user-reported installation results.
+- CodeAssist-local Debug APKs and Cloud Debug APKs use different signing identities; they cannot update one another in place.
+
+### Production Release upload key
+- A separate Production Release keystore has been created locally by the user: `teddy-production-release.jks`, with alias `teddy-production-upload`.
+- The user reports backing up the JKS keystore, its Base64 text backup, and the public certificate PEM to Mega.
+- These are owner-held backups only. No Production Release signing configuration has been added to the repository or Android Cloud Build workflow yet.
+- The Production Release key must remain separate from the Cloud Debug key. Never commit the JKS, Base64 backup, passwords, private-key material, or other signing secrets to GitHub.
+- The PEM file is the public certificate; it does not contain the private key. The JKS and Base64 backup are confidential and must remain private.
+- The current distribution plan is to publish signed APKs through GitHub Releases when the user is ready. Google Play Store publication is deferred; the key has not been registered or configured for a Play Console release as part of this work.
+- Before the first production-signed APK is distributed, inspect and explicitly configure the Release signing path and verify signing compatibility with the intended update lineage. Do not change the existing Debug signing path while doing so.
+- No Release APK has been built or published as part of creating or backing up this key.
+
+### Documentation safety
+- This public project context may record key purpose, separation, non-secret filenames/alias, backup status, workflow status, and intended distribution channel.
+- Never record passwords, Base64 contents, private-key data, secret values, or copies of the keystore in this document, source control, workflow logs, or chat.
