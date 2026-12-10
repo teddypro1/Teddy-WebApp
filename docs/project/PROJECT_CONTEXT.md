@@ -3251,3 +3251,10 @@ After the user says the Release has been published:
 - Added a 250 ms event debounce to coalesce bursts and moved the 45-second missed-event reconciliation to the app-level effect. Returning from an active chat immediately displays the latest cache and performs one targeted reconciliation.
 - No message send/outbox, receipt state machine, message-screen Realtime, RPC, database schema/publication, RLS, or UI redesign change.
 - Commit requests the Debug Cloud Build. Build and two-device runtime verification status must be recorded separately; successful compilation does not prove live Realtime behavior.
+
+
+## 24. 2026-12-10 — App-scoped Chat List synchronization build correction
+
+- The first Debug Cloud Build for Section 23 caught compile-time issues before APK assembly: the app root needed the MessagingHomeRepository import, and the app-level effect used delegated rememberUpdatedState values without importing the Compose getValue delegate.
+- Corrected the app-root import and accessed rememberUpdatedState values explicitly through State.value, avoiding a delegate dependency.
+- A fresh Debug Cloud Build is required for this correction. Do not mark the implementation build-verified or device-verified until the new run and two-device test complete.

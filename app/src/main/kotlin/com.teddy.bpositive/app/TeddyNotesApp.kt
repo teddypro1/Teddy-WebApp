@@ -46,6 +46,7 @@ import com.teddy.bpositive.data.FcmTokenManager
 import com.teddy.bpositive.data.FcmTokenRepository
 import com.teddy.bpositive.data.ImageKitProfileUploadApi
 import com.teddy.bpositive.data.InboxRepository
+import com.teddy.bpositive.data.MessagingHomeRepository
 import com.teddy.bpositive.data.LocalNotesStorage.loadNotes
 import com.teddy.bpositive.data.LocalNotesStorage.saveNotes
 import com.teddy.bpositive.data.NoteSyncRepository

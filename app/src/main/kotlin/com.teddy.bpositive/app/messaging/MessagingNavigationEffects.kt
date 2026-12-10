@@ -32,19 +32,19 @@ fun MessagingNavigationEffects(
     ) -> Unit,
     onClearPendingNotification: (ChatNotificationRoute) -> Unit
 ) {
-    val latestUserId by androidx.compose.runtime.rememberUpdatedState(currentUserId)
-    val latestUnreadCountChange by androidx.compose.runtime.rememberUpdatedState(onUnreadCountChange)
-    val latestConversationListRefresh by androidx.compose.runtime.rememberUpdatedState(onConversationListRefresh)
+    val latestUserId = androidx.compose.runtime.rememberUpdatedState(currentUserId)
+    val latestUnreadCountChange = androidx.compose.runtime.rememberUpdatedState(onUnreadCountChange)
+    val latestConversationListRefresh = androidx.compose.runtime.rememberUpdatedState(onConversationListRefresh)
 
     fun refreshConversationSummaries(currentSession: SupabaseSessionManager.Session) {
         MessagingHomeRepository.loadConversations(context, currentSession) { result ->
-            if (latestUserId != currentSession.userId || !result.success) return@loadConversations
-            latestUnreadCountChange(
+            if (latestUserId.value != currentSession.userId || !result.success) return@loadConversations
+            latestUnreadCountChange.value(
                 result.conversations.sumOf { it.unreadCount.coerceAtLeast(0) }
             )
             // loadConversations updates the shared in-memory + encrypted disk cache first.
             // The screen observes this token and renders that cache without another REST call.
-            latestConversationListRefresh()
+            latestConversationListRefresh.value()
         }
     }
 
@@ -53,7 +53,7 @@ fun MessagingNavigationEffects(
     DisposableEffect(session?.userId, session?.accessToken) {
         val currentSession = session
         if (currentSession == null) {
-            latestUnreadCountChange(0)
+            latestUnreadCountChange.value(0)
             onDispose { }
         } else {
             val subscription = MessagingHomeRealtimeSubscription(currentSession) {
