@@ -72,7 +72,6 @@ import androidx.core.view.WindowCompat
 import com.teddy.bpositive.R
 import com.teddy.bpositive.data.UserSearchApi
 import coil.compose.AsyncImage
-import coil.compose.AsyncImagePainter
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -561,28 +560,22 @@ private fun PremiumPersonCard(
                     fontWeight = FontWeight.ExtraBold
                 )
             } else {
-                // Use AsyncImage's normal Coil request/render pipeline. Keep the gradient
-                // visible during loading, and show initials only if the request fails.
-                var avatarLoadFailed by remember(avatarUrl) { mutableStateOf(false) }
+                // Preserve the original, proven Coil AsyncImage path. Keep initials
+                // underneath as a fallback while the image request loads or fails.
+                Text(
+                    initials,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
                 AsyncImage(
                     model = avatarUrl,
                     contentDescription = "${profile.fullName}'s profile picture",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(19.dp)),
-                    onState = { state ->
-                        avatarLoadFailed = state is AsyncImagePainter.State.Error
-                    }
+                        .clip(RoundedCornerShape(19.dp))
                 )
-                if (avatarLoadFailed) {
-                    Text(
-                        initials,
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

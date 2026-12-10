@@ -3007,3 +3007,15 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - The `AsyncImage` state callback tracks only request failure; the normal Coil image composable remains responsible for displaying a successful image.
 - Scope remains limited to `MessagingUserSearchScreenPremium.kt` and this project context entry. No API, backend, Supabase, database, migration, RLS, navigation, Chat List, or Chat Screen changes.
 - A new opt-in Android Cloud Build is triggered by the commit's `[cloud-build]` marker. Record its actual result separately; successful compilation does not by itself confirm device image loading.
+
+
+## 92. Find User Avatar Rendering Regression Follow-up (2026-12-10)
+
+- Investigation compared the original working implementation at commit `468ced33daa05804fc0bda1970a08af563c91eba`, the painter-state change at `0fe8fd15526db8dba5f5e93028f724389ba8dc53`, and the latest `AsyncImage` restoration at `45c2035dacc0aea61c8457d98bfdf0c8d76f363b`.
+- The user reports the original implementation displayed the first-search avatar in approximately 0.4–0.6 seconds, while the recent implementation takes 4–5 seconds on the first search and is instant on subsequent searches. This is user-reported runtime behavior, not a measured benchmark.
+- The current callback-based error-state layer is unnecessary for image rendering and differs from the original known-good path. Restored the original simple Coil `AsyncImage` composable and initials-under-image fallback in `MessagingUserSearchScreenPremium.kt`. No explicit painter-state observation or extra state callback remains.
+- This change is a targeted rollback to the original rendering behavior; actual improvement must still be verified by the user on-device after installing the new APK.
+- Signing-key investigation: `.github/workflows/android-cloud-build.yml` currently builds Debug using the runner's default ephemeral debug keystore. The Cloud Build adapter has no signing configuration. `app/module.toml` defines a named release signing config, but does not expose the CodeAssist Debug keystore. The CodeAssist-local debug keystore is not present in the repository and cannot be inferred or retrieved from GitHub source.
+- Therefore, Cloud Build signing-key parity with CodeAssist cannot safely be configured until the user securely supplies the existing CodeAssist Debug keystore through an approved secret mechanism. Do not generate or commit a public/reproducible keystore, do not use or expose production release signing credentials, and do not claim signing-key parity is fixed. The current Cloud Build continues using runner-default Debug signing.
+- Scope: avatar rendering source plus this documentation entry only. No backend, Supabase, database, migrations, RLS, API, release signing, or production behavior changes.
+- Cloud build validation for this source commit is recorded separately after the workflow completes.
