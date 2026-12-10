@@ -306,7 +306,7 @@ object MessagingLocalStore {
                     userId,
                     message.conversationId,
                     clientMessageId,
-                    MessageDeliveryStatus.SENT,
+                    acceptedState.status,
                     serverMessageId
                 )
             }.onFailure {
