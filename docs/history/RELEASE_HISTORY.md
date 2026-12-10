@@ -88,3 +88,29 @@ Never request, expose, commit or upload the keystore password, keystore file, si
 - The replacement should use tag `v1.0.1` and upload the extracted APK with asset filename `app-release.apk`, matching the established download URL in `update.json`.
 - Owner-side GitHub UI actions remain pending: delete both old Releases and their tags, create a new `v1.0.1` Release, and upload the replacement APK as `app-release.apk`. Do not change `update.json` until the new release asset is publicly available and its download URL is verified; the existing metadata remains pointed at the still-existing old release until that point.
 - The new APK checksum above is verified from the extracted APK file. The artifact ZIP checksum is a different value and must never be placed in `update.json`.
+
+
+## 2026-12-10 — v1.0.1 published with the Production signing certificate (LIVE RELEASE VERIFIED)
+
+This section is the authoritative final state and supersedes the earlier “Production-signed v1.0.1 replacement preparation” note above.
+
+- The owner deleted the previous Releases/tags and published a fresh GitHub Release at tag `v1.0.1`.
+- Live Release: https://github.com/teddypro1/Teddy-WebApp/releases/tag/v1.0.1
+- Release title: `Teddy B Positive v1.0.1`; published 2026-12-10.
+- Uploaded asset filename: `TeddyWebAppCloudBuild-release.apk`.
+- Verified asset size: **11,382,263 bytes**.
+- Verified APK SHA-256: `7569b8f50c8a61462fa3240d126ad798d2ceac9dc4033db13eb964085021ae82`.
+- Verified download URL: https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.1/TeddyWebAppCloudBuild-release.apk
+- Verified package metadata: application ID `com.teddy.bpositive`, VersionName `1.0.1`, VersionCode `2`.
+- Production signing certificate SHA-256 fingerprint: `78:AD:2D:DC:C3:53:CB:A0:0B:42:A1:13:F8:BA:F2:50:4D:CE:BE:95:43:6E:ED:90:76:72:C6:2F:E8:FB:60:D7`. This is public certificate fingerprint metadata only; never record or expose the private key or keystore credentials.
+- The earlier CodeAssist signing certificate fingerprint was `45:B6:DB:7D:B8:58:F8:16:0E:6B:74:D0:9C:23:42:E1:07:AD:C5:86:D0:82:9D:EE:35:E2:4B:B6:52:8D:BA:48`. The certificates differ, so an APK signed with the previous certificate cannot be updated in place by this Production-signed APK.
+- Installation guidance: uninstall the old-signed app, then install the new APK. Uninstalling may delete locally stored app data; communicate this before users proceed.
+- Owner tested the release on two phones and reported that it works well. The old-signed installation on another phone did not receive an in-app update; this is expected because Android rejects an update whose signing certificate does not match.
+- Live `main/update.json` was corrected and verified to advertise this exact asset URL and APK SHA-256. `minimumSupportedVersionCode` remains `1`; no forced-update policy change was made.
+- Metadata correction commit: `58516838982e1cfc29caa06f7c6b4d908ebd9945` — “Fix v1.0.1 in-app update APK URL and SHA-256”.
+- Current update metadata URL: https://raw.githubusercontent.com/teddypro1/Teddy-WebApp/main/update.json
+
+Verification notes:
+- GitHub Release API reported the asset digest as `sha256:7569b8f50c8a61462fa3240d126ad798d2ceac9dc4033db13eb964085021ae82` and the exact asset size above.
+- The public `update.json` was fetched from main and its `downloadUrl` and `sha256` matched the Release asset.
+- User device testing is user-reported; no additional automated end-to-end installation test is implied.
