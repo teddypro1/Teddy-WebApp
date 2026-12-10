@@ -184,3 +184,23 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - Existing offline outbox, stable idempotency key, encrypted cache and receipt state machine remain in place.
 - Source commits: `d48583ff139f07cde05474e195fb8aa3ebc97aed`, `c6d7845d0ffa0f770185339abd5cf4321a92c051`, `032451914f69c4edc28b34c4c7754b7bb27d82b6`, `a4dc3f6f82de0a82138a358dba34a73486a18fc2`, `bc290e3e66b8d6126645e3be902e2dfd452fbc25`.
 - CodeAssist Build, two-phone foreground latency test, offline outbox regression and background notification regression are **pending**. Do not claim the fix is device-verified until the owner confirms.
+
+
+## 2026-12-10 — Realtime receipt and scroll reconciliation hardening
+
+### Findings
+- Recent live database rows show that the server is creating recipient receipt rows and setting `delivered_at`; the observed sender-side clock therefore can be a stale client state rather than proof that the message was never delivered.
+- The previous client path treated every receipt event as an invalidation and performed another authenticated REST read after a 75 ms debounce. This delayed the tick update and left a window for acknowledgement/receipt races.
+- The chat scroll effect was keyed to `messages.size`. Replacing an optimistic local row with its canonical server ID does not change that size, and direct Realtime insertion did not set the explicit auto-scroll flag.
+
+### Changes
+- Apply a `message_receipts` Realtime row directly to the in-memory message snapshot and notify the existing Compose observer. A REST receipt read remains a fallback only when the message row is not yet available.
+- Buffer a bounded number of early receipt rows by canonical message ID. Consume them when the matching message INSERT or send acknowledgement arrives, so an early receipt cannot be lost before local/server ID reconciliation.
+- Preserve the newest cached delivery snapshot when the outbox send acknowledgement arrives. The server-accepted transition is monotonic and must not replace an already observed DELIVERED/READ state with stale SENT state.
+- Keep the local encrypted outbox and server `send_message` idempotency key unchanged. The local conversation preview follows the accepted monotonic status.
+- Key the reverse-layout scroll effect to the newest message row identity rather than list size. New rows and optimistic-to-server ID replacement now trigger a bottom scroll when the view is already at/near the bottom; explicit user sends continue to request a scroll.
+- No visual redesign, navigation change, schema/migration/RLS change, RPC change, Edge Function change, or notification-contract change.
+
+### Verification boundary
+- Database inspection confirms the recent receipt rows exist and have `delivered_at`; the newest inspected row had no `read_at` yet, so it was delivered but not yet seen at inspection time.
+- Source is committed. Android compilation and two-device runtime verification are still required; do not claim that the UI fix is device-verified until the new Cloud Build is installed and tested.
