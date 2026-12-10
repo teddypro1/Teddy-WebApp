@@ -82,6 +82,10 @@ jobs:
           echo "Persistent Cloud Debug keystore validated."
 
       - name: Assemble Debug APK
+        env:
+          CLOUD_DEBUG_STORE_PASSWORD: ${{ secrets.CLOUD_DEBUG_STORE_PASSWORD }}
+          CLOUD_DEBUG_KEY_ALIAS: ${{ secrets.CLOUD_DEBUG_KEY_ALIAS }}
+          CLOUD_DEBUG_KEY_PASSWORD: ${{ secrets.CLOUD_DEBUG_KEY_PASSWORD }}
         run: gradle --no-daemon --stacktrace -p cloud-build assembleDebug
 
       - name: Upload Debug APK

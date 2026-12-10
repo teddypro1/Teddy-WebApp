@@ -72,18 +72,8 @@ android {
         }
     }
 
-    signingConfigs {
-        create("cloudDebug") {
-            storeFile = rootProject.file("cloud-debug.jks")
-            storePassword = providers.environmentVariable("CLOUD_DEBUG_STORE_PASSWORD").orNull
-            keyAlias = providers.environmentVariable("CLOUD_DEBUG_KEY_ALIAS").orNull
-            keyPassword = providers.environmentVariable("CLOUD_DEBUG_KEY_PASSWORD").orNull
-        }
-    }
-
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("cloudDebug")
             isDebuggable = true
             isMinifyEnabled = false
             isShrinkResources = false
