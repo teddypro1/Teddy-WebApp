@@ -267,7 +267,17 @@ object MessagingRepository {
         messages: List<Message>
     ) {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return
-        val ordered = messages.distinctBy { it.clientMessageId ?: it.id }
+        val reconciled = messages.map { message ->
+            val earlyReceipt = synchronized(pendingRealtimeReceipts) {
+                pendingRealtimeReceipts.remove(message.id)
+            }
+            if (earlyReceipt != null && message.senderId == userId) {
+                applyRealtimeReceipt(message, earlyReceipt)
+            } else {
+                message
+            }
+        }
+        val ordered = reconciled.distinctBy { it.clientMessageId ?: it.id }
             .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
         val cacheKey = "$userId|$conversationId"
         if (messageCache[cacheKey] == ordered) return
