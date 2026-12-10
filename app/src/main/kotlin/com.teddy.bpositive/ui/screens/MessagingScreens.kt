@@ -660,6 +660,7 @@ fun MessagingChatScreen(
             },
             onReceiptReceived = { record ->
                 com.teddy.bpositive.data.MessagingRepository.acceptRealtimeReceipt(
+                    context = context,
                     session = session,
                     conversationId = conversationId,
                     record = record
