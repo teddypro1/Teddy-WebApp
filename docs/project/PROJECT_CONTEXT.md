@@ -3131,9 +3131,17 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Follow-up to Section 17 after the owner tested the Cloud Build and reported that sender bubbles still showed the animated pending clock, and new incoming messages did not always scroll into view.
 - Live database inspection showed recent messages with one recipient receipt row and `delivered_at` populated. The newest inspected message had `read_at` still null: it was delivered but had not yet been marked seen at inspection time. This points to sender-side UI reconciliation as a separate issue from database receipt creation.
 - Realtime `message_receipts` rows are now applied directly to the active in-memory message cache; a targeted REST read is retained only as fallback when the matching message is not yet cached.
-- Early receipt events are buffered by canonical server message ID and consumed by a later message INSERT or send acknowledgement. Outbox acknowledgement now merges with the latest cached delivery snapshot, preventing stale SENT state from downgrading DELIVERED/READ.
+- Early receipt events are buffered by canonical server message ID and consumed by a later message INSERT, send acknowledgement, or any later message-cache snapshot. Outbox acknowledgement now merges with the latest cached delivery snapshot, preventing stale SENT state from downgrading DELIVERED/READ.
 - Reverse-layout chat auto-scroll is keyed to the newest message identity rather than only the number of messages. This covers optimistic-to-server ID replacement as well as newly received messages, while preserving target-message navigation and the existing UI layout.
 - Local encrypted outbox, stable `client_message_id`, existing RPC, RLS, Realtime channel authorization, notification contract, and all UI styling remain unchanged. No Supabase schema or backend migration was made.
 - Source commits: `f19cfe895666fa725436afa5e9dc2aa1a464e045`, `22c8ec8121584ab7dcc94427e99529f2c5e5830c`, `21c64729153c9f8cc91dd979a8008e79e893293a`, `65c31115c9c1c2a58df549729be21ba3b127f66c`, `4d3bf69c9640bf29086ec11fac3d9bb340d630e9`, `623dc555d5392bf8616acab1986b502820622ce4`.
 - Build/device verification is pending. Required two-phone checks: sender clock changes to delivered tick promptly; recipient open chat changes sender tick to seen/read; incoming messages scroll into view; duplicate prevention; offline send/reconnect; history and unrelated UI regression.
 - Detailed implementation notes: [Messaging Architecture](../messaging/MESSAGING_ARCHITECTURE.md).
+
+
+## 19. 2026-12-10 — Receipt hydration race closure
+
+- Extended the bounded early-Realtime-receipt handoff so any later message-cache snapshot can consume a receipt by canonical server message ID, including the initial history/cache hydration path. This closes the case where a receipt arrives before the matching message is loaded and no subsequent live INSERT/ACK is observed.
+- No transport, database, schema, UI styling, or notification changes.
+- Source commit: `6c5b1eed3a003d1fa1364897158b0ac1b1bc43f4`.
+- Latest Cloud Build must include this commit; device verification remains pending.
