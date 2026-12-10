@@ -21,6 +21,7 @@ class MessagingRealtimeSubscription(
     private val session: SupabaseSessionManager.Session,
     private val conversationId: String,
     private val onMessagesChanged: () -> Unit,
+    private val onMessageReceived: (JSONObject) -> Boolean = { false },
     private val otherUserId: String? = null,
     private val onPresenceChanged: () -> Unit = {},
     private val onTypingChanged: (String, Boolean) -> Unit = { _, _ -> },
@@ -181,6 +182,20 @@ class MessagingRealtimeSubscription(
                             val data = message.optJSONObject("payload")?.optJSONObject("data")
                             val table = data?.optString("table").orEmpty()
                             when (table) {
+                                "messages" -> {
+                                    val record = data?.optJSONObject("record")
+                                        ?: data?.optJSONObject("new")
+                                    val accepted = record != null &&
+                                        runCatching { onMessageReceived(record) }.getOrDefault(false)
+                                    if (accepted) {
+                                        val messageId = record?.optString("id").orEmpty()
+                                        if (messageId.isNotBlank()) scheduleReceiptRefresh(messageId)
+                                    } else {
+                                        // Keep the established authoritative fetch as a safe
+                                        // fallback until the conversation cache is initialized.
+                                        scheduleMessageRefresh()
+                                    }
+                                }
                                 "user_presence" -> handler.post {
                                     if (!stopped) onPresenceChanged()
                                 }
