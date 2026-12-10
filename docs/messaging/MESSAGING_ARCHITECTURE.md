@@ -203,7 +203,7 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 
 ### Verification boundary
 - Database inspection confirms the recent receipt rows exist and have `delivered_at`; the newest inspected row had no `read_at` yet, so it was delivered but not yet seen at inspection time.
-- Source is committed. Android compilation and two-device runtime verification are still required; do not claim that the UI fix is device-verified until the new Cloud Build is installed and tested.
+- Source is committed. Android Cloud Build run `48530682342` completed successfully and uploaded the Debug APK artifact. Two-device runtime verification is still required; do not claim the UI fix is device-verified until the artifact is installed and tested.
 
 
 ### Final send/receipt path refinement
