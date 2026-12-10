@@ -142,6 +142,64 @@ object MessagingRepository {
         return true
     }
 
+    /**
+     * Applies a message_receipts UPDATE directly from its Realtime row.
+     * The direct-chat schema has one recipient row per outgoing message, so a
+     * receipt event is enough to advance the local aggregate without a follow-up
+     * REST read. Unknown rows fall back to the existing authoritative refresh.
+     */
+    fun acceptRealtimeReceipt(
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        record: JSONObject
+    ): Boolean {
+        val userId = session.userId?.takeIf { it.isNotBlank() } ?: return false
+        if (record.optString("conversation_id") != conversationId) return false
+        val messageId = record.optString("message_id")
+        if (messageId.isBlank()) return false
+
+        val current = inMemoryCachedMessages(userId, conversationId) ?: return false
+        var matched = false
+        val delivered = record.hasReceiptTimestamp("delivered_at")
+        val read = record.hasReceiptTimestamp("read_at")
+        val updated = current.map { message ->
+            if (message.id != messageId) return@map message
+            matched = true
+            // Incoming-message receipts are not shown as outgoing ticks on this device.
+            if (message.senderId != userId) return@map message
+            if (!delivered && !read) return@map message
+
+            val recipientCount = maxOf(1, message.recipientCount)
+            val next = MessageDeliveryStateMachine.transition(
+                current = MessageDeliverySnapshot(
+                    status = message.deliveryStatus,
+                    recipientCount = message.recipientCount,
+                    deliveredCount = message.deliveredCount,
+                    readCount = message.readCount
+                ),
+                event = MessageDeliveryEvent.ReceiptsObserved(
+                    recipientCount = recipientCount,
+                    deliveredCount = if (delivered || read) maxOf(1, message.deliveredCount) else message.deliveredCount,
+                    readCount = if (read) maxOf(1, message.readCount) else message.readCount
+                )
+            )
+            message.copy(
+                recipientCount = next.recipientCount,
+                deliveredCount = next.deliveredCount,
+                readCount = next.readCount,
+                deliveryStatus = next.status
+            )
+        }
+        if (!matched) return false
+        cacheMessages(
+            context.applicationContext,
+            userId,
+            conversationId,
+            updated
+        )
+        return true
+    }
+
     @Synchronized
     fun cachedMessages(
         context: Context,
@@ -577,7 +635,23 @@ object MessagingRepository {
                                     serverMessageId
                                 )
                                 val current = inMemoryCachedMessages(userId, queued.conversationId).orEmpty()
-                                val acknowledged = queued.copy(id = serverMessageId, deliveryStatus = MessageDeliveryStatus.SENT)
+                                // Realtime can deliver a receipt before the send RPC callback.
+                                // Reconcile against the newest cached row so the late ACK never
+                                // downgrades DELIVERED/READ back to SENT.
+                                val latest = current.firstOrNull { it.clientMessageId == clientId } ?: queued
+                                val acceptedState = MessageDeliveryStateMachine.transition(
+                                    current = MessageDeliverySnapshot(
+                                        status = latest.deliveryStatus,
+                                        recipientCount = latest.recipientCount,
+                                        deliveredCount = latest.deliveredCount,
+                                        readCount = latest.readCount
+                                    ),
+                                    event = MessageDeliveryEvent.ServerAccepted
+                                )
+                                val acknowledged = latest.copy(
+                                    id = serverMessageId,
+                                    deliveryStatus = acceptedState.status
+                                )
                                 cacheMessages(context.applicationContext, userId, queued.conversationId,
                                     mergeMessages(current + acknowledged))
                                 mainHandler.post { syncAt(index + 1) }
