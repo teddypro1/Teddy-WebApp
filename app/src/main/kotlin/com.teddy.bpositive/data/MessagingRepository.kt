@@ -56,6 +56,9 @@ object MessagingRepository {
 
     private val messageCache = mutableMapOf<String, List<Message>>()
     private val messageListeners = mutableMapOf<String, MutableSet<(List<Message>) -> Unit>>()
+    // A receipt may beat the sender's message ACK/cache reconciliation. Keep a
+    // bounded in-memory handoff so the later server ID can consume that receipt.
+    private val pendingRealtimeReceipts = linkedMapOf<String, JSONObject>()
 
     @Synchronized
     fun inMemoryCachedMessages(userId: String?, conversationId: String): List<Message>? {
@@ -123,7 +126,7 @@ object MessagingRepository {
         val current = inMemoryCachedMessages(userId, conversationId) ?: return false
         val clientMessageId = record.optString("client_message_id")
             .takeIf { it.isNotBlank() && it != "null" }
-        val realtimeMessage = Message(
+        val baseMessage = Message(
             id = messageId,
             conversationId = conversationId,
             senderId = senderId,
@@ -133,6 +136,10 @@ object MessagingRepository {
             clientMessageId = clientMessageId,
             deliveryStatus = MessageDeliveryStatus.SENT
         )
+        val earlyReceipt = synchronized(pendingRealtimeReceipts) {
+            pendingRealtimeReceipts.remove(messageId)
+        }
+        val realtimeMessage = earlyReceipt?.let { applyRealtimeReceipt(baseMessage, it) } ?: baseMessage
         cacheMessages(
             context.applicationContext,
             userId,
@@ -142,13 +149,40 @@ object MessagingRepository {
         return true
     }
 
+    /** Applies one recipient receipt to an outgoing message without regressing state. */
+    private fun applyRealtimeReceipt(message: Message, record: JSONObject): Message {
+        val delivered = record.hasReceiptTimestamp("delivered_at")
+        val read = record.hasReceiptTimestamp("read_at")
+        if (!delivered && !read) return message
+        val next = MessageDeliveryStateMachine.transition(
+            current = MessageDeliverySnapshot(
+                status = message.deliveryStatus,
+                recipientCount = message.recipientCount,
+                deliveredCount = message.deliveredCount,
+                readCount = message.readCount
+            ),
+            event = MessageDeliveryEvent.ReceiptsObserved(
+                recipientCount = maxOf(1, message.recipientCount),
+                deliveredCount = if (delivered || read) maxOf(1, message.deliveredCount) else message.deliveredCount,
+                readCount = if (read) maxOf(1, message.readCount) else message.readCount
+            )
+        )
+        return message.copy(
+            recipientCount = next.recipientCount,
+            deliveredCount = next.deliveredCount,
+            readCount = next.readCount,
+            deliveryStatus = next.status
+        )
+    }
+
     /**
-     * Applies a message_receipts UPDATE directly from its Realtime row.
-     * The direct-chat schema has one recipient row per outgoing message, so a
-     * receipt event is enough to advance the local aggregate without a follow-up
-     * REST read. Unknown rows fall back to the existing authoritative refresh.
+     * Applies a message_receipts Realtime row directly. For direct conversations,
+     * the single recipient row contains enough information to update the outgoing
+     * tick immediately. A receipt that beats message-ID reconciliation is retained
+     * briefly in memory and consumed by the later message INSERT/ACK.
      */
     fun acceptRealtimeReceipt(
+        context: Context,
         session: SupabaseSessionManager.Session,
         conversationId: String,
         record: JSONObject
@@ -156,46 +190,39 @@ object MessagingRepository {
         val userId = session.userId?.takeIf { it.isNotBlank() } ?: return false
         if (record.optString("conversation_id") != conversationId) return false
         val messageId = record.optString("message_id")
-        if (messageId.isBlank()) return false
+        val receiptUserId = record.optString("user_id")
+        if (messageId.isBlank() || receiptUserId.isBlank()) return false
 
-        val current = inMemoryCachedMessages(userId, conversationId) ?: return false
-        var matched = false
         val delivered = record.hasReceiptTimestamp("delivered_at")
         val read = record.hasReceiptTimestamp("read_at")
-        val updated = current.map { message ->
+        // Initial receipt INSERTs contain no delivery fact; there is nothing to reconcile.
+        if (!delivered && !read) return true
+        // The current device's receipt belongs to an incoming message and does not
+        // affect the sender-side status indicator on this device.
+        if (receiptUserId == userId) return true
+
+        val current = inMemoryCachedMessages(userId, conversationId)
+        var matched = false
+        val updated = current?.map { message ->
             if (message.id != messageId) return@map message
             matched = true
-            // Incoming-message receipts are not shown as outgoing ticks on this device.
-            if (message.senderId != userId) return@map message
-            if (!delivered && !read) return@map message
-
-            val recipientCount = maxOf(1, message.recipientCount)
-            val next = MessageDeliveryStateMachine.transition(
-                current = MessageDeliverySnapshot(
-                    status = message.deliveryStatus,
-                    recipientCount = message.recipientCount,
-                    deliveredCount = message.deliveredCount,
-                    readCount = message.readCount
-                ),
-                event = MessageDeliveryEvent.ReceiptsObserved(
-                    recipientCount = recipientCount,
-                    deliveredCount = if (delivered || read) maxOf(1, message.deliveredCount) else message.deliveredCount,
-                    readCount = if (read) maxOf(1, message.readCount) else message.readCount
-                )
-            )
-            message.copy(
-                recipientCount = next.recipientCount,
-                deliveredCount = next.deliveredCount,
-                readCount = next.readCount,
-                deliveryStatus = next.status
-            )
+            if (message.senderId != userId) message else applyRealtimeReceipt(message, record)
         }
-        if (!matched) return false
+        if (!matched) {
+            synchronized(pendingRealtimeReceipts) {
+                pendingRealtimeReceipts[messageId] = JSONObject(record.toString())
+                while (pendingRealtimeReceipts.size > 200) {
+                    pendingRealtimeReceipts.remove(pendingRealtimeReceipts.keys.first())
+                }
+            }
+            // We have retained the authoritative row; do not start a redundant REST read.
+            return true
+        }
         cacheMessages(
             context.applicationContext,
             userId,
             conversationId,
-            updated
+            updated.orEmpty()
         )
         return true
     }
@@ -652,8 +679,14 @@ object MessagingRepository {
                                     id = serverMessageId,
                                     deliveryStatus = acceptedState.status
                                 )
+                                val earlyReceipt = synchronized(pendingRealtimeReceipts) {
+                                    pendingRealtimeReceipts.remove(serverMessageId)
+                                }
+                                val reconciled = earlyReceipt?.let {
+                                    applyRealtimeReceipt(acknowledged, it)
+                                } ?: acknowledged
                                 cacheMessages(context.applicationContext, userId, queued.conversationId,
-                                    mergeMessages(current + acknowledged))
+                                    mergeMessages(current + reconciled))
                                 mainHandler.post { syncAt(index + 1) }
                             }
                             return@sendQueuedMessage
