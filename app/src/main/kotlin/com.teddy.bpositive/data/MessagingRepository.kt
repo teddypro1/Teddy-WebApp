@@ -664,6 +664,38 @@ object MessagingRepository {
                     )) {
                         MessageSyncAction.ACKNOWLEDGE -> {
                             val serverMessageId = requireNotNull(result.messageId)
+                            val current = inMemoryCachedMessages(userId, queued.conversationId).orEmpty()
+                            // Realtime can deliver a receipt before the send RPC callback.
+                            // Reconcile against the newest cached row so the late ACK never
+                            // downgrades DELIVERED/READ back to SENT.
+                            val latest = current.firstOrNull { it.clientMessageId == clientId } ?: queued
+                            val acceptedState = MessageDeliveryStateMachine.transition(
+                                current = MessageDeliverySnapshot(
+                                    status = latest.deliveryStatus,
+                                    recipientCount = latest.recipientCount,
+                                    deliveredCount = latest.deliveredCount,
+                                    readCount = latest.readCount
+                                ),
+                                event = MessageDeliveryEvent.ServerAccepted
+                            )
+                            val acknowledged = latest.copy(
+                                id = serverMessageId,
+                                deliveryStatus = acceptedState.status
+                            )
+                            val earlyReceipt = synchronized(pendingRealtimeReceipts) {
+                                pendingRealtimeReceipts.remove(serverMessageId)
+                            }
+                            val reconciled = earlyReceipt?.let {
+                                applyRealtimeReceipt(acknowledged, it)
+                            } ?: acknowledged
+                            // cacheMessages publishes the acknowledged state to Compose
+                            // immediately, then persists it on the serialized cache writer.
+                            cacheMessages(
+                                context.applicationContext,
+                                userId,
+                                queued.conversationId,
+                                mergeMessages(current + reconciled)
+                            )
                             messagePersistenceExecutor.execute {
                                 MessagingLocalStore.markMessageSent(
                                     context.applicationContext,
@@ -671,32 +703,6 @@ object MessagingRepository {
                                     clientId,
                                     serverMessageId
                                 )
-                                val current = inMemoryCachedMessages(userId, queued.conversationId).orEmpty()
-                                // Realtime can deliver a receipt before the send RPC callback.
-                                // Reconcile against the newest cached row so the late ACK never
-                                // downgrades DELIVERED/READ back to SENT.
-                                val latest = current.firstOrNull { it.clientMessageId == clientId } ?: queued
-                                val acceptedState = MessageDeliveryStateMachine.transition(
-                                    current = MessageDeliverySnapshot(
-                                        status = latest.deliveryStatus,
-                                        recipientCount = latest.recipientCount,
-                                        deliveredCount = latest.deliveredCount,
-                                        readCount = latest.readCount
-                                    ),
-                                    event = MessageDeliveryEvent.ServerAccepted
-                                )
-                                val acknowledged = latest.copy(
-                                    id = serverMessageId,
-                                    deliveryStatus = acceptedState.status
-                                )
-                                val earlyReceipt = synchronized(pendingRealtimeReceipts) {
-                                    pendingRealtimeReceipts.remove(serverMessageId)
-                                }
-                                val reconciled = earlyReceipt?.let {
-                                    applyRealtimeReceipt(acknowledged, it)
-                                } ?: acknowledged
-                                cacheMessages(context.applicationContext, userId, queued.conversationId,
-                                    mergeMessages(current + reconciled))
                                 mainHandler.post { syncAt(index + 1) }
                             }
                             return@sendQueuedMessage
