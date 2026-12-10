@@ -163,3 +163,24 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - Two accounts cannot read or sync each other's local records.
 - Realtime reconnect/session refresh still works.
 - Chat UI, Chat List visuals, navigation and unrelated screens remain unchanged.
+
+
+## 2026-12-10 — Foreground message delivery latency fix (implementation committed; device verification pending)
+
+### Root cause found
+- The conversation Realtime subscription received the full Postgres Changes row for a new `messages` INSERT, but discarded that row and only scheduled `refreshMessages()`.
+- That refresh fetched the latest message page and then fetched receipt rows in a second sequential REST request before the new message could appear in the active conversation.
+- This introduced an avoidable network round trip (and the 75 ms coalescing delay) on the foreground receive path even though Realtime had already delivered the message payload.
+
+### Change implemented
+- Added `MessagingRepository.acceptRealtimeMessage(...)` to validate the event's conversation/message fields and merge the Realtime row directly into the initialized in-memory conversation cache.
+- Merge continues to use the stable `client_message_id`, so the sender's optimistic pending bubble is reconciled with the canonical server row without duplicates.
+- The active screen receives the cache update through its existing observer; encrypted SQLite persistence continues through the existing background persistence executor.
+- The Realtime subscription now invokes the direct-row callback for `messages` INSERT events and schedules only the existing targeted receipt reconciliation for that message.
+- If the event is incomplete or the conversation cache has not initialized, the existing authoritative history refresh remains as a safe fallback.
+
+### Compatibility / scope
+- No Compose layout, visual styling, navigation, send RPC, database schema, migration, RLS policy, Realtime authorization policy, Edge Function, notification contract or authentication behavior changed.
+- Existing offline outbox, stable idempotency key, encrypted cache and receipt state machine remain in place.
+- Source commits: `d48583ff139f07cde05474e195fb8aa3ebc97aed`, `c6d7845d0ffa0f770185339abd5cf4321a92c051`, `032451914f69c4edc28b34c4c7754b7bb27d82b6`, `a4dc3f6f82de0a82138a358dba34a73486a18fc2`, `bc290e3e66b8d6126645e3be902e2dfd452fbc25`.
+- CodeAssist Build, two-phone foreground latency test, offline outbox regression and background notification regression are **pending**. Do not claim the fix is device-verified until the owner confirms.
