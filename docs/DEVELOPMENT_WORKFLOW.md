@@ -53,4 +53,4 @@ Dependabot checks GitHub Actions dependencies weekly and opens reviewable pull r
 
 A lightweight GitHub Actions workflow runs `scripts/check_repo_hygiene.py` on pushes to `main`, pull requests targeting `main`, and manual dispatch. It checks for selected high-confidence committed credential patterns, tracked local IDE history/signing files, required ignore rules and basic canonical migration inventory hygiene.
 
-This workflow does **not** compile the Android module, run Android instrumentation tests, parse/execute SQL migrations, or verify deployed Supabase configuration. Android Debug APK compilation is handled by the separate manual Cloud Build workflow described above.
+This workflow does **not** compile the Android module, run Android instrumentation tests, parse/execute SQL migrations, or verify deployed Supabase configuration. Android Debug APK compilation is handled by the opt-in/manual Cloud Build workflow described above.
