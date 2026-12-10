@@ -2989,3 +2989,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Do not require the user to add `[cloud-build]` when they intend to start the build manually. Use the marker only when the user wants the push itself to trigger the Android build.
 - Distinguish workflow runs, skipped jobs, successful Android Debug APK builds, CodeAssist builds, and device/runtime verification. Never treat these as interchangeable.
 - Keep the existing CodeAssist-native build workflow intact. Cloud Build remains Debug-only; Release/signing/publishing requires separate explicit approval.
+
+
+## 90. Find User Search Avatar Loading Flicker Fix (2026-12-10)
+
+- Fixed the brief initials-avatar flash on New Chat / Find User search result cards when a searched account has a saved profile picture.
+- In `MessagingUserSearchScreenPremium.kt`, avatar rendering now observes Coil's `rememberAsyncImagePainter` state: while a saved image is loading, the existing per-user gradient avatar background remains visible without rendering initials; once loading succeeds, the cropped profile image is shown.
+- Initials are shown immediately when no nonblank avatar URL exists, and are restored if image loading fails. The result-card dimensions, rounded-square crop, search behavior, profile data mapping, and other UI remain unchanged.
+- Scope is limited to `MessagingUserSearchScreenPremium.kt` and this documentation entry. No API, backend, Supabase, migration, RLS, navigation, Chat List, or Chat Screen changes.
+- Cloud validation is triggered by this commit's `[cloud-build]` marker. Record the GitHub Actions Android Cloud Build result separately; a successful cloud APK build does not replace user-run CodeAssist/device verification.

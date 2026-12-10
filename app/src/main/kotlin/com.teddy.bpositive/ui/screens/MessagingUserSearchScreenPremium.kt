@@ -71,7 +71,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.teddy.bpositive.R
 import com.teddy.bpositive.data.UserSearchApi
-import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
+import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -545,28 +547,46 @@ private fun PremiumPersonCard(
                 .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(19.dp)),
             contentAlignment = Alignment.Center
         ) {
-            // Keep initials visible underneath while the real avatar loads or if it fails.
-            Text(
-                profile.fullName.split(" ")
-                    .filter { it.isNotBlank() }
-                    .take(2)
-                    .joinToString("") { it.first().uppercase() },
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            profile.avatarUrl
-                ?.takeIf { it.isNotBlank() }
-                ?.let { avatarUrl ->
-                    AsyncImage(
-                        model = avatarUrl,
-                        contentDescription = "${profile.fullName}'s profile picture",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(19.dp))
-                    )
+            val initials = profile.fullName.split(" ")
+                .filter { it.isNotBlank() }
+                .take(2)
+                .joinToString("") { it.first().uppercase() }
+            val avatarUrl = profile.avatarUrl?.takeIf { it.isNotBlank() }
+
+            if (avatarUrl == null) {
+                // No saved profile picture: show the established initials fallback.
+                Text(
+                    initials,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            } else {
+                // Keep the gradient visible while loading; never flash initials before the image.
+                val avatarPainter = rememberAsyncImagePainter(model = avatarUrl)
+                when (avatarPainter.state) {
+                    is AsyncImagePainter.State.Success -> {
+                        Image(
+                            painter = avatarPainter,
+                            contentDescription = "${profile.fullName}'s profile picture",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(19.dp))
+                        )
+                    }
+                    is AsyncImagePainter.State.Error -> {
+                        // Preserve the fallback if the saved image cannot be loaded.
+                        Text(
+                            initials,
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    else -> Unit
                 }
+            }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             VerifiedName(
