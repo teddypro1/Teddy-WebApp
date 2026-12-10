@@ -195,7 +195,7 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 
 ### Changes
 - Apply a `message_receipts` Realtime row directly to the in-memory message snapshot and notify the existing Compose observer. A REST receipt read remains a fallback only when the message row is not yet available.
-- Buffer a bounded number of early receipt rows by canonical message ID. Consume them when the matching message INSERT or send acknowledgement arrives, so an early receipt cannot be lost before local/server ID reconciliation.
+- Buffer a bounded number of early receipt rows by canonical message ID. Consume them when the matching message INSERT, send acknowledgement, or any later message-cache snapshot arrives, so an early receipt cannot be lost before local/server ID reconciliation.
 - Preserve the newest cached delivery snapshot when the outbox send acknowledgement arrives. The server-accepted transition is monotonic and must not replace an already observed DELIVERED/READ state with stale SENT state.
 - Keep the local encrypted outbox and server `send_message` idempotency key unchanged. The local conversation preview follows the accepted monotonic status.
 - Key the reverse-layout scroll effect to the newest message row identity rather than list size. New rows and optimistic-to-server ID replacement now trigger a bottom scroll when the view is already at/near the bottom; explicit user sends continue to request a scroll.
