@@ -185,8 +185,9 @@ class MessagingRealtimeSubscription(
                                 "messages" -> {
                                     val record = data?.optJSONObject("record")
                                         ?: data?.optJSONObject("new")
-                                    val accepted = record != null &&
-                                        runCatching { onMessageReceived(record) }.getOrDefault(false)
+                                    val accepted = record?.let { row ->
+                                        runCatching { onMessageReceived(row) }.getOrDefault(false)
+                                    } == true
                                     if (accepted) {
                                         val messageId = record?.optString("id").orEmpty()
                                         if (messageId.isNotBlank()) scheduleReceiptRefresh(messageId)
