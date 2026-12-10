@@ -59,6 +59,28 @@ jobs:
           test -f app/google-services.json
           cp app/google-services.json cloud-build/google-services.json
 
+      - name: Configure persistent Cloud Debug signing
+        shell: bash
+        env:
+          CLOUD_DEBUG_KEYSTORE_BASE64: ${{ secrets.CLOUD_DEBUG_KEYSTORE_BASE64 }}
+          CLOUD_DEBUG_STORE_PASSWORD: ${{ secrets.CLOUD_DEBUG_STORE_PASSWORD }}
+          CLOUD_DEBUG_KEY_ALIAS: ${{ secrets.CLOUD_DEBUG_KEY_ALIAS }}
+          CLOUD_DEBUG_KEY_PASSWORD: ${{ secrets.CLOUD_DEBUG_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for secret_name in CLOUD_DEBUG_KEYSTORE_BASE64 CLOUD_DEBUG_STORE_PASSWORD CLOUD_DEBUG_KEY_ALIAS CLOUD_DEBUG_KEY_PASSWORD; do
+            if [[ -z "${!secret_name:-}" ]]; then
+              echo "::error::Missing required GitHub Actions secret: ${secret_name}"
+              exit 1
+            fi
+          done
+          printf '%s' "$CLOUD_DEBUG_KEYSTORE_BASE64" | base64 --decode > cloud-build/cloud-debug.jks
+          chmod 600 cloud-build/cloud-debug.jks
+          keytool -list -keystore cloud-build/cloud-debug.jks \
+            -storepass "$CLOUD_DEBUG_STORE_PASSWORD" \
+            -alias "$CLOUD_DEBUG_KEY_ALIAS" >/dev/null
+          echo "Persistent Cloud Debug keystore validated."
+
       - name: Assemble Debug APK
         run: gradle --no-daemon --stacktrace -p cloud-build assembleDebug
 
