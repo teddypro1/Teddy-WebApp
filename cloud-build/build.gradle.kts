@@ -79,6 +79,13 @@ android {
             keyAlias = providers.environmentVariable("CLOUD_DEBUG_KEY_ALIAS").orNull
             keyPassword = providers.environmentVariable("CLOUD_DEBUG_KEY_PASSWORD").orNull
         }
+
+        create("productionRelease") {
+            storeFile = rootProject.file("production-release.jks")
+            storePassword = providers.environmentVariable("PRODUCTION_RELEASE_STORE_PASSWORD").orNull
+            keyAlias = providers.environmentVariable("PRODUCTION_RELEASE_KEY_ALIAS").orNull
+            keyPassword = providers.environmentVariable("PRODUCTION_RELEASE_KEY_PASSWORD").orNull
+        }
     }
 
     buildTypes {
@@ -90,6 +97,7 @@ android {
         }
 
         getByName("release") {
+            signingConfig = signingConfigs.getByName("productionRelease")
             isDebuggable = false
             isMinifyEnabled = false
             isShrinkResources = false
