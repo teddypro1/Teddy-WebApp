@@ -116,12 +116,17 @@ Verification notes:
 - User device testing is user-reported; no additional automated end-to-end installation test is implied.
 
 
-## 2026-12-10 — v1.0.2 Production Release preparation
+## 2026-12-10 — v1.0.2 Production Release Build verified; publication pending
 
-- Planned version: VersionName `1.0.2`; VersionCode `3` (next code after the published v1.0.1 / code 2).
-- The version is synchronized in `app/module.toml` and `cloud-build/build.gradle.kts`, so the CodeAssist module metadata and isolated cloud Gradle adapter target the same Android package version.
-- Planned release scope: validated messaging improvements, including direct Realtime message ingestion, prompt delivery/read receipt state reconciliation, and message auto-scroll keyed to the newest message identity. The owner tested the latest messaging Cloud Build on two phones and reported the messaging issues resolved.
-- Production Release must use the existing Production signing key to preserve update compatibility with the current v1.0.1 installation.
-- Next step: run the manual **Android Cloud Release Build** workflow on `main`, then inspect the extracted APK for application ID, versionName/code, signing-certificate fingerprint, file size and APK SHA-256.
-- Do not publish a GitHub Release or change `update.json` until the APK has passed those checks and the owner has explicitly approved publication.
-- This is preparation only. No APK artifact, checksum, asset URL, or Release publication is claimed here.
+- VersionName: `1.0.2`; VersionCode: `3`; application ID: `com.teddy.bpositive`.
+- Version values are synchronized in `app/module.toml` and `cloud-build/build.gradle.kts`.
+- Successful Production Cloud Release workflow run: **48536381915**; source commit: `a09c4b74162f8dc7959ae3d86a8d969e90b276ee`.
+- Artifact ID: **16401385917**; artifact name: `teddy-webapp-release-a09c4b74162f8dc7959ae3d86a8d969e90b276ee`; contains one APK named `TeddyWebAppCloudBuild-release.apk`.
+- Extracted APK size: **11,382,267 bytes**.
+- Extracted APK SHA-256: `fa33740416f184b9e369b7a4e62444694d395b1f0a374645163745c4154d182f`.
+- Inspected the binary Android manifest: package `com.teddy.bpositive`, VersionName `1.0.2`, VersionCode `3`, compile SDK 36.
+- Extracted the APK v2 signing certificate and verified its SHA-256 fingerprint is `78:AD:2D:DC:C3:53:CB:A0:0B:42:A1:13:F8:BA:F2:50:4D:CE:BE:95:43:6E:ED:90:76:72:C6:2F:E8:FB:60:D7`, matching the currently published v1.0.1 Production signing certificate. This preserves Android signing identity for in-place update compatibility.
+- GitHub Actions confirmed the Production keystore and alias validation step, `assembleRelease` success, and artifact upload success.
+- Artifact retention is 7 days from creation (created 2026-12-10; expires 2026-12-17).
+- GitHub Release publication is still pending explicit owner approval. Do not change `update.json` until the new public Release asset is uploaded and its exact URL is verified.
+- Current public `update.json` remains on v1.0.1 / code 2 and its verified old APK URL/checksum. No public release or metadata update is claimed.
