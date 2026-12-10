@@ -1,6 +1,6 @@
 # Teddy-WebApp — Project Context & Progress Log
 
-সর্বশেষ হালনাগাদ: ২০২৬-১২-০৯
+সর্বশেষ হালনাগাদ: ২০২৬-১২-১০
 Repository: https://github.com/teddypro1/Teddy-WebApp  
 এই নথি AI development assistant-এর জন্য canonical project handoff। কোনো কাজ শুরুর আগে এই নথি পড়বে এবং live GitHub/Supabase state যাচাই করবে। নথির কোনো তথ্য পুরোনো হতে পারে; live state সর্বদা অগ্রাধিকার পাবে।
 
@@ -2939,7 +2939,7 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - The workflow copies the already tracked `app/google-services.json` into the ignored `cloud-build/` working directory during the runner job. The duplicate is not committed.
 - Debug uses the runner's default debug signing. The production release keystore, passwords, Release signing, GitHub Releases, app source behavior, Supabase configuration, migrations, and Edge Functions are not part of this setup.
 - Build output is uploaded as a GitHub Actions artifact for 7 days. The artifact is not a published Release.
-- **Verification status:** the workflow and isolated Gradle adapter are committed, but the first GitHub Actions run has not yet been executed/verified. The adapter is experimental until the first Debug APK build completes successfully. If it fails, fix the cloud adapter first; preserve the CodeAssist-native build configuration.
+- **Initial verification status at setup time:** the workflow and isolated Gradle adapter were committed before the first Android Cloud Build. The first successful Android Debug APK build is now recorded in Section 89; the adapter is no longer considered experimental.
 - **Repository Hygiene verification (2026-12-10):** the user-provided GitHub Actions screenshot shows `Repository Hygiene #15` completed successfully for commit `d25aa6c` (`ci: add isolated manual Android cloud debug build`) on `main`; displayed run duration was 13 seconds. This confirms the repository-hygiene checks passed for the Cloud Build setup commit, not that Android source compilation or APK generation succeeded. The separate `Android Cloud Build` workflow still requires a manual run and successful artifact upload.
 
 ## 87. Opt-in Android Cloud Build Trigger (2026-12-10)
@@ -2949,7 +2949,7 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Example opt-in commit message: `fix: resolve chat layout [cloud-build]`. If multiple commits are pushed together, the marker must be present in the head commit message for the trigger condition to match.
 - Manual `workflow_dispatch` always runs the Debug APK build regardless of commit message.
 - This is an isolated workflow trigger change plus documentation. The CodeAssist native build configuration, `app/module.toml`, `.platform/`, Android source, backend and Supabase files are unchanged.
-- Verification: workflow configuration and documentation were committed; the Android Cloud Build itself remains unverified until a run completes and uploads its APK artifact.
+- Verification at setup time: the trigger configuration was committed. The first successful Android Cloud Build and uploaded artifact are recorded in Section 89.
 
 
 ## 88. Kotlin 2.3 Cloud Build DSL Compatibility Fix (2026-12-10)
@@ -2958,4 +2958,34 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Replaced that configuration with the supported Kotlin compiler options DSL: `kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }`, importing `org.jetbrains.kotlin.gradle.dsl.JvmTarget`.
 - Java source/target compatibility remains Java 17. Kotlin bytecode target remains JVM 17.
 - This is limited to the isolated `cloud-build/` Gradle adapter and this project context record. CodeAssist native configuration, app source, backend, Supabase, migrations, and production signing remain unchanged.
-- The fix is pushed with the opt-in `[cloud-build]` commit marker. A new Actions run is expected to validate the adapter; do not claim Android compilation/APK success until that run completes successfully and uploads its artifact.
+- The fix was pushed with the opt-in `[cloud-build]` marker and was validated by the successful workflow run documented in Section 89.
+
+
+## 89. Android Cloud Build — First Successful APK and Manual Run Semantics (2026-12-10)
+
+### Verified successful cloud build
+- The first Android Cloud Build completed successfully after the Kotlin 2.3 compiler-options DSL correction.
+- Triggering commit: `ca3535b139ad2ee2c2a6ec26073791fd86dc31ac` — `fix: migrate cloud build Kotlin compiler options [cloud-build]`.
+- GitHub Actions run ID: `48480589516`; workflow: `Android Cloud Build`; job: `Build Debug APK (cloud)`; conclusion: `success`.
+- Run URL: https://github.com/teddypro1/Teddy-WebApp/actions/runs/48480589516
+- Successful steps included checkout, Java 17 setup, Gradle 8.13 setup, Android SDK platform 36 installation, Firebase config preparation, `assembleDebug`, and APK artifact upload.
+- Uploaded artifact: `teddy-webapp-debug-ca3535b139ad2ee2c2a6ec26073791fd86dc31ac`; artifact ID `16370920961`; size 14,794,207 bytes; SHA-256 `b024cd439860568dbb2a5050d81c8ab230cd315bf169e8148c5f8a6f25b7af63`.
+- Artifact retention is 7 days; this run's artifact expires 2026-12-17 05:37:52Z. It is a workflow artifact, not a GitHub Release.
+- This verifies that the isolated cloud adapter can compile the Android Debug variant and upload its APK for the recorded commit. It does not verify a Release build, production signing, installation, or runtime/device behavior. CodeAssist Build remains a separate user-run process.
+
+### Manual Run workflow behavior — required default procedure
+- In GitHub, open **Actions → Android Cloud Build → Run workflow**.
+- Select `main` in the Branch selector before starting the run. The workflow checks out the event's selected ref; when `main` is selected, the build uses the latest `main` HEAD at the time the manual run is dispatched.
+- Therefore, after several commits have been pushed to `main`, one manual run with Branch set to `main` builds the complete current source tree at the latest `main` commit. It does not build only the files in the newest commit; Gradle assembles the project from the checked-out repository snapshot.
+- If a different branch/ref is selected in the Run workflow dialog, that selected ref is what the workflow checks out. The project's standard policy is to work on `main` only, so select `main`.
+- Manual `workflow_dispatch` always runs the Debug APK job, regardless of whether the latest commit message contains `[cloud-build]`.
+- A normal push to `main` creates a workflow run, but the Android build job is skipped unless the pushed HEAD commit message contains the exact `[cloud-build]` marker. If multiple commits are pushed together, the marker must be in the pushed HEAD commit message.
+- A skipped push run is not an Android APK build and does not consume a build runner for the skipped job.
+- After success, download the APK from that run's **Artifacts** section. Artifacts are retained for 7 days by workflow configuration; download before expiry.
+
+### Assistant operating rules
+- Read this canonical document before future project work and inspect the live workflow/current `main` state before making assumptions.
+- When the user asks to cloud-build after code changes, explain that they can push normally and then manually run **Actions → Android Cloud Build → Run workflow**, explicitly selecting `main`.
+- Do not require the user to add `[cloud-build]` when they intend to start the build manually. Use the marker only when the user wants the push itself to trigger the Android build.
+- Distinguish workflow runs, skipped jobs, successful Android Debug APK builds, CodeAssist builds, and device/runtime verification. Never treat these as interchangeable.
+- Keep the existing CodeAssist-native build workflow intact. Cloud Build remains Debug-only; Release/signing/publishing requires separate explicit approval.

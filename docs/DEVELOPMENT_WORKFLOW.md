@@ -21,14 +21,14 @@
 
 ## Cloud Build workflow
 
-- `.github/workflows/android-cloud-build.yml` supports manual `workflow_dispatch` and an opt-in push trigger on `main`. The Android build job runs on a push only when the pushed commit's message contains the exact marker `[cloud-build]`; ordinary pushes create a skipped workflow run and do not consume a build runner. Manual **Run workflow** always runs the build.
+- `.github/workflows/android-cloud-build.yml` supports manual `workflow_dispatch` and an opt-in push trigger on `main`. The Android build job runs on a push only when the pushed HEAD commit's message contains the exact marker `[cloud-build]`; ordinary pushes create a skipped workflow run and do not consume a build runner. Manual **Run workflow** always runs the build. In the manual dialog, select Branch `main`: the workflow checks out that selected ref, so selecting `main` builds the complete repository snapshot at the latest `main` HEAD when the run is dispatched (not merely the newest commit's changed files).
 - The workflow builds a Debug APK only, using Java 17, Android SDK 36 and the isolated Gradle project in `cloud-build/`.
 - The adapter points to the existing source/resource directories under `app/src/` and mirrors the tracked `app/module.toml` settings and dependencies.
 - The workflow copies `app/google-services.json` into the ignored `cloud-build/` working directory at runtime. No signing secrets are needed for Debug.
 - The production Release signing key is not used, stored or uploaded. Release APK generation and GitHub Releases remain separate, explicitly approved tasks.
 - To opt in from a commit, include `[cloud-build]` in its commit message, for example `fix: resolve chat layout [cloud-build]`. If a push contains several commits, the marker must be in the pushed head commit message for this workflow condition to match.
 - A successful workflow proves cloud compilation for that commit; device behavior still requires installation and testing.
-- The first workflow run is the compatibility check. Until it completes successfully, treat the Gradle adapter as experimental and do not claim Cloud Build is verified.
+- Cloud Build verification: the first Android Debug APK workflow completed successfully on 2026-12-10 (run ID `48480589516`, commit `ca3535b139ad2ee2c2a6ec26073791fd86dc31ac`) and uploaded its artifact. The isolated adapter is verified for the Debug build path at that commit; future source changes still require a fresh run to validate their own compilation.
 
 ## Testing expectations
 
