@@ -3112,3 +3112,15 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Metadata correction commit: `58516838982e1cfc29caa06f7c6b4d908ebd9945`.
 - Detailed release and signing record: [Release History](../history/RELEASE_HISTORY.md).
 - Never store keystore files, private keys, passwords or signing secrets in documentation.
+
+
+## 17. 2026-12-10 — Messaging foreground delivery latency optimization (Build/device verification pending)
+
+- Source review found that the conversation Realtime client received the complete `messages` INSERT row but discarded it, scheduling a full history-page fetch followed by a separate receipt-page fetch. This avoidable sequential REST path delayed foreground display.
+- Implemented direct Realtime-row ingestion into the initialized conversation cache through `MessagingRepository.acceptRealtimeMessage`. Existing observer updates the chat UI; existing encrypted persistence remains asynchronous.
+- Stable `client_message_id` continues to reconcile the optimistic outgoing bubble with the server row and prevent duplicates.
+- The client performs targeted receipt reconciliation after the message row is applied. If the cache is not initialized or the Realtime row is incomplete, the previous authoritative history refresh remains the fallback.
+- No UI layout/styling/navigation, send RPC, Supabase schema/migration/RLS/Realtime policy, Edge Function, notification contract or authentication change.
+- Source commits: `d48583ff139f07cde05474e195fb8aa3ebc97aed`, `c6d7845d0ffa0f770185339abd5cf4321a92c051`, `032451914f69c4edc28b34c4c7754b7bb27d82b6`, `a4dc3f6f82de0a82138a358dba34a73486a18fc2`, `bc290e3e66b8d6126645e3be902e2dfd452fbc25`.
+- CodeAssist Build and device verification pending. Required checks: two-phone foreground send/receive latency; sender status/duplicate prevention; offline send and reconnect; delivered/read receipts; chat open/history and unrelated UI regression. Do not mark successful before owner confirmation.
+- Detailed design and fallback behavior: [Messaging Architecture](../messaging/MESSAGING_ARCHITECTURE.md).
