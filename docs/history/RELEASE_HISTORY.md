@@ -114,3 +114,14 @@ Verification notes:
 - GitHub Release API reported the asset digest as `sha256:7569b8f50c8a61462fa3240d126ad798d2ceac9dc4033db13eb964085021ae82` and the exact asset size above.
 - The public `update.json` was fetched from main and its `downloadUrl` and `sha256` matched the Release asset.
 - User device testing is user-reported; no additional automated end-to-end installation test is implied.
+
+
+## 2026-12-10 — v1.0.2 Production Release preparation
+
+- Planned version: VersionName `1.0.2`; VersionCode `3` (next code after the published v1.0.1 / code 2).
+- The version is synchronized in `app/module.toml` and `cloud-build/build.gradle.kts`, so the CodeAssist module metadata and isolated cloud Gradle adapter target the same Android package version.
+- Planned release scope: validated messaging improvements, including direct Realtime message ingestion, prompt delivery/read receipt state reconciliation, and message auto-scroll keyed to the newest message identity. The owner tested the latest messaging Cloud Build on two phones and reported the messaging issues resolved.
+- Production Release must use the existing Production signing key to preserve update compatibility with the current v1.0.1 installation.
+- Next step: run the manual **Android Cloud Release Build** workflow on `main`, then inspect the extracted APK for application ID, versionName/code, signing-certificate fingerprint, file size and APK SHA-256.
+- Do not publish a GitHub Release or change `update.json` until the APK has passed those checks and the owner has explicitly approved publication.
+- This is preparation only. No APK artifact, checksum, asset URL, or Release publication is claimed here.
