@@ -88,7 +88,6 @@ import java.util.Locale
 import com.teddy.bpositive.R
 import com.teddy.bpositive.data.UserSearchApi
 import com.teddy.bpositive.data.MessagingHomeRepository
-import com.teddy.bpositive.data.MessagingHomeRealtimeSubscription
 import com.teddy.bpositive.messaging.domain.ConversationSearch
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListHeader
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListFloatingActions
@@ -220,18 +219,18 @@ fun MessagingHomeScreen(
         }
     }
 
+    // App-level Realtime owns network synchronization. This screen only observes the
+    // shared repository cache, avoiding a second socket and duplicate REST refreshes.
     androidx.compose.runtime.LaunchedEffect(session.userId, refreshToken) {
-        refreshConversations()
-        while (true) {
-            kotlinx.coroutines.delay(45_000L)
+        val cached = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
+        if (cached != null) {
+            conversations = if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
+                else cached.map { it.copy(isOnline = false) }
+            conversationStatus = ""
+            isLoadingConversations = false
+        } else {
             refreshConversations()
         }
-    }
-
-    androidx.compose.runtime.DisposableEffect(session.userId, session.accessToken) {
-        val subscription = MessagingHomeRealtimeSubscription(session) { refreshConversations() }
-        subscription.start()
-        onDispose { subscription.stop() }
     }
 
     androidx.activity.compose.BackHandler(enabled = isSearchScreenOpen) {

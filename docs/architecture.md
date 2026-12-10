@@ -130,3 +130,13 @@ The canonical database migration stream is `../supabase/migrations/`; `backend/s
 - `MessagingHomeScreen` already observes `(session.userId, refreshToken)` and immediately calls `refreshConversations()`. This ensures the sender reloads the conversation-summary RPC as soon as the Chat List is restored, even when no read-receipt rows changed.
 - Existing Chat List Realtime subscriptions, 45-second fallback refresh, message send/outbox, receipt handling, cache merge, Supabase RPC/schema/RLS and UI are unchanged. Recipient-side Realtime behavior remains unchanged.
 - Runtime/device verification is pending; do not claim the UX fix is verified until the user tests it on devices.
+
+
+## Messaging — app-scoped live conversation synchronization
+
+- The prior screen-scoped Chat List Realtime subscription stopped when MessagingHomeScreen was disposed for an active chat route. A return-only refresh could not keep conversation summaries synchronized while the user remained inside the chat.
+- Moved ownership of MessagingHomeRealtimeSubscription into MessagingNavigationEffects, which is composed at the authenticated app root. Exactly one user-scoped subscription now remains active across Chat List, Chat Screen and other tabs; it is recreated only when the authenticated user/session token changes and is stopped on sign-out/disposal.
+- Every relevant Realtime event invalidates the authoritative conversation-summary loader. Successful loads update the shared in-memory and encrypted local cache, refresh the unread badge, and advance the Chat List cache-observation token. MessagingHomeScreen now observes that shared cache instead of opening a second socket or issuing a duplicate request for every event.
+- Realtime event bursts are coalesced with a short 250 ms debounce. A 45-second app-level reconciliation remains as a fallback for missed/disconnected events; it is not the primary update mechanism. Returning from a chat also performs one targeted summary reconciliation after rendering the current cache.
+- Existing message-screen Realtime, send/outbox, receipt state machine, summary RPC, database schema, publication, RLS, and UI styling are unchanged. This is app-process foreground continuity while navigating between screens; it does not claim an Android foreground service or guaranteed socket execution after the OS backgrounds/kills the app.
+- Cloud Debug Build is required; two-device runtime verification remains pending user testing.

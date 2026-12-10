@@ -808,7 +808,18 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         activeConversationId = null
         activeChatProfile = null
         activeMessageId = null
+        // Render the latest shared cache immediately, then reconcile once on return
+        // in case the socket missed an event during a transient network interruption.
         messagingReadRefreshToken++
+        val returningSession = activeSession
+        if (returningSession != null) {
+            MessagingHomeRepository.loadConversations(context, returningSession) { result ->
+                if (activeSession?.userId == returningSession.userId && result.success) {
+                    unreadChatsCount = result.conversations.sumOf { it.unreadCount.coerceAtLeast(0) }
+                    messagingReadRefreshToken++
+                }
+            }
+        }
     }
 
     MessagingNavigationEffects(
@@ -818,6 +829,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         selectedTab = selectedTab,
         pendingChatNotification = pendingChatNotification,
         onUnreadCountChange = { unreadChatsCount = it },
+        onConversationListRefresh = { messagingReadRefreshToken++ },
         onOpenNotificationConversation = { conversation, messageId ->
             if (selectedTab != "Messages") tabBackStack.add(selectedTab)
             selectedTab = "Messages"

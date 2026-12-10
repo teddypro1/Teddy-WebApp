@@ -22,6 +22,7 @@ class MessagingHomeRealtimeSubscription(
     @Volatile private var refreshing = false
     @Volatile private var socket: WebSocket? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val changedDispatch = Runnable { if (!stopped) onChanged() }
     private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     private var reconnectDelayMs = 2_000L
     private var heartbeatRef = 0
@@ -34,6 +35,14 @@ class MessagingHomeRealtimeSubscription(
                     .put("payload", JSONObject()).put("ref", "home-hb-${++heartbeatRef}").toString()
             )
             handler.postDelayed(this, 25_000L)
+        }
+    }
+
+    private fun scheduleChanged() {
+        handler.post {
+            if (stopped) return@post
+            handler.removeCallbacks(changedDispatch)
+            handler.postDelayed(changedDispatch, 250L)
         }
     }
 
@@ -89,13 +98,13 @@ class MessagingHomeRealtimeSubscription(
                 try {
                     val message = JSONObject(text)
                     when (message.optString("event")) {
-                        "postgres_changes" -> handler.post { if (!stopped) onChanged() }
+                        "postgres_changes" -> scheduleChanged()
                         "phx_reply" -> {
                             val payload = message.optJSONObject("payload")
                             if (payload?.optString("status") == "ok") {
                                 reconnectDelayMs = 2_000L
                                 if (message.optString("ref") == "1") {
-                                    handler.post { if (!stopped) onChanged() }
+                                    scheduleChanged()
                                 }
                             } else if (payload?.optString("status") == "error") {
                                 webSocket.close(1011, "Realtime join rejected")

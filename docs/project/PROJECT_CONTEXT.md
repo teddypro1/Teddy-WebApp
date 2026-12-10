@@ -3241,3 +3241,13 @@ After the user says the Release has been published:
 - Added one shared `returnToChatList()` action in `TeddyNotesApp.kt`, used by both the app-level system BackHandler and `MessagingChatScreen.onBack`. It clears the active chat route and unconditionally increments `messagingReadRefreshToken`.
 - The existing `MessagingHomeScreen` refresh-token effect immediately reloads conversation summaries through `MessagingHomeRepository.loadConversations()`. No new polling, duplicate Realtime channel, send-path change, schema/RLS change, or UI redesign.
 - Source and documentation are committed together. Cloud Debug Build is requested by the commit message `[cloud-build]`; device/runtime regression remains pending user testing.
+
+
+## 23. 2026-12-10 — App-scoped live Chat List synchronization
+
+- The previous Chat List Realtime subscription was owned by MessagingHomeScreen; it was disposed whenever the user opened a conversation. The earlier chat-exit refresh-token change alone did not provide background synchronization during the chat session and the user confirmed it did not solve the issue.
+- Moved the single MessagingHomeRealtimeSubscription to app-level MessagingNavigationEffects, scoped to the authenticated user/session. It now remains connected while navigating between Chat List, an active Message Screen, and other app tabs, and is stopped/recreated on session disposal/change.
+- Relevant Realtime events trigger the authoritative MessagingHomeRepository.loadConversations() loader. Successful results refresh the shared in-memory/encrypted disk cache, unread badge and Chat List cache-observation token. The Chat List screen now observes this shared cache and no longer owns a second Realtime socket.
+- Added a 250 ms event debounce to coalesce bursts and moved the 45-second missed-event reconciliation to the app-level effect. Returning from an active chat immediately displays the latest cache and performs one targeted reconciliation.
+- No message send/outbox, receipt state machine, message-screen Realtime, RPC, database schema/publication, RLS, or UI redesign change.
+- Commit requests the Debug Cloud Build. Build and two-device runtime verification status must be recorded separately; successful compilation does not prove live Realtime behavior.

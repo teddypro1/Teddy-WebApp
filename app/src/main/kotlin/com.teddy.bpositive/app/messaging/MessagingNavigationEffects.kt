@@ -3,15 +3,17 @@ package com.teddy.bpositive.app.messaging
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import com.teddy.bpositive.ChatNotificationRoute
 import com.teddy.bpositive.data.MessagingHomeRepository
+import com.teddy.bpositive.data.MessagingHomeRealtimeSubscription
 import com.teddy.bpositive.data.SupabaseSessionManager
 import kotlinx.coroutines.delay
 
 /**
- * Owns the app-level Messaging effects that do not belong to an individual screen:
- * unread badge refresh while another tab is active and notification deep-link routing.
+ * Owns app-level Messaging effects: one authenticated Realtime subscription,
+ * conversation-summary reconciliation, unread badge updates and notification routing.
  *
  * Navigation state remains owned by [TeddyNotesApp] and is updated through callbacks.
  */
@@ -23,36 +25,52 @@ fun MessagingNavigationEffects(
     selectedTab: String,
     pendingChatNotification: ChatNotificationRoute?,
     onUnreadCountChange: (Int) -> Unit,
+    onConversationListRefresh: () -> Unit,
     onOpenNotificationConversation: (
         MessagingHomeRepository.ConversationSummary,
         String
     ) -> Unit,
     onClearPendingNotification: (ChatNotificationRoute) -> Unit
 ) {
-    // Keep the Chats badge current even while another app section is visible.
-    // MessagingHomeScreen owns its own refresh loop while the Messages tab is open.
-    LaunchedEffect(session, selectedTab) {
+    val latestUserId by androidx.compose.runtime.rememberUpdatedState(currentUserId)
+    val latestUnreadCountChange by androidx.compose.runtime.rememberUpdatedState(onUnreadCountChange)
+    val latestConversationListRefresh by androidx.compose.runtime.rememberUpdatedState(onConversationListRefresh)
+
+    fun refreshConversationSummaries(currentSession: SupabaseSessionManager.Session) {
+        MessagingHomeRepository.loadConversations(context, currentSession) { result ->
+            if (latestUserId != currentSession.userId || !result.success) return@loadConversations
+            latestUnreadCountChange(
+                result.conversations.sumOf { it.unreadCount.coerceAtLeast(0) }
+            )
+            // loadConversations updates the shared in-memory + encrypted disk cache first.
+            // The screen observes this token and renders that cache without another REST call.
+            latestConversationListRefresh()
+        }
+    }
+
+    // One user-scoped socket for the entire authenticated app, not one socket per screen.
+    // It stays alive while the user moves between Chat List, Chat Screen and other tabs.
+    DisposableEffect(session?.userId, session?.accessToken) {
         val currentSession = session
         if (currentSession == null) {
-            onUnreadCountChange(0)
-            return@LaunchedEffect
-        }
-        if (selectedTab == "Messages") return@LaunchedEffect
-
-        fun refreshUnreadChats() {
-            MessagingHomeRepository.loadConversations(context, currentSession) { result ->
-                if (currentUserId == currentSession.userId && result.success) {
-                    onUnreadCountChange(
-                        result.conversations.sumOf { it.unreadCount.coerceAtLeast(0) }
-                    )
-                }
+            latestUnreadCountChange(0)
+            onDispose { }
+        } else {
+            val subscription = MessagingHomeRealtimeSubscription(currentSession) {
+                refreshConversationSummaries(currentSession)
             }
+            subscription.start()
+            onDispose { subscription.stop() }
         }
+    }
 
-        refreshUnreadChats()
+    // Reconcile missed Realtime events while the authenticated app remains active.
+    // Realtime is the primary update path; this is only a safety net.
+    LaunchedEffect(session?.userId) {
+        val currentSession = session ?: return@LaunchedEffect
         while (true) {
-            delay(60_000L)
-            refreshUnreadChats()
+            delay(45_000L)
+            refreshConversationSummaries(currentSession)
         }
     }
 
