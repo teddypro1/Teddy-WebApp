@@ -648,7 +648,7 @@ fun MessagingChatScreen(
             otherUserId = otherUserId,
             onMessagesChanged = { refreshMessages() },
             onMessageReceived = { record ->
-                com.teddypro1.bpositive.data.MessagingRepository.acceptRealtimeMessage(
+                com.teddy.bpositive.data.MessagingRepository.acceptRealtimeMessage(
                     context = context,
                     session = session,
                     conversationId = conversationId,
