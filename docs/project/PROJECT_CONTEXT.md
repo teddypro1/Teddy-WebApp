@@ -3072,3 +3072,13 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - No build was triggered as part of this source change. The first actual Release build can be started manually from **Actions → Android Cloud Release Build → Run workflow** after all four Production Release secrets have been saved.
 - This Production Release key was created as an upload/distribution key for the user's planned APK distribution. This workflow does not configure Google Play App Signing or register any key in Play Console.
 - Scope: new Release workflow, isolated Gradle Release signing configuration, and this documentation section. No change to the existing Debug workflow, application source, CodeAssist configuration, backend, Supabase, database, migrations, or RLS.
+
+
+## 96. Android Cloud Release Lint Fix — AndroidX Fragment Version (2026-12-10)
+
+- The first manually triggered Android Cloud Release Build reached the Release lint task but failed at `lintVitalRelease` with `InvalidFragmentVersionForActivityResult` on the `registerForActivityResult()` call in `MainActivity.kt`. The failure indicated that the resolved AndroidX Fragment dependency was below the minimum version required by the Activity Result API lint check; Production Release keystore validation had already passed.
+- Added an explicit stable AndroidX Fragment dependency, `androidx.fragment:fragment:1.9.1`, to both the isolated cloud Gradle adapter (`cloud-build/build.gradle.kts`) and the CodeAssist dependency manifest (`app/module.toml`) so both build paths declare the same Fragment version.
+- No application Kotlin source, permission-request behavior, signing configuration, workflow triggers, or artifact/publishing behavior was changed. The existing Debug workflow and both Debug/Production signing identities remain unchanged.
+- The fix is source-configured and committed; an Android Cloud Release Build must be run after this commit to verify that lint passes and an APK artifact is produced. Do not claim Release Build success until that workflow run completes successfully.
+- Reference: Android Developers' official Fragment release notes list 1.9.1 as the stable release and document the `androidx.fragment:fragment` dependency coordinate.
+- Scope: `cloud-build/build.gradle.kts`, `app/module.toml`, and this documentation section only. No backend, Supabase, database, migrations, RLS, application source, or signing-key changes.
