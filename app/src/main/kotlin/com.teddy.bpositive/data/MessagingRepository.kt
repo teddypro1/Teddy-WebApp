@@ -126,16 +126,43 @@ object MessagingRepository {
         val current = inMemoryCachedMessages(userId, conversationId) ?: return false
         val clientMessageId = record.optString("client_message_id")
             .takeIf { it.isNotBlank() && it != "null" }
-        val baseMessage = Message(
-            id = messageId,
-            conversationId = conversationId,
-            senderId = senderId,
-            body = body,
-            createdAt = createdAt,
-            recipientCount = 1,
-            clientMessageId = clientMessageId,
-            deliveryStatus = MessageDeliveryStatus.SENT
-        )
+        val existing = current.firstOrNull { message ->
+            message.id == messageId ||
+                (!clientMessageId.isNullOrBlank() && message.clientMessageId == clientMessageId)
+        }
+        val acceptedState = existing?.let { message ->
+            MessageDeliveryStateMachine.transition(
+                current = MessageDeliverySnapshot(
+                    status = message.deliveryStatus,
+                    recipientCount = message.recipientCount,
+                    deliveredCount = message.deliveredCount,
+                    readCount = message.readCount
+                ),
+                event = MessageDeliveryEvent.ServerAccepted
+            )
+        }
+        val baseMessage = if (existing == null) {
+            Message(
+                id = messageId,
+                conversationId = conversationId,
+                senderId = senderId,
+                body = body,
+                createdAt = createdAt,
+                recipientCount = 1,
+                clientMessageId = clientMessageId,
+                deliveryStatus = MessageDeliveryStatus.SENT
+            )
+        } else {
+            existing.copy(
+                id = messageId,
+                conversationId = conversationId,
+                senderId = senderId,
+                body = body,
+                createdAt = createdAt,
+                clientMessageId = clientMessageId ?: existing.clientMessageId,
+                deliveryStatus = acceptedState?.status ?: MessageDeliveryStatus.SENT
+            )
+        }
         val earlyReceipt = synchronized(pendingRealtimeReceipts) {
             pendingRealtimeReceipts.remove(messageId)
         }
