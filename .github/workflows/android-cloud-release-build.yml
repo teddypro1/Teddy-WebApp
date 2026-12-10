@@ -1,0 +1,92 @@
+name: Android Cloud Release Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: teddy-webapp-cloud-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    name: Build Production-signed Release APK (cloud)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out main source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Java 17
+        uses: actions/setup-java@8df1039502a15bceb9433410b1a100fbe190c53b # v4.5.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: '8.13'
+          cache-cleanup: on-success
+
+      - name: Install Android SDK platform 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::Android SDK command-line tools (sdkmanager) were not found on this runner."
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Prepare Firebase config for isolated cloud project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f app/google-services.json
+          cp app/google-services.json cloud-build/google-services.json
+
+      - name: Configure Production Release signing
+        shell: bash
+        env:
+          PRODUCTION_RELEASE_KEYSTORE_BASE64: ${{ secrets.PRODUCTION_RELEASE_KEYSTORE_BASE64 }}
+          PRODUCTION_RELEASE_STORE_PASSWORD: ${{ secrets.PRODUCTION_RELEASE_STORE_PASSWORD }}
+          PRODUCTION_RELEASE_KEY_ALIAS: ${{ secrets.PRODUCTION_RELEASE_KEY_ALIAS }}
+          PRODUCTION_RELEASE_KEY_PASSWORD: ${{ secrets.PRODUCTION_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for secret_name in PRODUCTION_RELEASE_KEYSTORE_BASE64 PRODUCTION_RELEASE_STORE_PASSWORD PRODUCTION_RELEASE_KEY_ALIAS PRODUCTION_RELEASE_KEY_PASSWORD; do
+            if [[ -z "${!secret_name:-}" ]]; then
+              echo "::error::Missing required GitHub Actions secret: ${secret_name}"
+              exit 1
+            fi
+          done
+          printf '%s' "$PRODUCTION_RELEASE_KEYSTORE_BASE64" | base64 --decode > cloud-build/production-release.jks
+          chmod 600 cloud-build/production-release.jks
+          keytool -list -keystore cloud-build/production-release.jks \
+            -storepass "$PRODUCTION_RELEASE_STORE_PASSWORD" \
+            -alias "$PRODUCTION_RELEASE_KEY_ALIAS" >/dev/null
+          echo "Production Release keystore and alias validated."
+
+      - name: Assemble signed Release APK
+        env:
+          PRODUCTION_RELEASE_STORE_PASSWORD: ${{ secrets.PRODUCTION_RELEASE_STORE_PASSWORD }}
+          PRODUCTION_RELEASE_KEY_ALIAS: ${{ secrets.PRODUCTION_RELEASE_KEY_ALIAS }}
+          PRODUCTION_RELEASE_KEY_PASSWORD: ${{ secrets.PRODUCTION_RELEASE_KEY_PASSWORD }}
+        run: gradle --no-daemon --stacktrace -p cloud-build assembleRelease
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: teddy-webapp-release-${{ github.sha }}
+          path: cloud-build/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
