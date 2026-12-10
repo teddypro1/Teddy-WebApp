@@ -190,8 +190,10 @@ class MessagingRealtimeSubscription(
                                         runCatching { onMessageReceived(row) }.getOrDefault(false)
                                     } == true
                                     if (accepted) {
-                                        val messageId = record?.optString("id").orEmpty()
-                                        if (messageId.isNotBlank()) scheduleReceiptRefresh(messageId)
+                                        // The message row is already authoritative. Delivery/read
+                                        // progress arrives as its own message_receipts Realtime row;
+                                        // do not add another REST round trip here.
+                                        Log.d("TeddyMessagingTiming", "realtime_message_applied")
                                     } else {
                                         // Keep the established authoritative fetch as a safe
                                         // fallback until the conversation cache is initialized.
