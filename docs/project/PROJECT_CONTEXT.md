@@ -3167,3 +3167,69 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Workflow confirms Production signing keystore/alias validation, successful `assembleRelease`, and artifact upload.
 - Artifact retention expires 2026-12-17. GitHub Release publication and `update.json` migration are pending explicit owner approval and publication of the verified APK asset.
 - Detailed record: [Release History](../history/RELEASE_HISTORY.md).
+
+
+## 21. Standard owner-published Production Release workflow (2026-12-10)
+
+This is the user's agreed workflow for every future public Production Release. Follow it in order; do not skip the owner-controlled APK download/inspection gate.
+
+### Phase A — prepare source and documentation in one commit
+
+1. Read this master context and inspect the live repository state before starting.
+2. Fetch the current `main` HEAD and the exact target files/blob SHAs. Continue working directly on `main`; do not create a branch.
+3. Determine the next appropriate Android `versionName` and increment `versionCode` from the live source/current published release. Confirm the proposed version with the user when needed.
+4. Update all required Release source configuration (at minimum `app/module.toml` and `cloud-build/build.gradle.kts`, when both define the app version).
+5. Update Release documentation, including `docs/history/RELEASE_HISTORY.md` and this master context where appropriate.
+6. Make all Phase A source/configuration/documentation changes together in ONE commit on `main`. Report the commit SHA and changed files.
+7. Do not update `update.json` with a new APK hash at this stage. The final APK has not yet been downloaded and verified.
+
+### Phase B — owner builds and downloads the Release artifact
+
+1. Give the user the exact GitHub Actions workflow and run instructions for the Production Release build.
+2. The user runs the Release workflow and personally downloads the resulting APK from its Actions Artifact.
+3. Wait for the user to confirm that the APK has been downloaded. Do not assume the artifact is available locally to the assistant and do not begin final APK verification before this confirmation.
+4. Ask the user to provide the APK file in the conversation if its binary contents are needed for direct inspection. Never claim to have inspected a file that was not actually accessible.
+
+### Phase C — verify the downloaded APK, then update in-app metadata
+
+After the user confirms the artifact download and makes the APK available for inspection:
+
+1. Verify the APK's package/application ID, `versionName`, `versionCode`, file size and SHA-256.
+2. Inspect the APK signing certificate and compare its SHA-256 fingerprint with the currently published Production Release signing certificate. Confirm upgrade-signing continuity; clearly report any mismatch before proceeding.
+3. Check that the APK identity and version match the intended Release configuration.
+4. Only after the APK has been verified, fetch the live `update.json` and update its version fields, exact future GitHub Release asset URL, verified APK SHA-256 and release notes.
+5. Preserve `minimumSupportedVersionCode` unless the user explicitly approves a change.
+6. Commit the `update.json` change separately on `main`; report the commit SHA. This is intentionally a second commit because the APK hash is unavailable until the downloaded artifact has been verified.
+
+### Phase D — prepare the owner's GitHub Release form
+
+After APK verification and metadata update, provide the user with all three ready-to-copy items:
+
+- **Release title** (for example, `Teddy-WebApp vX.Y.Z`).
+- **Tag** (for example, `vX.Y.Z`).
+- **Complete Release description**, including concise What's New/release notes and installation instructions.
+
+Also state the exact APK asset filename that must be uploaded. The filename and tag must match the `downloadUrl` recorded in `update.json`. Do not invent or rename the asset.
+
+The user personally fills in the GitHub Release form and publishes the Release. The assistant must not publish it on the user's behalf.
+
+### Phase E — verify after owner publication
+
+After the user says the Release has been published:
+
+1. Fetch the live GitHub Release by tag and confirm it is published (not draft).
+2. Verify the exact APK asset filename, public browser download URL, asset size and GitHub-provided digest when available.
+3. Compare the published asset digest with the SHA-256 calculated from the downloaded APK.
+4. Re-fetch live `update.json` from `main` and confirm version, minimum supported version, URL and hash match the published Release asset.
+5. Report the verification outcome and link to the Release and metadata file. Do not claim end-to-end in-app installation testing unless the user has actually performed it and reported the result.
+
+### Non-negotiable Release rules
+
+- All Phase A changes (version configuration plus Release/master documentation) go into one commit on `main`.
+- APK artifact download is performed by the user before the assistant's final APK verification.
+- `update.json` is updated only after inspecting the downloaded APK; its update is a separate commit from Phase A.
+- The user publishes every GitHub Release manually. The assistant prepares Title, Tag, Description and exact asset filename.
+- Preserve the Production signing key and verify certificate continuity for in-place Android upgrades.
+- Never expose, request, commit or document keystore files, passwords, Base64 keystore data, private keys or GitHub Actions secret values.
+- Never lower or change `minimumSupportedVersionCode` without explicit user approval.
+- Never claim a build, APK inspection, checksum match, publication or device test succeeded unless it was actually verified.
