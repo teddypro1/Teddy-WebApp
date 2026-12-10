@@ -3233,3 +3233,11 @@ After the user says the Release has been published:
 - Never expose, request, commit or document keystore files, passwords, Base64 keystore data, private keys or GitHub Actions secret values.
 - Never lower or change `minimumSupportedVersionCode` without explicit user approval.
 - Never claim a build, APK inspection, checksum match, publication or device test succeeded unless it was actually verified.
+
+
+## 22. 2026-12-10 — Sender Chat List refresh on chat exit
+
+- Root cause: Chat List is disposed while the chat route is active, and the existing return refresh token was incremented only after successful read-receipt changes. A sender returning from a chat may have no unread receipt rows to update, so the immediate summary refresh trigger could be missed; the existing Realtime rejoin and 45-second refresh could update it later.
+- Added one shared `returnToChatList()` action in `TeddyNotesApp.kt`, used by both the app-level system BackHandler and `MessagingChatScreen.onBack`. It clears the active chat route and unconditionally increments `messagingReadRefreshToken`.
+- The existing `MessagingHomeScreen` refresh-token effect immediately reloads conversation summaries through `MessagingHomeRepository.loadConversations()`. No new polling, duplicate Realtime channel, send-path change, schema/RLS change, or UI redesign.
+- Source and documentation are committed together. Cloud Debug Build is requested by the commit message `[cloud-build]`; device/runtime regression remains pending user testing.

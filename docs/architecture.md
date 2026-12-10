@@ -122,3 +122,11 @@ The Android source is organized by responsibility under `app/src/main/kotlin/com
 The current implementation also includes profile media upload/cleanup through Supabase Edge Functions, privacy-aware profile customization, messaging with an encrypted local cache/outbox, and a persistent first-visit Admin contact suggestion. Consult the canonical [Project Context](project/PROJECT_CONTEXT.md) for feature-level implementation and verification history. Do not infer that a documented feature has passed a new build/device test unless its verification status says so.
 
 The canonical database migration stream is `../supabase/migrations/`; `backend/supabase/migrations/` is retained historical/legacy material. Review both before database changes and do not replay the legacy directory as a second migration stream.
+
+
+## Messaging Chat List — refresh summaries on chat exit
+
+- Returning from an active chat now increments the existing `messagingReadRefreshToken` unconditionally, through one shared `returnToChatList()` path used by both the in-app chat back action and the app-level system BackHandler.
+- `MessagingHomeScreen` already observes `(session.userId, refreshToken)` and immediately calls `refreshConversations()`. This ensures the sender reloads the conversation-summary RPC as soon as the Chat List is restored, even when no read-receipt rows changed.
+- Existing Chat List Realtime subscriptions, 45-second fallback refresh, message send/outbox, receipt handling, cache merge, Supabase RPC/schema/RLS and UI are unchanged. Recipient-side Realtime behavior remains unchanged.
+- Runtime/device verification is pending; do not claim the UX fix is verified until the user tests it on devices.

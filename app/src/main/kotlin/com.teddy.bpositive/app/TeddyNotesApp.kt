@@ -802,6 +802,15 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var activeMessageId by rememberSaveable { mutableStateOf<String?>(null) }
     var messagingReadRefreshToken by rememberSaveable { mutableStateOf(0) }
 
+    // Always reload conversation summaries when leaving a chat, even if no read receipt changed.
+    fun returnToChatList() {
+        showChatScreen = false
+        activeConversationId = null
+        activeChatProfile = null
+        activeMessageId = null
+        messagingReadRefreshToken++
+    }
+
     MessagingNavigationEffects(
         context = context,
         session = activeSession,
@@ -1451,12 +1460,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                     }
                     openedNoteId = null
                 }
-                showChatScreen -> {
-                    showChatScreen = false
-                    activeConversationId = null
-                    activeChatProfile = null
-                    activeMessageId = null
-                }
+                showChatScreen -> returnToChatList()
                 showUserSearch -> {
                     showUserSearch = false
                     userSearchResults = emptyList()
@@ -1636,12 +1640,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         targetMessageId = activeMessageId,
                         onMessagesMarkedRead = { messagingReadRefreshToken++ },
                         verifiedAdminUserId = verifiedAdminAccountId,
-                        onBack = {
-                            showChatScreen = false
-                            activeConversationId = null
-                            activeChatProfile = null
-                            activeMessageId = null
-                        }
+                        onBack = { returnToChatList() }
                     )
                 } else {
                     Text("Your session or conversation is unavailable. Please go back and try again.")
