@@ -9,7 +9,7 @@ Last reconstructed: 2026-11-20.
 - Verify the actual APK, application ID, versionCode, signing compatibility, download URL and SHA-256 before changing public update metadata.
 - Never invent an APK checksum or asset size.
 - Keep `minimumSupportedVersionCode` unchanged unless the user explicitly approves a mandatory-update policy change.
-- v1.0.0 must not be edited or deleted.
+- Historical releases are preserved by default. A specific, explicit owner approval may authorize removal or replacement; record the approval and resulting migration here.
 
 ## v1.0.0 — first public release
 
@@ -74,3 +74,17 @@ Historical keystore identity (non-secret metadata only):
 - Alias: `teddywebapp`
 
 Never request, expose, commit or upload the keystore password, keystore file, signing credentials or private keys. Preserve a safe backup. Never publish a release or replace update metadata without explicit user approval and verified artifact details.
+
+
+## 2026-12-10 — Production-signed v1.0.1 replacement preparation
+
+- The owner explicitly approved removing the two existing public GitHub Releases (v1.0.0 and v1.0.1) and publishing the newly built Production Release APK as the first official release built with the current cloud Release workflow.
+- The replacement APK is built from the current Release workflow run **48506521329** (successful). Artifact ID: **16385296263**. The artifact ZIP was downloaded and inspected; it contains one APK.
+- Extracted APK filename in the workflow artifact: `TeddyWebAppCloudBuild-release.apk`.
+- Extracted APK size: **11,382,263 bytes**.
+- Extracted APK SHA-256: `7569b8f50c8a61462fa3240d126ad798d2ceac9dc4033db13eb964085021ae82`. This is the APK checksum, not the enclosing artifact ZIP checksum.
+- APK is configured as VersionName `1.0.1`, VersionCode `2`, application ID `com.teddy.bpositive`.
+- The replacement Production Release signing certificate differs from the historical v1.0.1 certificate. Existing installs signed with the old certificate cannot update in place using this APK; users must uninstall the old-signed app and install the replacement. Uninstalling may remove locally stored app data. Do not claim signing compatibility.
+- The replacement should use tag `v1.0.1` and upload the extracted APK with asset filename `app-release.apk`, matching the established download URL in `update.json`.
+- Owner-side GitHub UI actions remain pending: delete both old Releases and their tags, create a new `v1.0.1` Release, and upload the replacement APK as `app-release.apk`. Do not change `update.json` until the new release asset is publicly available and its download URL is verified; the existing metadata remains pointed at the still-existing old release until that point.
+- The new APK checksum above is verified from the extracted APK file. The artifact ZIP checksum is a different value and must never be placed in `update.json`.

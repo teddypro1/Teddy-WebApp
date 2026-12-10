@@ -3082,3 +3082,17 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - The fix is source-configured and committed; an Android Cloud Release Build must be run after this commit to verify that lint passes and an APK artifact is produced. Do not claim Release Build success until that workflow run completes successfully.
 - Reference: Android Developers' official Fragment release notes list 1.9.1 as the stable release and document the `androidx.fragment:fragment` dependency coordinate.
 - Scope: `cloud-build/build.gradle.kts`, `app/module.toml`, and this documentation section only. No backend, Supabase, database, migrations, RLS, application source, or signing-key changes.
+
+
+## 97. Production Release Artifact Audit and Owner-Published Release Handoff (2026-12-10)
+
+- The user explicitly approved removing the two existing public GitHub Releases (v1.0.0 and v1.0.1) and replacing them with the new Production-signed Cloud Release APK, using the existing app version values VersionName 1.0.1 / VersionCode 2.
+- Current `main` before this documentation update: `eff8a251d240aef8282760df4f7583176ee7ffbc`.
+- Successful Android Cloud Release Build: run ID `48506521329`; artifact ID `16385296263`; run URL: https://github.com/teddypro1/Teddy-WebApp/actions/runs/48506521329.
+- Downloaded and extracted the artifact. It contains one APK, `TeddyWebAppCloudBuild-release.apk`, size 11,382,263 bytes.
+- Verified extracted APK SHA-256: `7569b8f50c8a61462fa3240d126ad798d2ceac9dc4033db13eb964085021ae82`. Do not confuse this with the artifact ZIP checksum.
+- APK identity: application ID `com.teddy.bpositive`; VersionName `1.0.1`; VersionCode `2`; Release build uses the separately configured Production Release signing key.
+- The new Production Release certificate is not the same as the historical v1.0.1 certificate. An APK signed by the new key cannot update an existing installation signed by the old key. Users must uninstall the old-signed app and install the new APK; local app data may be lost. Release notes and owner communications must disclose this migration.
+- The owner must perform the GitHub UI-only publishing steps because the connected GitHub actions available here do not expose Release deletion/creation or release-asset upload: delete the old v1.0.0 and v1.0.1 Releases (including their tags), create a new Release tagged `v1.0.1`, and upload the extracted APK renamed to `app-release.apk`.
+- Keep root `update.json` unchanged until the new release asset is publicly available. Then update its SHA-256 to the verified APK checksum above, keep the existing version fields and `minimumSupportedVersionCode` unchanged, and verify the public download URL before considering publication complete.
+- No APK was published, no Release/tag was deleted or created, and no update metadata was changed by this audit. No application source, backend, Supabase, database, migration, RLS, signing configuration, or workflow was changed.
