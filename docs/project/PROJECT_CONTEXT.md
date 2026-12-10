@@ -3054,3 +3054,21 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 ### Documentation safety
 - This public project context may record key purpose, separation, non-secret filenames/alias, backup status, workflow status, and intended distribution channel.
 - Never record passwords, Base64 contents, private-key data, secret values, or copies of the keystore in this document, source control, workflow logs, or chat.
+
+
+## 95. Separate Android Cloud Release Build Workflow (2026-12-10)
+
+- Added a separate manually dispatched GitHub Actions workflow: `.github/workflows/android-cloud-release-build.yml`, named **Android Cloud Release Build**. It builds only the Release variant using the isolated Gradle adapter under `cloud-build/`.
+- The existing `.github/workflows/android-cloud-build.yml` Debug workflow is intentionally unchanged. Its persistent Cloud Debug keystore, four Debug secrets, triggers, artifact naming, and behavior remain separate.
+- The isolated Gradle adapter now defines a dedicated `productionRelease` signing configuration using `cloud-build/production-release.jks` and the `PRODUCTION_RELEASE_*` environment variables. Only the Release build type uses this signing configuration; Debug continues to use `cloudDebug`.
+- Before the first Release run, the repository owner must add these four GitHub Actions repository secrets under **Settings → Secrets and variables → Actions**:
+  - `PRODUCTION_RELEASE_KEYSTORE_BASE64`: one-line Base64 encoding of the owner's Production Release JKS file.
+  - `PRODUCTION_RELEASE_STORE_PASSWORD`: JKS store password.
+  - `PRODUCTION_RELEASE_KEY_ALIAS`: expected alias is `teddy-production-upload`.
+  - `PRODUCTION_RELEASE_KEY_PASSWORD`: private-key password for that alias.
+- The workflow checks that all four secrets exist, decodes the keystore only into the ignored runner workspace file `cloud-build/production-release.jks`, restricts its file permissions, and validates the keystore/alias with `keytool` before Gradle runs. Secret values and keystore bytes are not printed or committed. If a secret is absent or invalid, the workflow stops rather than building with a different signing identity.
+- The workflow runs `assembleRelease` and uploads the resulting APK only as a GitHub Actions Artifact with 7-day retention. It does not create a GitHub Release, publish an asset, deploy to Google Play, or change app version values. The artifact remains subject to repository Actions artifact access/retention rules.
+- The Production Release key remains distinct from the Cloud Debug key. The user's existing Production JKS/Base64 backup must remain private and must never be committed to source control.
+- No build was triggered as part of this source change. The first actual Release build can be started manually from **Actions → Android Cloud Release Build → Run workflow** after all four Production Release secrets have been saved.
+- This Production Release key was created as an upload/distribution key for the user's planned APK distribution. This workflow does not configure Google Play App Signing or register any key in Play Console.
+- Scope: new Release workflow, isolated Gradle Release signing configuration, and this documentation section. No change to the existing Debug workflow, application source, CodeAssist configuration, backend, Supabase, database, migrations, or RLS.
