@@ -3155,3 +3155,15 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - This removes the unnecessary post-insert receipt network round trip and closes out-of-order receipt/ACK regressions while retaining the durable encrypted outbox and idempotent RPC.
 - Source commits: `d64723365c7cb0ace4fe33423694eee5618c90f4` (scope fix), `a06f6cd35b9ba18a0f59a43deb370f9958fb75ae` (immediate ACK cache publish), `8f3bfa3d51de128b1cbbe06844bda7ce6c93b7dd` (duplicate Realtime row monotonicity), `dc821f61d3aac50fc1129ac7811928723e3d82e3` (remove redundant receipt fetch).
 - Android Cloud Build run `48530682342` succeeded for source commit `dc821f61d3aac50fc1129ac7811928723e3d82e3`; artifact ID `16398975462` is available in the run. Two-phone runtime validation remains pending.
+
+
+## 2026-12-10 — v1.0.2 Production Release Build artifact verified
+
+- Production Release workflow run `48536381915` succeeded on `main`, source commit `a09c4b74162f8dc7959ae3d86a8d969e90b276ee`.
+- Version: `1.0.2` / VersionCode `3`; package: `com.teddy.bpositive`.
+- Artifact ID `16401385917` contains `TeddyWebAppCloudBuild-release.apk`; extracted APK size `11,382,267` bytes; SHA-256 `fa33740416f184b9e369b7a4e62444694d395b1f0a374645163745c4154d182f`.
+- Binary manifest inspection confirms package, versionName, versionCode and compile SDK 36.
+- APK v2 signing certificate SHA-256 fingerprint matches the currently published v1.0.1 Production certificate: `78:AD:2D:DC:C3:53:CB:A0:0B:42:A1:13:F8:BA:F2:50:4D:CE:BE:95:43:6E:ED:90:76:72:C6:2F:E8:FB:60:D7`.
+- Workflow confirms Production signing keystore/alias validation, successful `assembleRelease`, and artifact upload.
+- Artifact retention expires 2026-12-17. GitHub Release publication and `update.json` migration are pending explicit owner approval and publication of the verified APK asset.
+- Detailed record: [Release History](../history/RELEASE_HISTORY.md).
