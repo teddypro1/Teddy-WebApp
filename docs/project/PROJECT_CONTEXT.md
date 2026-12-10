@@ -3145,3 +3145,13 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - No transport, database, schema, UI styling, or notification changes.
 - Source commit: `6c5b1eed3a003d1fa1364897158b0ac1b1bc43f4`.
 - Latest Cloud Build must include this commit; device verification remains pending.
+
+
+## 20. 2026-12-10 — Final send acknowledgement and Realtime receipt path
+
+- Once the send RPC returns its canonical message ID, the latest cached delivery state is published to Compose immediately; encrypted SQLite acknowledgement and conversation-preview reconciliation follow on the serialized persistence executor.
+- Duplicate message INSERT events preserve already observed DELIVERED/READ counters instead of replacing them with a fresh SENT snapshot.
+- An accepted message INSERT no longer schedules an additional receipt REST fetch. The separate `message_receipts` Realtime row is applied directly; REST reconciliation remains only as fallback when the matching cache row is unavailable or an event is incomplete.
+- This removes the unnecessary post-insert receipt network round trip and closes out-of-order receipt/ACK regressions while retaining the durable encrypted outbox and idempotent RPC.
+- Source commits: `d64723365c7cb0ace4fe33423694eee5618c90f4` (scope fix), `a06f6cd35b9ba18a0f59a43deb370f9958fb75ae` (immediate ACK cache publish), `8f3bfa3d51de128b1cbbe06844bda7ce6c93b7dd` (duplicate Realtime row monotonicity), `dc821f61d3aac50fc1129ac7811928723e3d82e3` (remove redundant receipt fetch).
+- Cloud compilation/device validation status is tracked by the latest Android Cloud Build; two-phone runtime validation remains pending.
