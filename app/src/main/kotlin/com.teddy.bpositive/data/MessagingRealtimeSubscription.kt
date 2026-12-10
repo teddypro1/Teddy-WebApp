@@ -22,6 +22,7 @@ class MessagingRealtimeSubscription(
     private val conversationId: String,
     private val onMessagesChanged: () -> Unit,
     private val onMessageReceived: (JSONObject) -> Boolean = { false },
+    private val onReceiptReceived: (JSONObject) -> Boolean = { false },
     private val otherUserId: String? = null,
     private val onPresenceChanged: () -> Unit = {},
     private val onTypingChanged: (String, Boolean) -> Unit = { _, _ -> },
@@ -203,12 +204,19 @@ class MessagingRealtimeSubscription(
                                 "message_receipts" -> {
                                     val record = data?.optJSONObject("record")
                                         ?: data?.optJSONObject("new")
-                                    val messageId = record?.optString("message_id").orEmpty()
-                                    if (messageId.isNotBlank()) {
-                                        Log.d("TeddyMessagingTiming", "realtime_receipt_received")
-                                        scheduleReceiptRefresh(messageId)
+                                    val accepted = record?.let { row ->
+                                        runCatching { onReceiptReceived(row) }.getOrDefault(false)
+                                    } == true
+                                    if (accepted) {
+                                        Log.d("TeddyMessagingTiming", "realtime_receipt_applied")
                                     } else {
-                                        scheduleMessageRefresh()
+                                        val messageId = record?.optString("message_id").orEmpty()
+                                        if (messageId.isNotBlank()) {
+                                            Log.d("TeddyMessagingTiming", "realtime_receipt_fallback")
+                                            scheduleReceiptRefresh(messageId)
+                                        } else {
+                                            scheduleMessageRefresh()
+                                        }
                                     }
                                 }
                                 else -> {
