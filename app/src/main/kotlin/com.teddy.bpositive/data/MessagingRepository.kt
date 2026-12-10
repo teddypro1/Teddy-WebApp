@@ -92,6 +92,56 @@ object MessagingRepository {
         return merged.values.sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
     }
 
+    /**
+     * Applies the complete row delivered by Supabase Realtime directly to the active
+     * conversation cache. This avoids a history-page + receipts REST round trip for
+     * every new message. Returns false when the cache is not initialized or the
+     * event is incomplete, allowing the caller to use the normal authoritative refresh.
+     */
+    fun acceptRealtimeMessage(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        record: JSONObject
+    ): Boolean {
+        val userId = session.userId?.takeIf { it.isNotBlank() } ?: return false
+        val eventConversationId = record.optString("conversation_id")
+        val messageId = record.optString("id")
+        val senderId = record.optString("sender_id")
+        val body = record.optString("body")
+        val createdAt = record.optString("created_at")
+        if (eventConversationId != conversationId ||
+            messageId.isBlank() ||
+            senderId.isBlank() ||
+            body.isBlank() ||
+            createdAt.isBlank() ||
+            (!record.isNull("deleted_at") && record.has("deleted_at"))
+        ) return false
+
+        // Do not replace an uninitialized conversation with a one-message list.
+        // The existing initial history load remains the source for that first snapshot.
+        val current = inMemoryCachedMessages(userId, conversationId) ?: return false
+        val clientMessageId = record.optString("client_message_id")
+            .takeIf { it.isNotBlank() && it != "null" }
+        val realtimeMessage = Message(
+            id = messageId,
+            conversationId = conversationId,
+            senderId = senderId,
+            body = body,
+            createdAt = createdAt,
+            recipientCount = 1,
+            clientMessageId = clientMessageId,
+            deliveryStatus = MessageDeliveryStatus.SENT
+        )
+        cacheMessages(
+            context.applicationContext,
+            userId,
+            conversationId,
+            mergeMessages(current + realtimeMessage)
+        )
+        return true
+    }
+
     @Synchronized
     fun cachedMessages(
         context: Context,
