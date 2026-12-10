@@ -3,7 +3,7 @@
   "latestVersionName": "1.0.1",
   "latestVersionCode": 2,
   "minimumSupportedVersionCode": 1,
-  "downloadUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.1/app-release.apk",
-  "sha256": "2856aa3ffd67980b0c68b4a31e6fc67afbed516608372a5b4c53689356c435e2",
+  "downloadUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.1/TeddyWebAppCloudBuild-release.apk",
+  "sha256": "7569b8f50c8a61462fa3240d126ad798d2ceac9dc4033db13eb964085021ae82",
   "releaseNotes": "Teddy-WebApp v1.0.1 introduces the in-app update system with automatic update checks, optional and mandatory update prompts, APK download progress, SHA-256 verification, and Android package installation."
 }
