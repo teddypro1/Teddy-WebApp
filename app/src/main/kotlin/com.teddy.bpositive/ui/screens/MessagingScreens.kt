@@ -511,6 +511,9 @@ fun MessagingChatScreen(
     var hasInitialScroll by remember(conversationId, targetMessageId) { mutableStateOf(false) }
     var shouldAutoScrollToBottom by remember(conversationId, targetMessageId) { mutableStateOf(false) }
     val latestIncomingMessageId = messages.lastOrNull { it.senderId != session.userId }?.id
+    // Track the actual newest row identity, not only list size: optimistic rows are
+    // replaced by their server IDs without changing the number of visible messages.
+    val latestMessageIdentity = messages.lastOrNull()?.id
     val currentOnMessagesMarkedRead by androidx.compose.runtime.rememberUpdatedState(onMessagesMarkedRead)
 
     androidx.compose.runtime.DisposableEffect(conversationId) {
@@ -655,6 +658,13 @@ fun MessagingChatScreen(
                     record = record
                 )
             },
+            onReceiptReceived = { record ->
+                com.teddy.bpositive.data.MessagingRepository.acceptRealtimeReceipt(
+                    session = session,
+                    conversationId = conversationId,
+                    record = record
+                )
+            },
             onReceiptsChanged = { messageIds ->
                 com.teddy.bpositive.data.MessagingRepository.refreshMessageReceipts(
                     context = context,
@@ -699,7 +709,7 @@ fun MessagingChatScreen(
             isOtherTyping = false
         }    }
     androidx.compose.runtime.LaunchedEffect(
-        messages.size, targetMessageId, shouldAutoScrollToBottom
+        latestMessageIdentity, targetMessageId, shouldAutoScrollToBottom
     ) {
         if (messages.isEmpty()) return@LaunchedEffect
         val targetIndex = if (!targetMessageId.isNullOrBlank() && !hasScrolledToTarget) {
@@ -724,7 +734,10 @@ fun MessagingChatScreen(
                 hasInitialScroll = true
                 shouldAutoScrollToBottom = false
             }
-            shouldAutoScrollToBottom -> {
+            // With reverseLayout, the newest message is item 0. A newly inserted
+            // row may shift the previously visible bottom row to index 1, so accept
+            // both 0 and 1 as "was at the bottom" after the list mutation.
+            shouldAutoScrollToBottom || listState.firstVisibleItemIndex <= 1 -> {
                 listState.animateScrollToItem(0)
                 shouldAutoScrollToBottom = false
             }
