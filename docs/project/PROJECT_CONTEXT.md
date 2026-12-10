@@ -3135,7 +3135,7 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Reverse-layout chat auto-scroll is keyed to the newest message identity rather than only the number of messages. This covers optimistic-to-server ID replacement as well as newly received messages, while preserving target-message navigation and the existing UI layout.
 - Local encrypted outbox, stable `client_message_id`, existing RPC, RLS, Realtime channel authorization, notification contract, and all UI styling remain unchanged. No Supabase schema or backend migration was made.
 - Source commits: `f19cfe895666fa725436afa5e9dc2aa1a464e045`, `22c8ec8121584ab7dcc94427e99529f2c5e5830c`, `21c64729153c9f8cc91dd979a8008e79e893293a`, `65c31115c9c1c2a58df549729be21ba3b127f66c`, `4d3bf69c9640bf29086ec11fac3d9bb340d630e9`, `623dc555d5392bf8616acab1986b502820622ce4`.
-- Build/device verification is pending. Required two-phone checks: sender clock changes to delivered tick promptly; recipient open chat changes sender tick to seen/read; incoming messages scroll into view; duplicate prevention; offline send/reconnect; history and unrelated UI regression.
+- Android Cloud Build run `48530682342` passed and uploaded artifact `16398975462` (`teddy-webapp-debug-dc821f61d3aac50fc1129ac7811928723e3d82e3`). Two-phone runtime verification is still pending. Required checks: sender clock changes to delivered tick promptly; recipient open chat changes sender tick to seen/read; incoming messages scroll into view; duplicate prevention; offline send/reconnect; history and unrelated UI regression.
 - Detailed implementation notes: [Messaging Architecture](../messaging/MESSAGING_ARCHITECTURE.md).
 
 
@@ -3144,7 +3144,7 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Extended the bounded early-Realtime-receipt handoff so any later message-cache snapshot can consume a receipt by canonical server message ID, including the initial history/cache hydration path. This closes the case where a receipt arrives before the matching message is loaded and no subsequent live INSERT/ACK is observed.
 - No transport, database, schema, UI styling, or notification changes.
 - Source commit: `6c5b1eed3a003d1fa1364897158b0ac1b1bc43f4`.
-- Latest Cloud Build must include this commit; device verification remains pending.
+- Included in successful Android Cloud Build run `48530682342`; device verification remains pending.
 
 
 ## 20. 2026-12-10 — Final send acknowledgement and Realtime receipt path
@@ -3154,4 +3154,4 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - An accepted message INSERT no longer schedules an additional receipt REST fetch. The separate `message_receipts` Realtime row is applied directly; REST reconciliation remains only as fallback when the matching cache row is unavailable or an event is incomplete.
 - This removes the unnecessary post-insert receipt network round trip and closes out-of-order receipt/ACK regressions while retaining the durable encrypted outbox and idempotent RPC.
 - Source commits: `d64723365c7cb0ace4fe33423694eee5618c90f4` (scope fix), `a06f6cd35b9ba18a0f59a43deb370f9958fb75ae` (immediate ACK cache publish), `8f3bfa3d51de128b1cbbe06844bda7ce6c93b7dd` (duplicate Realtime row monotonicity), `dc821f61d3aac50fc1129ac7811928723e3d82e3` (remove redundant receipt fetch).
-- Cloud compilation/device validation status is tracked by the latest Android Cloud Build; two-phone runtime validation remains pending.
+- Android Cloud Build run `48530682342` succeeded for source commit `dc821f61d3aac50fc1129ac7811928723e3d82e3`; artifact ID `16398975462` is available in the run. Two-phone runtime validation remains pending.
