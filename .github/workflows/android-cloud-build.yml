@@ -2,6 +2,9 @@ name: Android Cloud Build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -13,6 +16,8 @@ concurrency:
 jobs:
   build-debug:
     name: Build Debug APK (cloud)
+    # Run on demand, or only when the pushed commit message opts in.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[cloud-build]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
 

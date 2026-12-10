@@ -2933,7 +2933,7 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 ## 86. Isolated GitHub Actions Android Cloud Build (2026-12-10; first run pending)
 
 - Added a separate Gradle adapter under `cloud-build/`. It reads the existing Android source sets and resources from `app/src/`; it does not modify or replace CodeAssist's native workspace configuration.
-- Added `.github/workflows/android-cloud-build.yml`, which runs only on manual `workflow_dispatch` from GitHub Actions. A push to `main` does not automatically start this build.
+- Added `.github/workflows/android-cloud-build.yml`, supporting manual `workflow_dispatch` plus an opt-in `push` trigger on `main`. The Android build job runs for a push only when the pushed head commit message contains the exact marker `[cloud-build]`; ordinary pushes do not start a build job.
 - Initial target is Debug APK only. The workflow uses Java 17, Android SDK 36, Gradle 8.13, Android Gradle Plugin 8.13.0, Kotlin/Compose compiler plugin 2.3.0, and Google Services plugin 4.4.4.
 - Cloud adapter configuration mirrors the currently tracked `app/module.toml` namespace, application ID, SDK levels, version, Compose/BuildConfig flags, source-set locations and declared dependency versions.
 - The workflow copies the already tracked `app/google-services.json` into the ignored `cloud-build/` working directory during the runner job. The duplicate is not committed.
@@ -2941,3 +2941,12 @@ User's latest side-by-side screenshots showed excess visual letter spacing in th
 - Build output is uploaded as a GitHub Actions artifact for 7 days. The artifact is not a published Release.
 - **Verification status:** the workflow and isolated Gradle adapter are committed, but the first GitHub Actions run has not yet been executed/verified. The adapter is experimental until the first Debug APK build completes successfully. If it fails, fix the cloud adapter first; preserve the CodeAssist-native build configuration.
 - **Repository Hygiene verification (2026-12-10):** the user-provided GitHub Actions screenshot shows `Repository Hygiene #15` completed successfully for commit `d25aa6c` (`ci: add isolated manual Android cloud debug build`) on `main`; displayed run duration was 13 seconds. This confirms the repository-hygiene checks passed for the Cloud Build setup commit, not that Android source compilation or APK generation succeeded. The separate `Android Cloud Build` workflow still requires a manual run and successful artifact upload.
+
+## 87. Opt-in Android Cloud Build Trigger (2026-12-10)
+
+- Updated the Android Cloud Build workflow to support two intentional launch methods: manual **Actions → Android Cloud Build → Run workflow**, or a push to `main` whose pushed head commit message contains `[cloud-build]`.
+- Ordinary pushes to `main` do not run the Android build job. GitHub may show a workflow run with the build job skipped; no build runner is consumed for that skipped job.
+- Example opt-in commit message: `fix: resolve chat layout [cloud-build]`. If multiple commits are pushed together, the marker must be present in the head commit message for the trigger condition to match.
+- Manual `workflow_dispatch` always runs the Debug APK build regardless of commit message.
+- This is an isolated workflow trigger change plus documentation. The CodeAssist native build configuration, `app/module.toml`, `.platform/`, Android source, backend and Supabase files are unchanged.
+- Verification: workflow configuration and documentation were committed; the Android Cloud Build itself remains unverified until a run completes and uploads its APK artifact.

@@ -8,7 +8,7 @@
 4. Update the source and the relevant documentation together.
 5. Review the diff for accidental credentials, generated files, local IDE state and unrelated formatting changes.
 6. Commit the intended source changes to the established `main` branch.
-7. Use GitHub Actions → **Android Cloud Build** → **Run workflow** to build the Debug APK in the cloud.
+7. Build in the cloud only when needed: either add the exact marker `[cloud-build]` to the pushed commit message, or manually start **GitHub Actions → Android Cloud Build → Run workflow**. Ordinary pushes to `main` do not run the Android build job.
 8. Download the APK artifact and test it on the device. Report Cloud Build and runtime results separately.
 
 ## CodeAssist project notes
@@ -21,11 +21,12 @@
 
 ## Cloud Build workflow
 
-- `.github/workflows/android-cloud-build.yml` is manually dispatched; pushing to `main` does not automatically start an Android build.
+- `.github/workflows/android-cloud-build.yml` supports manual `workflow_dispatch` and an opt-in push trigger on `main`. The Android build job runs on a push only when the pushed commit's message contains the exact marker `[cloud-build]`; ordinary pushes create a skipped workflow run and do not consume a build runner. Manual **Run workflow** always runs the build.
 - The workflow builds a Debug APK only, using Java 17, Android SDK 36 and the isolated Gradle project in `cloud-build/`.
 - The adapter points to the existing source/resource directories under `app/src/` and mirrors the tracked `app/module.toml` settings and dependencies.
 - The workflow copies `app/google-services.json` into the ignored `cloud-build/` working directory at runtime. No signing secrets are needed for Debug.
 - The production Release signing key is not used, stored or uploaded. Release APK generation and GitHub Releases remain separate, explicitly approved tasks.
+- To opt in from a commit, include `[cloud-build]` in its commit message, for example `fix: resolve chat layout [cloud-build]`. If a push contains several commits, the marker must be in the pushed head commit message for this workflow condition to match.
 - A successful workflow proves cloud compilation for that commit; device behavior still requires installation and testing.
 - The first workflow run is the compatibility check. Until it completes successfully, treat the Gradle adapter as experimental and do not claim Cloud Build is verified.
 
