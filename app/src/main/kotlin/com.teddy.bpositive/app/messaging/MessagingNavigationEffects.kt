@@ -56,7 +56,7 @@ fun MessagingNavigationEffects(
             latestUnreadCountChange.value(0)
             onDispose { }
         } else {
-            val subscription = MessagingHomeRealtimeSubscription(currentSession) {
+            val subscription = MessagingHomeRealtimeSubscription(context, currentSession) {
                 refreshConversationSummaries(currentSession)
             }
             subscription.start()

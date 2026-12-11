@@ -262,12 +262,14 @@ object MessagingRepository {
     ): List<Message>? {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return null
         val cacheKey = "$userId|$conversationId"
-        messageCache[cacheKey]?.let { return it }
-        val stored = runCatching {
+        val cached = messageCache[cacheKey] ?: runCatching {
             MessagingLocalStore.loadMessages(context, userId, conversationId)
         }.getOrNull()
-        if (stored != null) messageCache[cacheKey] = stored
-        return stored
+        if (cached != null) {
+            messageCache[cacheKey] = cached
+            cached.lastOrNull()?.let { publishConversationPreview(context, userId, it) }
+        }
+        return cached
     }
 
     fun loadCachedMessagesAsync(
@@ -284,6 +286,27 @@ object MessagingRepository {
             val cached = cachedMessages(context.applicationContext, userId, conversationId)
             mainHandler.post { onResult(cached) }
         }
+    }
+
+    private fun publishConversationPreview(
+        context: Context,
+        userId: String,
+        message: Message
+    ) {
+        MessagingHomeRepository.applyMessagePreview(
+            context = context,
+            userId = userId,
+            conversationId = message.conversationId,
+            messageId = message.id,
+            clientMessageId = message.clientMessageId,
+            senderId = message.senderId,
+            body = message.body,
+            createdAt = message.createdAt,
+            recipientCount = message.recipientCount,
+            deliveredCount = message.deliveredCount,
+            readCount = message.readCount,
+            deliveryStatus = message.deliveryStatus
+        )
     }
 
     @Synchronized
@@ -307,6 +330,7 @@ object MessagingRepository {
         val ordered = reconciled.distinctBy { it.clientMessageId ?: it.id }
             .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
         val cacheKey = "$userId|$conversationId"
+        ordered.lastOrNull()?.let { publishConversationPreview(context, userId, it) }
         if (messageCache[cacheKey] == ordered) return
         messageCache[cacheKey] = ordered
         val observers = messageListeners[cacheKey]?.toList().orEmpty()
@@ -587,8 +611,9 @@ object MessagingRepository {
             clientMessageId = clientMessageId,
             deliveryStatus = MessageDeliveryStatus.PENDING
         )
-        // Publish immediately so Compose can render the pending bubble while
-        // SQLite/Keystore-backed outbox persistence continues on the worker.
+        // Publish the optimistic bubble and shared Chat List preview synchronously.
+        // A fast Back action must still leave the newly sent message as the last preview.
+        publishConversationPreview(context, userId, localMessage)
         onOptimistic(localMessage)
         messageOutboxExecutor.execute {
             try {

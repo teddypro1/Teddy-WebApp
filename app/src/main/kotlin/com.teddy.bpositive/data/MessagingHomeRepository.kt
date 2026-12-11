@@ -12,6 +12,8 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import com.teddy.bpositive.messaging.domain.MessageDeliveryEvent
+import com.teddy.bpositive.messaging.domain.MessageDeliverySnapshot
 import com.teddy.bpositive.messaging.domain.MessageDeliveryStateMachine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -133,6 +135,130 @@ object MessagingHomeRepository {
         }.onFailure {
             Log.w("TeddyMessagingCache", "Could not persist conversation summaries; keeping the in-memory list.", it)
         }
+    }
+
+    /**
+     * Publishes a known newest message directly into the shared Chat List summary.
+     * Realtime, message-history hydration and the optimistic outbox all use this
+     * same path, so leaving a chat never depends on a later summary REST response.
+     */
+    @Synchronized
+    fun applyMessagePreview(
+        context: Context,
+        userId: String?,
+        conversationId: String,
+        messageId: String,
+        clientMessageId: String?,
+        senderId: String,
+        body: String,
+        createdAt: String,
+        recipientCount: Int = 0,
+        deliveredCount: Int = 0,
+        readCount: Int = 0,
+        deliveryStatus: MessageDeliveryStatus? = null
+    ) {
+        if (userId.isNullOrBlank() || conversationId.isBlank() ||
+            messageId.isBlank() || senderId.isBlank() || body.isBlank() || createdAt.isBlank()
+        ) return
+
+        val state = conversationStates[userId] ?: return
+        val rows = state.value ?: return
+        val index = rows.indexOfFirst { it.conversationId == conversationId }
+        if (index < 0) return
+
+        val previous = rows[index]
+        val sameMessage = previous.lastMessageId == messageId ||
+            (!clientMessageId.isNullOrBlank() &&
+                previous.lastMessageClientMessageId == clientMessageId)
+        val previousTime = parseConversationTimestamp(previous.lastMessageAt)
+        val incomingTime = parseConversationTimestamp(createdAt)
+        if (!sameMessage && previousTime != null &&
+            (incomingTime == null || incomingTime.isBefore(previousTime))
+        ) return
+
+        val outgoing = senderId == userId
+        val mergedRecipientCount = if (sameMessage) {
+            maxOf(previous.lastMessageRecipientCount, recipientCount)
+        } else if (outgoing) maxOf(1, recipientCount) else recipientCount
+        val mergedDeliveredCount = if (sameMessage) {
+            maxOf(previous.lastMessageDeliveredCount, deliveredCount)
+        } else deliveredCount
+        val mergedReadCount = if (sameMessage) {
+            maxOf(previous.lastMessageReadCount, readCount)
+        } else readCount
+        val mergedStatus = if (!outgoing) null else if (!sameMessage) {
+            deliveryStatus ?: MessageDeliveryStatus.SENT
+        } else {
+            val current = MessageDeliverySnapshot(
+                status = previous.lastMessageStatus ?: MessageDeliveryStatus.SENT,
+                recipientCount = maxOf(previous.lastMessageRecipientCount, mergedRecipientCount),
+                deliveredCount = maxOf(previous.lastMessageDeliveredCount, mergedDeliveredCount),
+                readCount = maxOf(previous.lastMessageReadCount, mergedReadCount)
+            )
+            when (deliveryStatus) {
+                MessageDeliveryStatus.PENDING -> current.status
+                MessageDeliveryStatus.DELIVERED,
+                MessageDeliveryStatus.READ -> MessageDeliveryStateMachine.transition(
+                    current,
+                    MessageDeliveryEvent.ReceiptsObserved(
+                        recipientCount = maxOf(1, mergedRecipientCount),
+                        deliveredCount = mergedDeliveredCount,
+                        readCount = mergedReadCount
+                    )
+                ).status
+                MessageDeliveryStatus.SENT, null -> MessageDeliveryStateMachine.transition(
+                    current,
+                    MessageDeliveryEvent.ServerAccepted
+                ).status
+            }
+        }
+        val updated = previous.copy(
+            lastMessageBody = body,
+            lastMessageSenderId = senderId,
+            lastMessageAt = createdAt,
+            lastMessageId = messageId,
+            lastMessageClientMessageId = clientMessageId
+                ?: if (sameMessage) previous.lastMessageClientMessageId else null,
+            lastMessageRecipientCount = mergedRecipientCount,
+            lastMessageDeliveredCount = mergedDeliveredCount,
+            lastMessageReadCount = mergedReadCount,
+            lastMessageStatus = mergedStatus
+        )
+        val next = rows.toMutableList().also { it[index] = updated }
+            .sortedWith { left, right ->
+                val leftTime = parseConversationTimestamp(left.lastMessageAt)
+                val rightTime = parseConversationTimestamp(right.lastMessageAt)
+                when {
+                    leftTime != null && rightTime != null -> rightTime.compareTo(leftTime)
+                    leftTime != null -> -1
+                    rightTime != null -> 1
+                    else -> 0
+                }
+            }
+
+        // A local/Realtime message is newer knowledge than any summary request
+        // already in flight; invalidate that request before publishing this row.
+        conversationLoadGeneration[userId] = (conversationLoadGeneration[userId] ?: 0L) + 1L
+        state.value = next
+        runCatching {
+            MessagingLocalStore.saveConversations(context.applicationContext, userId, next)
+        }.onFailure {
+            Log.w("TeddyMessagingCache", "Could not persist message preview; keeping the in-memory list.", it)
+        }
+    }
+
+    fun applyRealtimeMessagePreview(context: Context, userId: String?, record: JSONObject) {
+        applyMessagePreview(
+            context = context,
+            userId = userId,
+            conversationId = record.optString("conversation_id"),
+            messageId = record.optString("id"),
+            clientMessageId = record.optString("client_message_id")
+                .takeIf { it.isNotBlank() && it != "null" },
+            senderId = record.optString("sender_id"),
+            body = record.optString("body"),
+            createdAt = record.optString("created_at")
+        )
     }
 
     @Synchronized

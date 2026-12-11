@@ -169,3 +169,12 @@ The canonical database migration stream is `../supabase/migrations/`; `backend/s
 - Android Cloud Build run `48718278561` failed at `:checkDebugAarMetadata`: `lifecycle-runtime-compose:2.11.1` requires compileSdk 37+ and AGP 9.1+, while this project intentionally remains on compileSdk 36 and AGP 8.13.0.
 - Pinned `lifecycle-runtime-compose` to stable `2.10.0` in both CodeAssist module metadata and the Cloud Build Gradle module. This preserves the lifecycle-aware `collectAsStateWithLifecycle()` implementation without changing compileSdk, targetSdk, AGP, Kotlin, app version, or signing configuration.
 - Next cloud build must verify this dependency compatibility and then surface any subsequent Kotlin compilation issues, if present.
+
+## Messaging — immediate Chat List preview from message state (2026-12-11)
+
+- The app-scoped authenticated Realtime subscription now applies each complete messages INSERT row directly to the existing shared conversation-summary StateFlow before scheduling the normal debounced summary reconciliation. The REST summary remains authoritative for unread counts, presence and server-derived metadata.
+- The shared preview update is also invoked from message-history/cache hydration and synchronously from the optimistic outgoing-message path. Therefore, a user who opens a conversation and immediately returns sees the latest incoming message if no reply was sent, or the optimistic outgoing reply if Send was tapped, without waiting for Chat Screen loading or outbox persistence.
+- A matching client_message_id allows the server acknowledgement to replace the optimistic local message identity while preserving monotonic delivery/read state. Older unrelated messages cannot replace a newer preview; applying a known message invalidates any older in-flight summary request.
+- The update only changes the existing conversation preview fields and list ordering. Unread counts and presence remain authoritative from the existing summary loader. No message-send RPC, outbox scheduling, receipt state machine, message-screen Realtime, schema, RLS, publication, or UI styling was changed.
+- Cloud Debug Build and two-device rapid open/back testing are required; source changes alone do not establish runtime verification.
+

@@ -1,5 +1,6 @@
 package com.teddy.bpositive.data
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import okhttp3.OkHttpClient
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit
 
 /** User-scoped realtime invalidation stream for the live conversation list. */
 class MessagingHomeRealtimeSubscription(
+    private val context: Context,
     private val session: SupabaseSessionManager.Session,
     private val onChanged: () -> Unit
 ) {
@@ -98,7 +100,23 @@ class MessagingHomeRealtimeSubscription(
                 try {
                     val message = JSONObject(text)
                     when (message.optString("event")) {
-                        "postgres_changes" -> scheduleChanged()
+                        "postgres_changes" -> {
+                            val data = message.optJSONObject("payload")?.optJSONObject("data")
+                            if (data?.optString("table") == "messages") {
+                                val record = data.optJSONObject("record") ?: data.optJSONObject("new")
+                                if (record != null) {
+                                    // Publish the complete message row immediately. The
+                                    // debounced summary fetch below still reconciles unread,
+                                    // presence and server-derived delivery metadata.
+                                    MessagingHomeRepository.applyRealtimeMessagePreview(
+                                        context = context,
+                                        userId = currentSession.userId,
+                                        record = record
+                                    )
+                                }
+                            }
+                            scheduleChanged()
+                        }
                         "phx_reply" -> {
                             val payload = message.optJSONObject("payload")
                             if (payload?.optString("status") == "ok") {

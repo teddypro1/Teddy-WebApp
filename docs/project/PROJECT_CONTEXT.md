@@ -3269,3 +3269,13 @@ After the user says the Release has been published:
 - Summary publication preserves a cached last-message preview when its timestamp is newer than the incoming REST row, then sorts by last-message timestamp. Unread counts and presence remain server-authoritative so read actions and presence transitions are not blocked by a max-value merge.
 - No change to message send/outbox, message-screen Realtime, receipt handling, Supabase schema/RPC/RLS/publication, or UI styling/navigation. The existing app-scoped Realtime invalidation channel and chat-return reconciliation remain.
 - Build/device verification pending. Required test: device B receives a new preview; tap that conversation; immediately Back; verify the exact latest preview/order remains visible with no loading flash. Also test repeated rapid open/back, overlapping REST responses, read/unread transition, offline cache hydration, reconnect and two-account isolation.
+
+## 26. 2026-12-11 — Immediate message-to-Chat-List preview synchronization
+
+- Fixed the missing state handoff between the message cache/outbox and the repository-owned Chat List preview.
+- App-scoped Realtime now publishes complete incoming messages INSERT rows into the shared conversation summary immediately, then keeps the existing debounced REST summary refresh for unread counts, presence and other server-authoritative fields.
+- Message history/cache hydration also reconciles its newest cached message into the conversation preview. The outgoing optimistic message publishes its preview synchronously before background encrypted outbox persistence begins, so an immediate Back after Send still shows that reply.
+- Canonical server acknowledgement with the same client_message_id replaces the optimistic local ID while preserving delivery/read monotonicity. Older unrelated message timestamps cannot roll back a newer preview; a locally observed message invalidates summary requests that began before it.
+- No send RPC, durable outbox behavior, receipt logic, message-screen Realtime, Supabase schema/RLS/publication, or UI styling changes.
+- Verification: Cloud Debug Build and user two-device rapid open/back testing pending. Required scenarios: receive then open/back without replying; receive then send a reply and immediately back; rapid repeat; offline cached history; delivery/read tick progression; unread count and presence reconciliation.
+
