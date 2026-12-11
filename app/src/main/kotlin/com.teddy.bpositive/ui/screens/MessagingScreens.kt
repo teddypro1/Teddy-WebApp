@@ -66,6 +66,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -139,14 +140,18 @@ fun MessagingHomeScreen(
     onSuggestedAdminClick: (String) -> Unit = {},
     verifiedAdminUserId: String? = null
 ) {
-    val initialConversationCache = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
-    var conversations by remember(session.userId) {
-        mutableStateOf(initialConversationCache.orEmpty().let { cached ->
-            if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
-            else cached.map { it.copy(isOnline = false) }
-        })
+    // The repository owns the only live conversation-list state. Collection stops
+    // with this UI lifecycle, while StateFlow retains the latest snapshot for return.
+    val sharedConversationState by MessagingHomeRepository
+        .conversationSummariesFlow(session.userId)
+        .collectAsStateWithLifecycle()
+    val conversations = sharedConversationState.orEmpty().let { cached ->
+        if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
+        else cached.map { it.copy(isOnline = false) }
     }
-    var isLoadingConversations by remember(session.userId) { mutableStateOf(initialConversationCache == null) }
+    var isLoadingConversations by remember(session.userId) {
+        mutableStateOf(sharedConversationState == null)
+    }
     var conversationStatus by remember(session.userId) { mutableStateOf("") }
     var conversationSearchQuery by remember(session.userId) { mutableStateOf("") }
     var isSearchScreenOpen by remember(session.userId) { mutableStateOf(false) }
@@ -173,6 +178,13 @@ fun MessagingHomeScreen(
         onUnreadCountChange(conversations.sumOf { it.unreadCount.coerceAtLeast(0) })
     }
 
+    androidx.compose.runtime.LaunchedEffect(sharedConversationState) {
+        if (sharedConversationState != null) {
+            isLoadingConversations = false
+            conversationStatus = ""
+        }
+    }
+
     fun setSearchScreenOpen(open: Boolean) {
         isSearchScreenOpen = open
         onSearchScreenVisibilityChange(open)
@@ -184,8 +196,7 @@ fun MessagingHomeScreen(
 
     fun refreshConversations() {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
-            val cached = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
-            conversations = cached.orEmpty().map { it.copy(isOnline = false) }
+            val cached = sharedConversationState
             conversationStatus = if (cached.isNullOrEmpty()) {
                 "Offline. No saved conversations are available on this device."
             } else {
@@ -196,7 +207,8 @@ fun MessagingHomeScreen(
         }
         MessagingHomeRepository.loadConversations(context, session) { result ->
             if (result.success) {
-                conversations = result.conversations
+                // Repository publishes the snapshot before this callback; StateFlow
+                // collection updates the UI without a screen-local copy.
                 conversationStatus = result.message
             } else {
                 conversationStatus = result.message
@@ -207,10 +219,6 @@ fun MessagingHomeScreen(
 
     androidx.compose.runtime.LaunchedEffect(session.userId) {
         MessagingHomeRepository.loadCachedConversationsAsync(context, session.userId) { cached ->
-            if (conversations.isEmpty() && cached != null) {
-                conversations = if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
-                    else cached.map { it.copy(isOnline = false) }
-            }
             if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
                 conversationStatus = if (cached.isNullOrEmpty()) "Offline. No saved conversations are available on this device."
                     else "Offline — showing saved conversations."
@@ -222,10 +230,7 @@ fun MessagingHomeScreen(
     // App-level Realtime owns network synchronization. This screen only observes the
     // shared repository cache, avoiding a second socket and duplicate REST refreshes.
     androidx.compose.runtime.LaunchedEffect(session.userId, refreshToken) {
-        val cached = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
-        if (cached != null) {
-            conversations = if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
-                else cached.map { it.copy(isOnline = false) }
+        if (sharedConversationState != null) {
             conversationStatus = ""
             isLoadingConversations = false
         } else {

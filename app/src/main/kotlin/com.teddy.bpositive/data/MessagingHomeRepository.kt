@@ -13,6 +13,10 @@ import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import com.teddy.bpositive.messaging.domain.MessageDeliveryStateMachine
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** Authenticated conversation summaries and shared-conversation presence. */
 object MessagingHomeRepository {
@@ -50,7 +54,11 @@ object MessagingHomeRepository {
         val lastSeenAt: String?
     )
 
-    private val conversationCache = mutableMapOf<String, List<ConversationSummary>>()
+    // One observable in-memory source of truth per signed-in account. SQLite remains
+    // the encrypted durable snapshot used only for cold-start/offline hydration.
+    private val conversationStates = mutableMapOf<String, MutableStateFlow<List<ConversationSummary>?>>()
+    private val emptyConversationState: StateFlow<List<ConversationSummary>?> =
+        MutableStateFlow<List<ConversationSummary>?>(null).asStateFlow()
     // Every network snapshot is tagged when its request starts. Only the newest
     // request for an account may publish, so a slow response cannot roll state back.
     private val conversationLoadGeneration = mutableMapOf<String, Long>()
@@ -59,9 +67,19 @@ object MessagingHomeRepository {
     }
 
     @Synchronized
+    private fun conversationStateLocked(userId: String): MutableStateFlow<List<ConversationSummary>?> =
+        conversationStates.getOrPut(userId) { MutableStateFlow<List<ConversationSummary>?>(null) }
+
+    /** Read-only, user-scoped conversation state for lifecycle-aware UI collection. */
+    fun conversationSummariesFlow(userId: String?): StateFlow<List<ConversationSummary>?> {
+        if (userId.isNullOrBlank()) return emptyConversationState
+        return synchronized(this) { conversationStateLocked(userId).asStateFlow() }
+    }
+
+    @Synchronized
     fun inMemoryCachedConversations(userId: String?): List<ConversationSummary>? {
         if (userId.isNullOrBlank()) return null
-        return conversationCache[userId]
+        return conversationStates[userId]?.value
     }
 
     fun loadCachedConversationsAsync(context: Context, userId: String?, onResult: (List<ConversationSummary>?) -> Unit) {
@@ -81,7 +99,8 @@ object MessagingHomeRepository {
                 MessagingLocalStore.loadConversations(context.applicationContext, userId)
             }.getOrNull()
             val cached = synchronized(this) {
-                conversationCache[userId] ?: persisted?.also { conversationCache[userId] = it }
+                val state = conversationStateLocked(userId)
+                state.value ?: persisted?.also { state.value = it }
             }
             mainHandler.post { onResult(cached) }
         }
@@ -94,7 +113,8 @@ object MessagingHomeRepository {
             MessagingLocalStore.loadConversations(context.applicationContext, userId)
         }.getOrNull()
         return synchronized(this) {
-            conversationCache[userId] ?: persisted?.also { conversationCache[userId] = it }
+            val state = conversationStateLocked(userId)
+            state.value ?: persisted?.also { state.value = it }
         }
     }
 
@@ -107,7 +127,7 @@ object MessagingHomeRepository {
         if (userId.isNullOrBlank()) return
         conversationLoadGeneration[userId] = (conversationLoadGeneration[userId] ?: 0L) + 1L
         val snapshot = conversations.toList()
-        conversationCache[userId] = snapshot
+        conversationStateLocked(userId).update { snapshot }
         runCatching {
             MessagingLocalStore.saveConversations(context, userId, snapshot)
         }.onFailure {
@@ -139,11 +159,12 @@ object MessagingHomeRepository {
         if (userId.isNullOrBlank()) return null
         if (conversationLoadGeneration[userId] != requestGeneration) {
             // A newer request or local cache write has already superseded this response.
-            return conversationCache[userId]
+            return conversationStateLocked(userId).value
         }
 
-        val merged = mergeNewerCachedPreviews(conversationCache[userId].orEmpty(), incoming)
-        conversationCache[userId] = merged
+        val state = conversationStateLocked(userId)
+        state.update { current -> mergeNewerCachedPreviews(current.orEmpty(), incoming) }
+        val merged = state.value.orEmpty()
         runCatching {
             MessagingLocalStore.saveConversations(context, userId, merged)
         }.onFailure {
