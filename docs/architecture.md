@@ -140,3 +140,13 @@ The canonical database migration stream is `../supabase/migrations/`; `backend/s
 - Realtime event bursts are coalesced with a short 250 ms debounce. A 45-second app-level reconciliation remains as a fallback for missed/disconnected events; it is not the primary update mechanism. Returning from a chat also performs one targeted summary reconciliation after rendering the current cache.
 - Existing message-screen Realtime, send/outbox, receipt state machine, summary RPC, database schema, publication, RLS, and UI styling are unchanged. This is app-process foreground continuity while navigating between screens; it does not claim an Android foreground service or guaranteed socket execution after the OS backgrounds/kills the app.
 - Cloud Debug Build is required; two-device runtime verification remains pending user testing.
+
+
+## Messaging — race-safe conversation summary cache (2026-12-11)
+
+- Repository review identified two concrete stale-state paths in the conversation summary cache: asynchronous disk hydration unconditionally replaced an already-populated in-memory cache, and overlapping REST summary loads all published their responses regardless of request age.
+- Cold-start disk hydration is now fallback-only: it seeds memory only if no in-memory snapshot exists when the disk read completes. Synchronous cache reads also prefer memory before touching disk.
+- Each account's summary load receives a monotonically increasing request generation. Only the newest in-flight generation may publish a REST snapshot; a slower superseded response is ignored and cannot overwrite a newer result. Session-refresh retries retain the original generation.
+- Snapshot publication preserves a cached last-message preview when its parsed server timestamp is strictly newer than the incoming row, then re-sorts the list by preview timestamp. Unread count and presence remain server-authoritative so opening a chat can legitimately clear unread state.
+- The existing app-scoped Realtime subscription remains the invalidation/reconciliation trigger. No new socket, polling interval, UI redesign, send/outbox path, message-screen Realtime, receipt state machine, Supabase RPC/schema/publication/RLS, or backend migration was introduced.
+- Verification boundary: this is a client-side consistency hardening. A successful Cloud Build verifies compilation only; rapid open/back and two-device behavior still require runtime testing.

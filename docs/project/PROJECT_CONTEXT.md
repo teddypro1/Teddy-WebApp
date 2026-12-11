@@ -3258,3 +3258,14 @@ After the user says the Release has been published:
 - The first Debug Cloud Build for Section 23 caught compile-time issues before APK assembly: the app root needed the MessagingHomeRepository import, and the app-level effect used delegated rememberUpdatedState values without importing the Compose getValue delegate.
 - Corrected the app-root import and accessed rememberUpdatedState values explicitly through State.value, avoiding a delegate dependency.
 - A fresh Debug Cloud Build is required for this correction. Do not mark the implementation build-verified or device-verified until the new run and two-device test complete.
+
+
+## 25. 2026-12-11 — Race-safe Chat List summary cache hardening
+
+- User reported a subtle remaining two-device case: a newly received message updates the live Chat List; opening that row and immediately returning can expose a stale conversation preview.
+- Source inspection found two concrete cache races in MessagingHomeRepository: (1) loadCachedConversationsAsync/cachedConversations could load an older encrypted disk snapshot and overwrite a newer in-memory snapshot; (2) overlapping conversationSummaries REST calls committed in completion order, so an older request finishing last could roll back the latest summary.
+- Added per-user monotonically increasing request generations. Only the newest request generation may publish a REST result; JWT refresh retries preserve their original generation. Superseded results cannot update cache or screen callbacks.
+- Disk hydration is now cold-start fallback only and never overwrites an already-existing in-memory snapshot. Synchronous cached reads prefer memory first.
+- Summary publication preserves a cached last-message preview when its timestamp is newer than the incoming REST row, then sorts by last-message timestamp. Unread counts and presence remain server-authoritative so read actions and presence transitions are not blocked by a max-value merge.
+- No change to message send/outbox, message-screen Realtime, receipt handling, Supabase schema/RPC/RLS/publication, or UI styling/navigation. The existing app-scoped Realtime invalidation channel and chat-return reconciliation remain.
+- Build/device verification pending. Required test: device B receives a new preview; tap that conversation; immediately Back; verify the exact latest preview/order remains visible with no loading flash. Also test repeated rapid open/back, overlapping REST responses, read/unread transition, offline cache hydration, reconnect and two-account isolation.

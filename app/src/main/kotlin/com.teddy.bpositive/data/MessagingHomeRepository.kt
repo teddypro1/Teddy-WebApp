@@ -51,6 +51,9 @@ object MessagingHomeRepository {
     )
 
     private val conversationCache = mutableMapOf<String, List<ConversationSummary>>()
+    // Every network snapshot is tagged when its request starts. Only the newest
+    // request for an account may publish, so a slow response cannot roll state back.
+    private val conversationLoadGeneration = mutableMapOf<String, Long>()
     private val conversationCacheExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "TeddyConversationCache").apply { isDaemon = true }
     }
@@ -66,29 +69,33 @@ object MessagingHomeRepository {
             mainHandler.post { onResult(null) }
             return
         }
+        // A disk read is only a cold-start fallback. It must never replace a newer
+        // in-memory snapshot that arrived while the disk read was running.
+        val memorySnapshot = inMemoryCachedConversations(userId)
+        if (memorySnapshot != null) {
+            mainHandler.post { onResult(memorySnapshot) }
+            return
+        }
         conversationCacheExecutor.execute {
             val persisted = runCatching {
                 MessagingLocalStore.loadConversations(context.applicationContext, userId)
             }.getOrNull()
             val cached = synchronized(this) {
-                if (persisted != null) conversationCache[userId] = persisted
-                conversationCache[userId]
+                conversationCache[userId] ?: persisted?.also { conversationCache[userId] = it }
             }
             mainHandler.post { onResult(cached) }
         }
     }
 
-    @Synchronized
     fun cachedConversations(context: Context, userId: String?): List<ConversationSummary>? {
         if (userId.isNullOrBlank()) return null
+        inMemoryCachedConversations(userId)?.let { return it }
         val persisted = runCatching {
-            MessagingLocalStore.loadConversations(context, userId)
+            MessagingLocalStore.loadConversations(context.applicationContext, userId)
         }.getOrNull()
-        if (persisted != null) {
-            conversationCache[userId] = persisted
-            return persisted
+        return synchronized(this) {
+            conversationCache[userId] ?: persisted?.also { conversationCache[userId] = it }
         }
-        return conversationCache[userId]
     }
 
     @Synchronized
@@ -98,12 +105,89 @@ object MessagingHomeRepository {
         conversations: List<ConversationSummary>
     ) {
         if (userId.isNullOrBlank()) return
-        conversationCache[userId] = conversations.toList()
+        conversationLoadGeneration[userId] = (conversationLoadGeneration[userId] ?: 0L) + 1L
+        val snapshot = conversations.toList()
+        conversationCache[userId] = snapshot
         runCatching {
-            MessagingLocalStore.saveConversations(context, userId, conversations)
+            MessagingLocalStore.saveConversations(context, userId, snapshot)
         }.onFailure {
             Log.w("TeddyMessagingCache", "Could not persist conversation summaries; keeping the in-memory list.", it)
         }
+    }
+
+    @Synchronized
+    private fun beginConversationLoad(userId: String?): Long {
+        if (userId.isNullOrBlank()) return 0L
+        val next = (conversationLoadGeneration[userId] ?: 0L) + 1L
+        conversationLoadGeneration[userId] = next
+        return next
+    }
+
+    @Synchronized
+    private fun publishConversationSnapshot(
+        context: Context,
+        userId: String?,
+        requestGeneration: Long,
+        incoming: List<ConversationSummary>
+    ): List<ConversationSummary>? {
+        if (userId.isNullOrBlank()) return null
+        if (conversationLoadGeneration[userId] != requestGeneration) {
+            // A newer request or local cache write has already superseded this response.
+            return conversationCache[userId]
+        }
+
+        val merged = mergeNewerCachedPreviews(conversationCache[userId].orEmpty(), incoming)
+        conversationCache[userId] = merged
+        runCatching {
+            MessagingLocalStore.saveConversations(context, userId, merged)
+        }.onFailure {
+            Log.w("TeddyMessagingCache", "Could not persist conversation summaries; keeping the in-memory list.", it)
+        }
+        return merged
+    }
+
+    private fun mergeNewerCachedPreviews(
+        cached: List<ConversationSummary>,
+        incoming: List<ConversationSummary>
+    ): List<ConversationSummary> {
+        if (cached.isEmpty()) return incoming.toList()
+        val cachedById = cached.associateBy { it.conversationId }
+        return incoming.map { fresh ->
+            val previous = cachedById[fresh.conversationId] ?: return@map fresh
+            val previousTime = parseConversationTimestamp(previous.lastMessageAt)
+            val freshTime = parseConversationTimestamp(fresh.lastMessageAt)
+            if (previousTime != null && (freshTime == null || previousTime.isAfter(freshTime))) {
+                // Preserve only the newer message-preview identity/content/status. Unread
+                // count and presence remain server-authoritative and may legitimately fall
+                // when the user opens the conversation or a recipient goes offline.
+                fresh.copy(
+                    lastMessageBody = previous.lastMessageBody,
+                    lastMessageSenderId = previous.lastMessageSenderId,
+                    lastMessageAt = previous.lastMessageAt,
+                    lastMessageId = previous.lastMessageId,
+                    lastMessageClientMessageId = previous.lastMessageClientMessageId,
+                    lastMessageRecipientCount = previous.lastMessageRecipientCount,
+                    lastMessageDeliveredCount = previous.lastMessageDeliveredCount,
+                    lastMessageReadCount = previous.lastMessageReadCount,
+                    lastMessageStatus = previous.lastMessageStatus
+                )
+            } else fresh
+        }.sortedWith { left, right ->
+            val leftTime = parseConversationTimestamp(left.lastMessageAt)
+            val rightTime = parseConversationTimestamp(right.lastMessageAt)
+            when {
+                leftTime != null && rightTime != null -> rightTime.compareTo(leftTime)
+                leftTime != null -> -1
+                rightTime != null -> 1
+                else -> 0
+            }
+        }
+    }
+
+    private fun parseConversationTimestamp(value: String?): Instant? {
+        if (value.isNullOrBlank()) return null
+        return runCatching { Instant.parse(value) }.getOrNull()
+            ?: runCatching { java.time.OffsetDateTime.parse(value).toInstant() }.getOrNull()
     }
 
     fun loadConversations(
@@ -111,13 +195,15 @@ object MessagingHomeRepository {
         session: SupabaseSessionManager.Session,
         onResult: (Result) -> Unit
     ) {
-        loadConversations(context, session, false, onResult)
+        val generation = beginConversationLoad(session.userId)
+        loadConversations(context, session, false, generation, onResult)
     }
 
     private fun loadConversations(
         context: Context,
         session: SupabaseSessionManager.Session,
         retried: Boolean,
+        requestGeneration: Long,
         onResult: (Result) -> Unit
     ) {
         Thread {
@@ -186,15 +272,24 @@ object MessagingHomeRepository {
                 SupabaseSessionManager.refreshAfterUnauthorized(session) { refresh ->
                     val renewed = refresh.session
                     if (refresh.success && renewed != null) {
-                        loadConversations(context, renewed, true, onResult)
+                        loadConversations(context, renewed, true, requestGeneration, onResult)
                     } else mainHandler.post {
                         onResult(Result(false, message = "Session refresh failed: ${refresh.message}"))
                     }
                 }
-            } else {
-                if (result.success) {
-                    cacheConversations(context, session.userId, result.conversations)
+            } else if (result.success) {
+                val published = publishConversationSnapshot(
+                    context,
+                    session.userId,
+                    requestGeneration,
+                    result.conversations
+                )
+                // If this request was superseded before any cache existed, do not publish
+                // its stale result to a screen-local state holder.
+                if (published != null) {
+                    mainHandler.post { onResult(Result(true, published)) }
                 }
+            } else {
                 mainHandler.post { onResult(result) }
             }
         }.start()
