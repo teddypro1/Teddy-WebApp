@@ -124,6 +124,12 @@ object MessagingHomeRepository {
     }
 
     @Synchronized
+    private fun isCurrentConversationLoad(userId: String?, requestGeneration: Long): Boolean {
+        if (userId.isNullOrBlank()) return false
+        return conversationLoadGeneration[userId] == requestGeneration
+    }
+
+    @Synchronized
     private fun publishConversationSnapshot(
         context: Context,
         userId: String?,
@@ -274,7 +280,9 @@ object MessagingHomeRepository {
                     if (refresh.success && renewed != null) {
                         loadConversations(context, renewed, true, requestGeneration, onResult)
                     } else mainHandler.post {
-                        onResult(Result(false, message = "Session refresh failed: ${refresh.message}"))
+                        if (isCurrentConversationLoad(session.userId, requestGeneration)) {
+                            onResult(Result(false, message = "Session refresh failed: ${refresh.message}"))
+                        }
                     }
                 }
             } else if (result.success) {
@@ -290,7 +298,11 @@ object MessagingHomeRepository {
                     mainHandler.post { onResult(Result(true, published)) }
                 }
             } else {
-                mainHandler.post { onResult(result) }
+                mainHandler.post {
+                    if (isCurrentConversationLoad(session.userId, requestGeneration)) {
+                        onResult(result)
+                    }
+                }
             }
         }.start()
     }
