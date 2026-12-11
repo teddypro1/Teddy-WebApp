@@ -162,3 +162,10 @@ The canonical database migration stream is `../supabase/migrations/`; `backend/s
 - The current loader uses callback-based OkHttp requests on worker threads, not a cancellable Flow request. Therefore flatMapLatest was not added as a cosmetic wrapper: the existing monotonically increasing request-generation gate remains the effective stale-response barrier without rewriting the transport/callback lifecycle.
 - Added lifecycle-runtime-compose:2.11.1 and kotlinx-coroutines-android:1.11.0 to both CodeAssist module metadata and the Cloud Build Gradle dependencies.
 - Preserved message send/outbox, message-screen Realtime, receipt state machine, chat auto-scroll, RPC/schema/RLS/publication, encrypted store format, navigation, and UI styling. Build and two-device runtime verification are pending; do not treat source changes alone as proof of the rapid open/back scenario.
+
+
+## Cloud build compatibility correction — 2026-12-11
+
+- Android Cloud Build run `48718278561` failed at `:checkDebugAarMetadata`: `lifecycle-runtime-compose:2.11.1` requires compileSdk 37+ and AGP 9.1+, while this project intentionally remains on compileSdk 36 and AGP 8.13.0.
+- Pinned `lifecycle-runtime-compose` to stable `2.10.0` in both CodeAssist module metadata and the Cloud Build Gradle module. This preserves the lifecycle-aware `collectAsStateWithLifecycle()` implementation without changing compileSdk, targetSdk, AGP, Kotlin, app version, or signing configuration.
+- Next cloud build must verify this dependency compatibility and then surface any subsequent Kotlin compilation issues, if present.
