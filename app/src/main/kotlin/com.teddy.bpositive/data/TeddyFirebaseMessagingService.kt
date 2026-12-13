@@ -1,11 +1,10 @@
 package com.teddy.bpositive.data
 
-import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
-import android.graphics.drawable.Icon
 import android.net.Uri
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
@@ -203,23 +202,20 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 replyIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             )
-            val remoteInput = android.app.RemoteInput.Builder(
+            val remoteInput = RemoteInput.Builder(
                 MessagingNotificationReplyReceiver.KEY_TEXT_REPLY
             ).setLabel("Write a reply").build()
-            val actionBuilder = Notification.Action.Builder(
-                Icon.createWithResource(this, android.R.drawable.ic_menu_send),
+            val replyAction = NotificationCompat.Action.Builder(
+                android.R.drawable.ic_menu_send,
                 "Reply",
                 replyPendingIntent
             )
                 .addRemoteInput(remoteInput)
                 .setAllowGeneratedReplies(true)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                actionBuilder.setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                actionBuilder.setAuthenticationRequired(true)
-            }
-            notificationBuilder.addAction(actionBuilder.build())
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                .setAuthenticationRequired(true)
+                .build()
+            notificationBuilder.addAction(replyAction)
         }
 
         val notification = notificationBuilder.build()

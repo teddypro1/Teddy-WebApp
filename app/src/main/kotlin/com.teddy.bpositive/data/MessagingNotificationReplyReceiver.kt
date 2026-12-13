@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.widget.Toast
-import android.app.RemoteInput
+import androidx.core.app.RemoteInput
 
 /**
  * Handles the private inline-reply action attached to a chat notification.

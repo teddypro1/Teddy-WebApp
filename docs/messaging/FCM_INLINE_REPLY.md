@@ -4,7 +4,7 @@
 
 - Chat notifications use a dedicated high-importance Android notification channel so eligible devices can display heads-up alerts. Android notification permission, channel settings, Do Not Disturb, and device/OEM policy still control actual presentation.
 - The notification shows the sender display name and a bounded message preview supplied by the authenticated server-side notification function.
-- The notification includes an Android RemoteInput Reply action. Android 12+ marks the action as authentication-required; the receiver also checks the device lock state before accepting a reply on older supported Android versions.
+- The notification includes an Android RemoteInput Reply action. The action is marked as authentication-required where the AndroidX notification API supports it; the receiver independently checks device lock state on every supported Android version before accepting a reply.
 - The reply is submitted through the existing MessagingRepository.sendMessage() path. The encrypted local outbox, idempotent client_message_id, retry scheduler, and existing Supabase authorization remain the message transport. The reply action does not navigate to the chat screen.
 - A notification reply is scoped to the account that received the push. If the user has signed out or switched accounts, the reply is rejected.
 
