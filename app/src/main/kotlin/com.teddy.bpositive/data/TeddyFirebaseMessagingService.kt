@@ -13,6 +13,7 @@ import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.teddy.bpositive.MainActivity
+import org.json.JSONArray
 
 /**
  * Tracks the visible chat and suppresses duplicate/foreground chat alerts.
@@ -66,15 +67,22 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         val isChatMessage = message.data["type"] == "chat_message" &&
             messageId.isNotBlank() && conversationId.isNotBlank()
         val session = if (isChatMessage) SupabaseSessionManager.load(applicationContext) else null
+        val cachedSenderName = if (isChatMessage && session?.userId != null) {
+            MessagingHomeRepository.cachedConversations(applicationContext, session.userId)
+                ?.firstOrNull { it.conversationId == conversationId }
+                ?.displayName
+        } else null
         val title = if (isChatMessage) {
             message.data["sender_name"]?.takeIf { it.isNotBlank() }
-                ?: message.data["title"]?.takeIf { it.isNotBlank() }
+                ?: message.data["title"]?.takeIf { it.isNotBlank() && it != "New message" }
+                ?: cachedSenderName?.takeIf { it.isNotBlank() }
                 ?: "New message"
         } else {
             message.notification?.title ?: message.data["title"] ?: "Teddy-WebApp"
         }
         val body = if (isChatMessage) {
             message.data["message_body"]?.takeIf { it.isNotBlank() }
+                ?: session?.let { loadMessagePreview(it, conversationId, messageId) }
                 ?: "Open Teddy-WebApp to view this message."
         } else {
             message.notification?.body ?: message.data["body"] ?: return
@@ -109,6 +117,29 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             expectedUserId = session?.userId
         )
     }
+
+    /**
+     * Older deployed Edge Functions do not yet include the message preview in FCM.
+     * Fetch only the authorized message row (not its receipts) so the notification
+     * can still show the actual text until the server payload is updated.
+     */
+    private fun loadMessagePreview(
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        messageId: String
+    ): String? = runCatching {
+        MessagingSupabaseTransport.execute(
+            MessagingSupabaseTransport.messageById(session, conversationId, messageId)
+        ).use { response ->
+            if (!response.isSuccessful) return@runCatching null
+            val rows = JSONArray(response.body?.string().orEmpty())
+            rows.optJSONObject(0)?.optString("body")
+                ?.takeIf { it.isNotBlank() && it != "null" }
+                ?.take(700)
+        }
+    }.onFailure {
+        Log.w(TAG, "Could not load FCM message preview from Supabase.", it)
+    }.getOrNull()
 
     private fun showNotification(
         title: String,

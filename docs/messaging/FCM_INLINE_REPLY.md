@@ -10,7 +10,7 @@
 
 ## Server payload contract
 
-The source Edge Function at `backend/supabase/functions/send-chat-message-notification/index.ts` includes `sender_name` and `message_body` in the FCM data payload. The body preview is bounded to 700 Unicode code points to remain within FCM's data-message size budget. The Android client falls back to a generic body when an older deployed function has not yet started sending the new fields.
+The source Edge Function at `backend/supabase/functions/send-chat-message-notification/index.ts` includes `sender_name` and `message_body` in the FCM data payload. The body preview is bounded to 700 Unicode code points to remain within FCM's data-message size budget. When an older deployed function has not yet started sending the new fields, Android falls back to one authenticated message-by-ID read (without a receipt query) and uses the existing cached conversation display name when available.
 
 **Deployment note:** committing this Edge Function source does not deploy it to Supabase. The function must be deployed separately before live FCM notifications can include the sender name and message preview directly in the push payload. No database migration or RLS change is part of this feature.
 
