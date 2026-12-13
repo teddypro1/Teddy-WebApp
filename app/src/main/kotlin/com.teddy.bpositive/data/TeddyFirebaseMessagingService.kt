@@ -1,11 +1,14 @@
 package com.teddy.bpositive.data
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -62,13 +65,22 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         val conversationId = message.data["conversation_id"].orEmpty()
         val isChatMessage = message.data["type"] == "chat_message" &&
             messageId.isNotBlank() && conversationId.isNotBlank()
-        val title = if (isChatMessage) "New message" else
+        val session = if (isChatMessage) SupabaseSessionManager.load(applicationContext) else null
+        val title = if (isChatMessage) {
+            message.data["sender_name"]?.takeIf { it.isNotBlank() }
+                ?: message.data["title"]?.takeIf { it.isNotBlank() }
+                ?: "New message"
+        } else {
             message.notification?.title ?: message.data["title"] ?: "Teddy-WebApp"
-        val body = if (isChatMessage) "You received a new message." else
+        }
+        val body = if (isChatMessage) {
+            message.data["message_body"]?.takeIf { it.isNotBlank() }
+                ?: "Open Teddy-WebApp to view this message."
+        } else {
             message.notification?.body ?: message.data["body"] ?: return
+        }
 
         if (isChatMessage) {
-            val session = SupabaseSessionManager.load(applicationContext)
             if (session != null) {
                 MessagingRepository.markMessagesDelivered(
                     session,
@@ -93,7 +105,8 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             title = title,
             body = body,
             conversationId = if (isChatMessage) conversationId else null,
-            messageId = if (isChatMessage) messageId else null
+            messageId = if (isChatMessage) messageId else null,
+            expectedUserId = session?.userId
         )
     }
 
@@ -101,7 +114,8 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         title: String,
         body: String,
         conversationId: String?,
-        messageId: String?
+        messageId: String?,
+        expectedUserId: String?
     ) {
         FcmTokenManager.createNotificationChannel(this)
 
@@ -126,7 +140,9 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val isChatNotification = !conversationId.isNullOrBlank() && !messageId.isNullOrBlank()
+        val channelId = if (isChatNotification) CHAT_CHANNEL_ID else CHANNEL_ID
+        val notificationBuilder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(title)
             .setContentText(body)
@@ -134,15 +150,55 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
 
+        if (isChatNotification && !expectedUserId.isNullOrBlank()) {
+            val replyIntent = Intent(this, MessagingNotificationReplyReceiver::class.java).apply {
+                action = MessagingNotificationReplyReceiver.ACTION_REPLY
+                putExtra(MessagingNotificationReplyReceiver.EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(MessagingNotificationReplyReceiver.EXTRA_MESSAGE_ID, messageId)
+                putExtra(MessagingNotificationReplyReceiver.EXTRA_EXPECTED_USER_ID, expectedUserId)
+                putExtra(MessagingNotificationReplyReceiver.EXTRA_NOTIFICATION_ID, requestCode)
+                data = Uri.parse("teddy://notification-reply/$conversationId/$messageId")
+            }
+            // RemoteInput requires a mutable PendingIntent; the explicit, non-exported
+            // receiver keeps the action private to this app.
+            val replyPendingIntent = PendingIntent.getBroadcast(
+                this,
+                requestCode xor 0x5250,
+                replyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            val remoteInput = android.app.RemoteInput.Builder(
+                MessagingNotificationReplyReceiver.KEY_TEXT_REPLY
+            ).setLabel("Write a reply").build()
+            val actionBuilder = Notification.Action.Builder(
+                Icon.createWithResource(this, android.R.drawable.ic_menu_send),
+                "Reply",
+                replyPendingIntent
+            )
+                .addRemoteInput(remoteInput)
+                .setAllowGeneratedReplies(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                actionBuilder.setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                actionBuilder.setAuthenticationRequired(true)
+            }
+            notificationBuilder.addAction(actionBuilder.build())
+        }
+
+        val notification = notificationBuilder.build()
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(requestCode, notification)
     }
 
     companion object {
         const val CHANNEL_ID = "teddy_webapp_general"
+        const val CHAT_CHANNEL_ID = "teddy_chat_messages_v2"
         private const val TAG = "TeddyFCM"
         private const val ACTION_OPEN_CHAT_NOTIFICATION = "com.teddy.bpositive.OPEN_CHAT_NOTIFICATION"
     }

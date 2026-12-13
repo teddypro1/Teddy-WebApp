@@ -53,7 +53,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: message, error: messageError } = await admin
       .from("messages")
-      .select("id,conversation_id,sender_id,deleted_at")
+      .select("id,conversation_id,sender_id,body,deleted_at")
       .eq("id", messageId)
       .maybeSingle();
     if (messageError) {
@@ -63,6 +63,18 @@ Deno.serve(async (req: Request) => {
     if (!message || message.sender_id !== user.id || message.deleted_at) {
       return json({ error: "Message not found or not owned by the authenticated sender." }, 403);
     }
+
+    const { data: senderProfile, error: senderProfileError } = await admin
+      .from("profiles")
+      .select("full_name,username")
+      .eq("id", message.sender_id)
+      .maybeSingle();
+    if (senderProfileError) {
+      console.warn("Chat notification sender profile lookup failed:", senderProfileError.code);
+    }
+    const senderName = String(senderProfile?.full_name ?? "").trim() ||
+      String(senderProfile?.username ?? "").trim() || "New message";
+    const messagePreview = Array.from(String(message.body ?? "")).slice(0, 700).join("");
 
     const { data: senderMembership, error: senderMembershipError } = await admin
       .from("conversation_members")
@@ -139,7 +151,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Could not obtain Firebase access token.", stage: "firebase_oauth" }, 502);
     }
 
-    const title = "New message";
+    const title = senderName;
     const results = await Promise.all(devices.map(async (device: {
       id: string; user_id: string; fcm_token: string;
     }) => {
@@ -159,6 +171,8 @@ Deno.serve(async (req: Request) => {
                 data: {
                   type: "chat_message",
                   title,
+                  sender_name: senderName,
+                  message_body: messagePreview,
                   message_id: message.id,
                   conversation_id: message.conversation_id,
                 },

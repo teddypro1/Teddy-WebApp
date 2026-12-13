@@ -123,5 +123,16 @@ object FcmTokenManager {
             description = "Notifications from Teddy-WebApp"
         }
         manager.createNotificationChannel(channel)
+        val chatChannel = android.app.NotificationChannel(
+            TeddyFirebaseMessagingService.CHAT_CHANNEL_ID,
+            "Chat messages",
+            android.app.NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "New chat messages with previews and inline replies"
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+            enableVibration(true)
+            setShowBadge(true)
+        }
+        manager.createNotificationChannel(chatChannel)
     }
 }
