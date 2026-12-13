@@ -1,11 +1,10 @@
 package com.teddy.bpositive.data
 
-import android.app.BroadcastReceiver
+import android.content.BroadcastReceiver
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import android.app.RemoteInput
