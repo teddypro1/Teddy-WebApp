@@ -261,7 +261,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                     .setBigContentTitle(title)
                     .setSummaryText("${history.size} new messages")
                 history.forEach { item ->
-                    val preview = item.body.replace('\\n', ' ').trim()
+                    val preview = item.body.replace('\n', ' ').trim()
                     val bounded = if (preview.length > 220) preview.take(219) + "…" else preview
                     inbox.addLine("${item.senderName}: $bounded")
                 }
