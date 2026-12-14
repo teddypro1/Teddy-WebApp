@@ -16,6 +16,7 @@ import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.teddy.bpositive.MainActivity
+import com.teddy.bpositive.R
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -84,12 +85,14 @@ internal object ChatNotificationStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = "conversation_$conversationId"
         val array = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrDefault(JSONArray())
-        val remaining = (0 until array.length()).mapNotNull { index -> array.optJSONObject(index) }
-            .filter { it.optString("id") != repliedMessageId }
-        val saved = JSONArray()
-        remaining.forEach(saved::put)
-        prefs.edit().putString(key, saved.toString()).apply()
-        return remaining.isEmpty() || remaining.last().optString("id") == repliedMessageId
+        val messages = (0 until array.length()).mapNotNull { index -> array.optJSONObject(index) }
+        val repliedIndex = messages.indexOfFirst { it.optString("id") == repliedMessageId }
+        if (repliedIndex < 0) return false
+        // If a newer message arrived while the reply was being sent, keep the
+        // notification intact. Otherwise clear the entire conversation alert.
+        if (repliedIndex < messages.lastIndex) return false
+        prefs.edit().remove(key).apply()
+        return true
     }
 }
 
