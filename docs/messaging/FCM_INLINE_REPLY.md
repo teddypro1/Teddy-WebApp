@@ -21,3 +21,12 @@ Android does not let an app raise the importance of a channel after the user/dev
 ## Verification
 
 Cloud Debug Build validates Android compilation. Device testing is still required for heads-up presentation, lockscreen authentication, inline reply, offline outbox retry, sign-out/account-switch rejection, and OEM notification settings.
+
+
+## Conversation notification presentation
+
+- A single stable notification ID is used per conversation. New incoming messages update the existing notification instead of creating a stack of unrelated alerts.
+- AndroidX MessagingStyle stores and displays the latest eight distinct incoming messages (up to 24 hours old). Duplicate FCM deliveries are ignored; long message text is retained in the expanded conversation view and naturally collapsed by Android in compact views.
+- The app launcher artwork is used as the notification large icon, with a dedicated monochrome chat glyph for the Android status-bar small icon.
+- Successful inline replies clear the replied-to notification history and dismiss the notification when there are no newer messages to preserve. A newer incoming message keeps the conversation notification visible.
+- The operating system controls the exact RemoteInput composer layout. The Reply action now uses the app's send glyph and a concise input hint; spacing and alignment can still vary by Android/OEM version.

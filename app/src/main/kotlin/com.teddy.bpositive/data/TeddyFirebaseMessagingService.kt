@@ -1,10 +1,14 @@
 package com.teddy.bpositive.data
 
 import android.app.PendingIntent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import androidx.core.app.Person
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
@@ -13,6 +17,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.teddy.bpositive.MainActivity
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Tracks the visible chat and suppresses duplicate/foreground chat alerts.
@@ -36,6 +41,55 @@ object MessagingNotificationState {
         if (shownIds.size > 300) shownIds.remove(shownIds.first())
         preferences.edit().putStringSet("shown_message_ids", HashSet(shownIds)).apply()
         return !(appInForeground && activeConversationId == conversationId)
+    }
+}
+
+/** Small per-conversation notification history used to render MessagingStyle notifications. */
+internal object ChatNotificationStore {
+    data class Item(val id: String, val senderName: String, val body: String, val timestamp: Long)
+
+    private const val PREFS = "teddy_chat_notification_history"
+    private const val MAX_MESSAGES = 8
+    private const val MAX_AGE_MS = 24L * 60L * 60L * 1000L
+
+    fun notificationId(conversationId: String): Int =
+        (conversationId.hashCode() and 0x7fffffff).coerceAtLeast(1)
+
+    @Synchronized
+    fun append(context: Context, conversationId: String, sender: String, body: String, messageId: String): List<Item> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = "conversation_$conversationId"
+        val now = System.currentTimeMillis()
+        val array = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrDefault(JSONArray())
+        val items = (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let {
+                Item(it.optString("id"), it.optString("sender"), it.optString("body"), it.optLong("time"))
+            }
+        }.filter { now - it.timestamp <= MAX_AGE_MS }.toMutableList()
+        if (items.none { it.id == messageId }) {
+            items.add(Item(messageId, sender, body, now))
+        }
+        val kept = items.takeLast(MAX_MESSAGES)
+        val saved = JSONArray()
+        kept.forEach { item ->
+            saved.put(JSONObject().put("id", item.id).put("sender", item.senderName)
+                .put("body", item.body).put("time", item.timestamp))
+        }
+        prefs.edit().putString(key, saved.toString()).apply()
+        return kept
+    }
+
+    @Synchronized
+    fun clearAfterReply(context: Context, conversationId: String, repliedMessageId: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = "conversation_$conversationId"
+        val array = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrDefault(JSONArray())
+        val remaining = (0 until array.length()).mapNotNull { index -> array.optJSONObject(index) }
+            .filter { it.optString("id") != repliedMessageId }
+        val saved = JSONArray()
+        remaining.forEach(saved::put)
+        prefs.edit().putString(key, saved.toString()).apply()
+        return remaining.isEmpty() || remaining.last().optString("id") == repliedMessageId
     }
 }
 
@@ -148,35 +202,33 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         expectedUserId: String?
     ) {
         FcmTokenManager.createNotificationChannel(this)
+        val isChatNotification = !conversationId.isNullOrBlank() && !messageId.isNullOrBlank()
+        val notificationId = if (isChatNotification) {
+            ChatNotificationStore.notificationId(conversationId!!)
+        } else {
+            messageId?.hashCode() ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+        }
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            if (!conversationId.isNullOrBlank() && !messageId.isNullOrBlank()) {
+            if (isChatNotification) {
                 action = ACTION_OPEN_CHAT_NOTIFICATION
                 putExtra(MainActivity.EXTRA_NOTIFICATION_TYPE, "chat_message")
                 putExtra(MainActivity.EXTRA_CONVERSATION_ID, conversationId)
                 putExtra(MainActivity.EXTRA_MESSAGE_ID, messageId)
-                data = Uri.parse("teddy://chat/$conversationId/message/$messageId")
+                data = Uri.parse("teddy://chat/$conversationId/$messageId")
             }
         }
-
-        // A unique request code and data URI prevent one notification's extras
-        // from replacing another notification's navigation destination.
-        val requestCode = messageId?.hashCode() ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
         val pendingIntent = PendingIntent.getActivity(
-            this,
-            requestCode,
-            openAppIntent,
+            this, notificationId, openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val isChatNotification = !conversationId.isNullOrBlank() && !messageId.isNullOrBlank()
-        val channelId = if (isChatNotification) CHAT_CHANNEL_ID else CHANNEL_ID
-        val notificationBuilder = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
+        val builder = NotificationCompat.Builder(this, if (isChatNotification) CHAT_CHANNEL_ID else CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_teddy)
+            .setLargeIcon(loadAppIcon())
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
@@ -184,44 +236,73 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setShowWhen(true)
+            .setWhen(System.currentTimeMillis())
 
-        if (isChatNotification && !expectedUserId.isNullOrBlank()) {
-            val replyIntent = Intent(this, MessagingNotificationReplyReceiver::class.java).apply {
-                action = MessagingNotificationReplyReceiver.ACTION_REPLY
-                putExtra(MessagingNotificationReplyReceiver.EXTRA_CONVERSATION_ID, conversationId)
-                putExtra(MessagingNotificationReplyReceiver.EXTRA_MESSAGE_ID, messageId)
-                putExtra(MessagingNotificationReplyReceiver.EXTRA_EXPECTED_USER_ID, expectedUserId)
-                putExtra(MessagingNotificationReplyReceiver.EXTRA_NOTIFICATION_ID, requestCode)
-                data = Uri.parse("teddy://notification-reply/$conversationId/$messageId")
+        if (isChatNotification) {
+            val history = ChatNotificationStore.append(
+                this, conversationId!!, title, body, messageId!!
+            )
+            val self = Person.Builder().setName("You").build()
+            val style = NotificationCompat.MessagingStyle(self)
+                .setConversationTitle(title)
+                .setGroupConversation(false)
+            history.forEach { item ->
+                style.addMessage(
+                    NotificationCompat.MessagingStyle.Message(
+                        item.body, item.timestamp,
+                        Person.Builder().setName(item.senderName).build()
+                    )
+                )
             }
-            // RemoteInput requires a mutable PendingIntent; the explicit, non-exported
-            // receiver keeps the action private to this app.
-            val replyPendingIntent = PendingIntent.getBroadcast(
-                this,
-                requestCode xor 0x5250,
-                replyIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            )
-            val remoteInput = RemoteInput.Builder(
-                MessagingNotificationReplyReceiver.KEY_TEXT_REPLY
-            ).setLabel("Write a reply").build()
-            val replyAction = NotificationCompat.Action.Builder(
-                android.R.drawable.ic_menu_send,
-                "Reply",
-                replyPendingIntent
-            )
-                .addRemoteInput(remoteInput)
-                .setAllowGeneratedReplies(true)
-                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
-                .setAuthenticationRequired(true)
-                .build()
-            notificationBuilder.addAction(replyAction)
+            builder.setStyle(style)
+                .setNumber(history.size)
+                .setSubText(if (history.size > 1) "${history.size} new messages" else "New message")
+
+            if (!expectedUserId.isNullOrBlank()) {
+                val replyIntent = Intent(this, MessagingNotificationReplyReceiver::class.java).apply {
+                    action = MessagingNotificationReplyReceiver.ACTION_REPLY
+                    putExtra(MessagingNotificationReplyReceiver.EXTRA_CONVERSATION_ID, conversationId)
+                    putExtra(MessagingNotificationReplyReceiver.EXTRA_MESSAGE_ID, messageId)
+                    putExtra(MessagingNotificationReplyReceiver.EXTRA_EXPECTED_USER_ID, expectedUserId)
+                    putExtra(MessagingNotificationReplyReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+                    data = Uri.parse("teddy://notification-reply/$conversationId/$messageId")
+                }
+                val replyPendingIntent = PendingIntent.getBroadcast(
+                    this, notificationId xor 0x5250, replyIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+                val remoteInput = RemoteInput.Builder(
+                    MessagingNotificationReplyReceiver.KEY_TEXT_REPLY
+                ).setLabel("Message…").build()
+                val replyAction = NotificationCompat.Action.Builder(
+                    R.drawable.ic_send, "Reply", replyPendingIntent
+                )
+                    .addRemoteInput(remoteInput)
+                    .setAllowGeneratedReplies(true)
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                    .setAuthenticationRequired(true)
+                    .build()
+                builder.addAction(replyAction)
+            }
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
         }
 
-        val notification = notificationBuilder.build()
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(requestCode, notification)
+        manager.notify(notificationId, builder.build())
     }
+
+    private fun loadAppIcon(): Bitmap? = runCatching {
+        val drawable = packageManager.getApplicationIcon(packageName)
+        val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 96
+        val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 96
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        bitmap
+    }.getOrNull()
 
     companion object {
         const val CHANNEL_ID = "teddy_webapp_general"

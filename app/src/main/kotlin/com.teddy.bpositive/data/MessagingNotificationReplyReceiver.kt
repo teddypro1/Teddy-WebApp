@@ -72,8 +72,11 @@ class MessagingNotificationReplyReceiver : BroadcastReceiver() {
             ) { result ->
                 if (result.success) {
                     val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    manager.cancel(notificationId)
-                    Toast.makeText(appContext, "Reply saved.", Toast.LENGTH_SHORT).show()
+                    val mayDismiss = ChatNotificationStore.clearAfterReply(
+                        appContext, conversationId, messageId
+                    )
+                    if (mayDismiss) manager.cancel(notificationId)
+                    Toast.makeText(appContext, "Reply sent.", Toast.LENGTH_SHORT).show()
                 } else {
                     ReplySubmissionGuard.release(appContext, messageId)
                     Log.w(TAG, "Inline reply could not be saved: ${result.message}")
