@@ -234,7 +234,9 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         )
             // Android requires a monochrome, transparent small icon. This vector
             // is the Epp droplet/flame brand mark, not the system chat glyph.
-            .setSmallIcon(R.drawable.ic_stat_teddy)
+             .setSmallIcon(R.drawable.ic_stat_teddy)
+            .setLargeIcon(loadAppIcon())
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_LARGE)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
@@ -263,7 +265,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 history.forEach { item ->
                     val preview = item.body.replace('\n', ' ').trim()
                     val bounded = if (preview.length > 220) preview.take(219) + "…" else preview
-                    inbox.addLine("${item.senderName}: $bounded")
+                    inbox.addLine(bounded)
                 }
                 builder.setStyle(inbox)
                     .setContentText("${history.size} new messages")
@@ -288,7 +290,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                     MessagingNotificationReplyReceiver.KEY_TEXT_REPLY
                 ).setLabel("Message…").build()
                 val replyAction = NotificationCompat.Action.Builder(
-                    R.drawable.ic_send,
+                    0,
                     "Reply",
                     replyPendingIntent
                 )
