@@ -290,7 +290,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                     MessagingNotificationReplyReceiver.KEY_TEXT_REPLY
                 ).setLabel("Message…").build()
                 val replyAction = NotificationCompat.Action.Builder(
-                    0,
+                    null,
                     "Reply",
                     replyPendingIntent
                 )
