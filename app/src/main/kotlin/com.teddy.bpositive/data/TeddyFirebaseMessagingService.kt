@@ -214,21 +214,54 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (isChatNotification) {
+                action = ACTION_OPEN_CHAT_NOTIFICATION
+                putExtra(MainActivity.EXTRA_NOTIFICATION_TYPE, "chat_message")
+                putExtra(MainActivity.EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(MainActivity.EXTRA_MESSAGE_ID, messageId)
+                data = Uri.parse("teddy://chat/$conversationId/$messageId")
+            }
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            this,
+            notificationId,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(
+            this,
+            if (isChatNotification) CHAT_CHANNEL_ID else CHANNEL_ID
+        )
+            // Android requires a monochrome, transparent small icon. This vector
+            // is the Epp droplet/flame brand mark, not the system chat glyph.
+            .setSmallIcon(R.drawable.ic_stat_teddy)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(contentPendingIntent)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setShowWhen(true)
+            .setWhen(System.currentTimeMillis())
+
+        if (isChatNotification) {
             val history = ChatNotificationStore.append(
                 this, conversationId!!, title, body, messageId!!
             )
             builder.setNumber(history.size)
             if (history.size <= 1) {
-                // Keep the sender on the title row below the Epp app header.
-                // BigTextStyle expands the latest message without injecting a
-                // MessagingStyle participant into the app-icon header line.
+                // The sender appears as the content title below Android's
+                // app-name header. Avoid MessagingStyle's inline participant.
                 builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
             } else {
                 val inbox = NotificationCompat.InboxStyle()
                     .setBigContentTitle(title)
                     .setSummaryText("${history.size} new messages")
                 history.forEach { item ->
-                    val preview = item.body.replace('\n', ' ').trim()
+                    val preview = item.body.replace('\\n', ' ').trim()
                     val bounded = if (preview.length > 220) preview.take(219) + "…" else preview
                     inbox.addLine("${item.senderName}: $bounded")
                 }
@@ -246,18 +279,20 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                     data = Uri.parse("teddy://notification-reply/$conversationId/$messageId")
                 }
                 val replyPendingIntent = PendingIntent.getBroadcast(
-                    this, notificationId xor 0x5250, replyIntent,
+                    this,
+                    notificationId xor 0x5250,
+                    replyIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 )
                 val remoteInput = RemoteInput.Builder(
                     MessagingNotificationReplyReceiver.KEY_TEXT_REPLY
                 ).setLabel("Message…").build()
                 val replyAction = NotificationCompat.Action.Builder(
-                    R.drawable.ic_send, "Reply", replyPendingIntent
+                    R.drawable.ic_send,
+                    "Reply",
+                    replyPendingIntent
                 )
                     .addRemoteInput(remoteInput)
-                    // Disable OS-generated suggested-reply chips; keep one
-                    // predictable inline composer across OEM notification UIs.
                     .setAllowGeneratedReplies(false)
                     .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
                     .setAuthenticationRequired(true)
@@ -267,6 +302,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         } else {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
         }
+
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(notificationId, builder.build())
     }
