@@ -3320,3 +3320,10 @@ After the user says the Release has been published:
 - Loaded pages continue to be persisted in the account-scoped encrypted SQLite history and remain available offline.
 - Existing message send/outbox, recipient durable ACK, receipt state machine, Realtime contract, Supabase schema/RPC/RLS, notification pipeline and composer are unchanged.
 - Build and two-device/deep-history runtime validation are pending until the Cloud Debug Build and owner testing complete.
+
+## 2026-12-18 — Chat scrolling and rendering performance optimization
+- Updated `MessagingScreens.kt` to reuse a remembered reverse-order message view and memoize per-row timestamp/date parsing and formatting, reducing repeated work during list recompositions.
+- Older-message prefetch now begins when the visible range is within 16 rows of the oldest end (previously 8), allowing more time for the next page to arrive while preserving the current visible anchor.
+- Jump to Latest now guards against rapid repeated taps launching competing scroll animations and continues to use Compose `LazyListState.animateScrollToItem(0)` for virtualized long-distance movement.
+- Explicitly preserved the existing reverse-layout list, stable message keys, cursor pagination, SQLite cache, scroll anchoring, Realtime ingestion, receipt state, send/outbox, and delivery ACK behavior. No backend schema or release-signing metadata changed.
+- Runtime performance profiling on physical devices and long-history stress verification remain pending; no measured frame-time or WhatsApp-equivalence claim is made.
