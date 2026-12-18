@@ -3288,4 +3288,7 @@ After the user says the Release has been published:
 - Next Release source configuration is prepared as VersionName `1.0.3` / VersionCode `4` in both `app/module.toml` and `cloud-build/build.gradle.kts`.
 - v1.0.3 Release workflow is owner-triggered manually: Actions → Android Cloud Release Build → Run workflow on `main`. Required Production Release secrets must already be configured; never send them in chat.
 - Do not change `update.json` until the downloaded v1.0.3 APK is inspected for package, version, file size, SHA-256 and Production signing-certificate continuity. Keep `minimumSupportedVersionCode` unchanged. The user publishes the GitHub Release manually; do not create a Release/tag or upload assets on the user's behalf.
-- Preparation does not mean the Release build succeeded or the APK was verified.
+- Production Cloud Release Build was verified successful: run **50291017437**, artifact **17222509272**, source commit `1ed0eca81489af24273eb6808d922442cc36eb7f`. The owner's supplied APK was byte-for-byte identical to the APK extracted from that Actions artifact.
+- Verified APK: `TeddyWebAppCloudBuild-release.apk`, 11,432,239 bytes, SHA-256 `ad900185c17b0fd3d80e0659b0a9031f904f59d7db374b740d66a0c7a76201db`; package `com.teddy.bpositive`, VersionName `1.0.3`, VersionCode `4`, compile SDK 36.
+- APK v2 signing certificate fingerprint `78:AD:2D:DC:C3:53:CB:A0:0B:42:A1:13:F8:BA:F2:50:4D:CE:BE:95:43:6E:ED:90:76:72:C6:2F:E8:FB:60:D7` matches the established Production Release certificate; the v2 signed-data signature verified.
+- GitHub Release publication and `update.json` update are still pending the owner uploading this verified APK. Do not update metadata until the public Release asset URL and digest are confirmed.
