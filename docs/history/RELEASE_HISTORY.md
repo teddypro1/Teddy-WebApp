@@ -176,3 +176,9 @@ Verification notes:
 - No send/outbox, delivery ACK, receipt, Realtime, backend schema/RPC/RLS, notification or composer changes.
 - Source commit: recorded in GitHub history.
 - Android Debug Cloud Build: pending. Device validation: pending.
+
+## 2026-12-18 — Chat scrolling and rendering performance optimization
+- Reduced repeated message-row work by remembering the reverse-order message view and memoizing timestamp/date formatting for stable message rows.
+- Moved older-history prefetch trigger from 8 to 16 rows before the oldest edge to provide more network runway without changing the user's visible scroll anchor.
+- Serialized repeated Jump to Latest button actions with a coroutine mutex while retaining Compose's native lazy-list animated scroll and virtualization.
+- Existing pagination, encrypted SQLite cache, Realtime, receipts, outbox, message ordering, and scroll-position preservation remain unchanged. Device profiling/runtime verification is still pending.
