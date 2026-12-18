@@ -1,6 +1,5 @@
 package com.teddy.bpositive.ui.screens
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import coil.compose.AsyncImage
@@ -10,7 +9,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import com.teddy.bpositive.ui.components.VerifiedName
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -19,8 +17,11 @@ import androidx.compose.foundation.border
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.LocalFocusManager
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
@@ -470,6 +471,7 @@ fun MessagingChatScreen(
     verifiedAdminUserId: String? = null
 ) {
     var messageText by remember { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
     var messages by remember(session.userId, conversationId) {
         mutableStateOf(
             com.teddy.bpositive.data.MessagingRepository
@@ -771,7 +773,13 @@ fun MessagingChatScreen(
             .imePadding(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+                detectTapGestures {
+                    focusManager.clearFocus()
+                }
+            }
+        ) {
             ChatHeader(
                 displayName = displayName,
                 avatarUrl = avatarUrl,
@@ -995,16 +1003,8 @@ private fun MessagingComposeBar(
     onCameraClick: () -> Unit,
     onVoiceClick: () -> Unit,
     onSend: () -> Unit) {
-    var expanded by remember { mutableStateOf(text.isNotEmpty()) }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-
-    androidx.compose.runtime.LaunchedEffect(expanded) {
-        if (expanded) {
-            focusRequester.requestFocus()
-            keyboardController?.show()
-        }
-    }
 
     Row(
         modifier = Modifier.fillMaxWidth()
@@ -1014,17 +1014,16 @@ private fun MessagingComposeBar(
         verticalAlignment = Alignment.CenterVertically
     ) {        Surface(
             modifier = Modifier.weight(1f)
-                .animateContentSize(animationSpec = androidx.compose.animation.core.tween(durationMillis = 150))
-                .clickable { expanded = true },
+                .clickable {
+                    focusRequester.requestFocus()
+                    keyboardController?.show()
+                },
             shape = RoundedCornerShape(24.dp),
             color = Color.White,
             border = BorderStroke(1.dp, Color(0xFFE5E7EB))
         ) {
             Row(
-                modifier = Modifier.heightIn(
-                    min = if (expanded) 76.dp else 49.dp,
-                    max = if (expanded) 188.dp else 116.dp
-                ).padding(horizontal = 7.dp, vertical = 4.dp),
+                modifier = Modifier.height(49.dp).padding(horizontal = 7.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1038,17 +1037,10 @@ private fun MessagingComposeBar(
                     onValueChange = onTextChange,
                     modifier = Modifier.weight(1f)
                         .focusRequester(focusRequester)
-                        .onFocusChanged { focusState ->
-                            if (focusState.isFocused) expanded = true
-                            else if (text.isBlank()) expanded = false
-                        }
-                        .heightIn(
-                            min = if (expanded) 48.dp else 28.dp,
-                            max = if (expanded) 152.dp else 88.dp
-                        )
+                        .heightIn(min = 28.dp, max = 28.dp)
                         .padding(horizontal = 2.dp, vertical = 4.dp),
                     enabled = !isSending,
-                    maxLines = if (expanded) 6 else 4,
+                    maxLines = 1,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = Color(0xFF111B21),
                         fontSize = 15.sp,
