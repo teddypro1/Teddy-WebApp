@@ -130,3 +130,13 @@ Verification notes:
 - Artifact retention is 7 days from creation (created 2026-12-10; expires 2026-12-17).
 - GitHub Release publication is still pending explicit owner approval. Do not change `update.json` until the new public Release asset is uploaded and its exact URL is verified.
 - Current public `update.json` remains on v1.0.1 / code 2 and its verified old APK URL/checksum. No public release or metadata update is claimed.
+
+
+## 2026-12-18 — v1.0.3 Production Release preparation
+
+- Current published baseline: v1.0.2 / VersionCode 3, package `com.teddy.bpositive`; live Release: https://github.com/teddypro1/Teddy-WebApp/releases/tag/v1.0.2.
+- The live `main/update.json` was checked before preparation and still points to the verified v1.0.2 APK asset and SHA-256 `fa33740416f184b9e369b7a4e62444694d395b1f0a374645163745c4154d182f`; `minimumSupportedVersionCode` remains `1`.
+- Prepared next version: VersionName `1.0.3`, VersionCode `4`, application ID `com.teddy.bpositive`. Synchronized in `app/module.toml` and `cloud-build/build.gradle.kts`.
+- What's New draft: more reliable chat push notification delivery; persistent delivery-acknowledgement queuing and retry; strict recipient validation; improved message delivery/read synchronization; general messaging stability.
+- Production Cloud Release workflow remains manually dispatched at `.github/workflows/android-cloud-release-build.yml`. Owner must run it and download the resulting `TeddyWebAppCloudBuild-release.apk` artifact.
+- This is preparation only. No Release build result or APK has been verified for v1.0.3; no GitHub Release/tag has been created; `update.json` is intentionally unchanged until the actual APK is inspected and its checksum and signing certificate are verified.
