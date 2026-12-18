@@ -189,3 +189,10 @@ Verification notes:
 - Newly tapped messages are durably enqueued on a dedicated executor and sent directly through a bounded fast-send executor, rather than waiting behind the general pending-outbox scan.
 - The retry JobScheduler remains active for crash/offline recovery; stable client_message_id, in-flight ownership, encrypted SQLite persistence and monotonic receipt reconciliation remain intact.
 - No backend contract or schema changed. Cloud Debug Build and two-device latency/failure testing remain required.
+
+
+## 2026-12-18 — Dependency-first send scheduling refinement
+- Reduced the send critical path to optimistic publication, encrypted durable outbox enqueue, and direct idempotent RPC dispatch; encrypted conversation-preview persistence now runs on a separate deferred executor.
+- Deferred preview updates are guarded against overwriting a newer conversation preview or regressing an ACK/receipt status if the network path wins the race.
+- Added executor queue-wait and deferred-preview timing diagnostics. Device latency and two-account E2E checks remain pending.
+- Also removed synchronous conversation-summary SQLite persistence from the Send-button path: optimistic preview updates memory immediately, while the encrypted preview snapshot is written by the deferred executor after fast-send dispatch.

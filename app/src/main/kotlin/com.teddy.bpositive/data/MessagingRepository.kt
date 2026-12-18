@@ -38,6 +38,10 @@ object MessagingRepository {
     private val messageOutboxExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "TeddyMessageOutbox").apply { isDaemon = true }
     }
+    // Conversation-preview bookkeeping is secondary to durable enqueue and network dispatch.
+    private val messageDeferredExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "TeddyMessageDeferred").apply { isDaemon = true }
+    }
     // Bound foreground send concurrency and queue size; background sync never owns this executor.
     private val messageFastSendExecutor = ThreadPoolExecutor(
         2, 4, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(64),
@@ -320,7 +324,8 @@ object MessagingRepository {
     private fun publishConversationPreview(
         context: Context,
         userId: String,
-        message: Message
+        message: Message,
+        persist: Boolean = true
     ) {
         MessagingHomeRepository.applyMessagePreview(
             context = context,
@@ -334,7 +339,8 @@ object MessagingRepository {
             recipientCount = message.recipientCount,
             deliveredCount = message.deliveredCount,
             readCount = message.readCount,
-            deliveryStatus = message.deliveryStatus
+            deliveryStatus = message.deliveryStatus,
+            persist = persist
         )
     }
 
@@ -344,6 +350,7 @@ object MessagingRepository {
         userId: String?,
         conversationId: String,
         messages: List<Message>,
+        persistConversationPreview: Boolean = true,
         onPersisted: ((Boolean) -> Unit)? = null
     ) {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return
@@ -360,7 +367,9 @@ object MessagingRepository {
         val ordered = reconciled.distinctBy { it.clientMessageId ?: it.id }
             .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
         val cacheKey = "$userId|$conversationId"
-        ordered.lastOrNull()?.let { publishConversationPreview(context, userId, it) }
+        ordered.lastOrNull()?.let {
+            publishConversationPreview(context, userId, it, persist = persistConversationPreview)
+        }
         val changed = messageCache[cacheKey] != ordered
         if (changed) messageCache[cacheKey] = ordered
         val observers = if (changed) messageListeners[cacheKey]?.toList().orEmpty() else emptyList()
@@ -818,15 +827,19 @@ object MessagingRepository {
         )
         // Claim the stable message key before it becomes visible to the general queue scanner.
         val fastPathAcquired = MessageSyncCoordinator.tryAcquire(userId, clientMessageId)
-        publishConversationPreview(context, userId, localMessage)
+        // Publish the preview in memory immediately; its encrypted disk write is deferred.
+        publishConversationPreview(context, userId, localMessage, persist = false)
         onOptimistic(localMessage)
         messageEnqueueExecutor.execute {
             try {
-                MessagingLocalStore.enqueueMessage(context.applicationContext, userId, localMessage, conversationSeed)
+                MessagingLocalStore.enqueueMessage(context.applicationContext, userId, localMessage)
                 android.util.Log.i("TeddyMessagingTiming",
                     "outbox_enqueue_ms=${android.os.SystemClock.elapsedRealtime() - enqueueStartedAt}")
                 val currentMessages = inMemoryCachedMessages(userId, conversationId).orEmpty()
-                cacheMessages(context.applicationContext, userId, conversationId, currentMessages + localMessage)
+                cacheMessages(
+                    context.applicationContext, userId, conversationId,
+                    currentMessages + localMessage, persistConversationPreview = false
+                )
                 // Persistent recovery remains active while the immediate attempt runs.
                 MessagingOutboxJobScheduler.schedule(context.applicationContext)
             } catch (error: Exception) {
@@ -842,8 +855,22 @@ object MessagingRepository {
                 onResult(Result(true, listOf(localMessage), "Message queued for delivery.",
                     messageId = localMessage.id, pending = true))
             }
+            // Dispatch the dependency-critical network path before secondary preview bookkeeping.
             if (fastPathAcquired) sendNewMessageOnFastPath(context.applicationContext, session, localMessage)
             else syncPendingMessages(context.applicationContext, session, conversationId)
+            messageDeferredExecutor.execute {
+                val previewStartedAt = android.os.SystemClock.elapsedRealtime()
+                runCatching {
+                    MessagingLocalStore.updatePendingConversationPreview(
+                        context.applicationContext, userId, localMessage, conversationSeed
+                    )
+                }.onFailure {
+                    android.util.Log.w("TeddyMessagingPreview",
+                        "Message is safely queued; deferred conversation preview update failed.", it)
+                }
+                android.util.Log.i("TeddyMessagingTiming",
+                    "deferred_preview_update_ms=${android.os.SystemClock.elapsedRealtime() - previewStartedAt}")
+            }
         }
     }
 
@@ -1008,13 +1035,14 @@ object MessagingRepository {
     ) {
         val clientMessageId = queued.clientMessageId ?: queued.id.removePrefix("local:")
         val sendStartedAt = android.os.SystemClock.elapsedRealtime()
+        val executorQueuedAt = if (executor != null) sendStartedAt else null
         requestWithRefresh(session, false, { result ->
             android.util.Log.i(
                 "TeddyMessagingTiming",
                 "send_attempt_total_ms=${android.os.SystemClock.elapsedRealtime() - sendStartedAt}, success=${result.success}"
             )
             onResult(result)
-        }, operation = { active ->
+        }, executor = executor, queuedAt = executorQueuedAt, operation = { active ->
             val request = MessagingSupabaseTransport.sendMessage(
                 active, queued.conversationId, clientMessageId, queued.body
             )
@@ -1037,7 +1065,7 @@ object MessagingRepository {
                     }
                 }
             }
-        }, executor = executor)
+        })
     }
 
     /**
@@ -1254,9 +1282,14 @@ object MessagingRepository {
         retried: Boolean,
         onResult: (Result) -> Unit,
         executor: Executor? = null,
+        queuedAt: Long? = null,
         operation: (SupabaseSessionManager.Session) -> Result
     ) {
         val task = Runnable {
+            queuedAt?.let {
+                android.util.Log.i("TeddyMessagingTiming",
+                    "send_executor_queue_wait_ms=${android.os.SystemClock.elapsedRealtime() - it}")
+            }
             val result = try {
                 operation(session)
             } catch (error: Exception) {
@@ -1269,7 +1302,7 @@ object MessagingRepository {
                 SupabaseSessionManager.refreshAfterUnauthorized(session) { refresh ->
                     val renewed = refresh.session
                     if (refresh.success && renewed != null) {
-                        requestWithRefresh(renewed, true, onResult, executor, operation)
+                        requestWithRefresh(renewed, true, onResult, executor, null, operation)
                     } else mainHandler.post {
                         onResult(Result(false, message = "Session refresh failed: ${refresh.message}"))
                     }

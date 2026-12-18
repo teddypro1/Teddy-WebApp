@@ -3336,3 +3336,11 @@ After the user says the Release has been published:
 - Persistent JobScheduler remains the crash/offline/transient-failure recovery path. Server acceptance is reconciled monotonically; existing receipt and ACK behavior remains.
 - No Supabase schema/RPC/RLS/trigger/Edge Function, push payload, SQLite schema, UI layout, scroll behavior or release metadata changed.
 - Cloud Debug Build and device-level latency/two-account delivery verification remain pending.
+
+
+## 2026-12-18 — Dependency-first message send scheduling refinement
+- Split the durable outbox row write from encrypted conversation-list preview bookkeeping. The durable message row remains a hard prerequisite; preview update is deferred until after the direct fast-send path has been dispatched.
+- Deferred preview writes preserve an already accepted/delivered/read state and refuse to overwrite a newer conversation preview if they race with a fast server acknowledgement or a subsequent message.
+- Added send executor queue-wait and deferred preview timing diagnostics. JobScheduler recovery, idempotency, receipt monotonicity and existing backend contracts are unchanged.
+- Android Cloud Debug Build and physical two-device latency/failure verification are required; no measured speedup is claimed.
+- The Send-button's optimistic conversation preview now updates in-memory UI state without synchronous SQLite persistence. The disk preview update is deferred until after the direct network send has been submitted; the durable encrypted message row remains the hard dependency before network dispatch.

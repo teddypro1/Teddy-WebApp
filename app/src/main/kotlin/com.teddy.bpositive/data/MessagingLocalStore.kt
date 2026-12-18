@@ -196,27 +196,33 @@ object MessagingLocalStore {
     fun enqueueMessage(
         context: Context,
         userId: String,
+        message: MessagingRepository.Message
+    ) {
+        require(message.deliveryStatus == MessageDeliveryStatus.PENDING)
+        // The durable message row is the only local-storage dependency of the fast send path.
+        saveMessageRow(database(context), userId, message)
+    }
+
+    @Synchronized
+    fun updatePendingConversationPreview(
+        context: Context,
+        userId: String,
         message: MessagingRepository.Message,
         conversationSeed: MessagingHomeRepository.ConversationSummary?
     ) {
-        require(message.deliveryStatus == MessageDeliveryStatus.PENDING)
-        saveMessageRow(database(context), userId, message)
-        runCatching {
-            updateConversationPreview(
-                context = context,
-                userId = userId,
-                conversationId = message.conversationId,
-                clientMessageId = message.clientMessageId ?: message.id.removePrefix("local:"),
-                body = message.body,
-                senderId = message.senderId,
-                createdAt = message.createdAt,
-                status = MessageDeliveryStatus.PENDING,
-                serverMessageId = null,
-                seed = conversationSeed
-            )
-        }.onFailure {
-            Log.w(TAG, "Message is safely queued, but the local conversation preview could not be updated.", it)
-        }
+        if (userId.isBlank() || message.conversationId.isBlank()) return
+        updateConversationPreview(
+            context = context,
+            userId = userId,
+            conversationId = message.conversationId,
+            clientMessageId = message.clientMessageId ?: message.id.removePrefix("local:"),
+            body = message.body,
+            senderId = message.senderId,
+            createdAt = message.createdAt,
+            status = message.deliveryStatus,
+            serverMessageId = null,
+            seed = conversationSeed
+        )
     }
 
     @Synchronized
@@ -330,16 +336,27 @@ object MessagingLocalStore {
         val cached = loadConversations(context, userId).orEmpty()
         val existing = cached.firstOrNull { it.conversationId == conversationId } ?: seed
         if (existing == null) return
+        val sameMessage = existing.lastMessageClientMessageId == clientMessageId
+        val existingTimestampIsNewer = !sameMessage && existing.lastMessageAt?.let { lastAt ->
+            runCatching {
+                java.time.Instant.parse(lastAt).isAfter(java.time.Instant.parse(createdAt))
+            }.getOrDefault(false)
+        } == true
+        if (existingTimestampIsNewer) return
+        // A fast server ACK may beat this deferred task. Never let preview bookkeeping
+        // regress the already accepted/delivered/read state or replace a newer preview.
+        val effectiveStatus = existing.lastMessageStatus
+            ?.takeIf { sameMessage && it != MessageDeliveryStatus.PENDING } ?: status
         val updated = existing.copy(
             lastMessageBody = body,
             lastMessageSenderId = senderId,
             lastMessageAt = createdAt,
-            lastMessageId = serverMessageId ?: existing.lastMessageId,
+            lastMessageId = serverMessageId ?: if (sameMessage) existing.lastMessageId else null,
             lastMessageClientMessageId = clientMessageId,
-            lastMessageStatus = status,
-            lastMessageRecipientCount = maxOf(1, existing.lastMessageRecipientCount),
-            lastMessageDeliveredCount = 0,
-            lastMessageReadCount = 0
+            lastMessageStatus = effectiveStatus,
+            lastMessageRecipientCount = if (sameMessage) maxOf(1, existing.lastMessageRecipientCount) else 1,
+            lastMessageDeliveredCount = if (sameMessage) existing.lastMessageDeliveredCount else 0,
+            lastMessageReadCount = if (sameMessage) existing.lastMessageReadCount else 0
         )
         saveConversationRow(database(context), userId, updated)
     }

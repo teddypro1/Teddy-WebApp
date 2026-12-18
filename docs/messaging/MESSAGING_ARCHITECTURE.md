@@ -264,3 +264,15 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - Server acceptance advances in-memory state monotonically; encrypted local SENT reconciliation is serialized after the cache snapshot write. Existing receipt-before-ACK handling remains.
 - No Supabase schema, RPC, trigger, RLS, Realtime publication, Edge Function, FCM payload, SQLite schema, composer, scroll behavior or release metadata changed.
 - Cloud Debug Build, two-device testing and measurement of shared SQLite contention plus P50/P95/P99 latency remain pending.
+
+
+## 2026-12-18 — Dependency-first send scheduling refinement
+
+- The required dependency chain is explicit: optimistic UI publication → encrypted durable outbox row → direct idempotent send RPC → monotonic server-acceptance/receipt reconciliation. A later step cannot run before its prerequisite is complete.
+- Durable enqueue now writes only the encrypted message/outbox row. Updating the encrypted conversation-list preview is scheduled on a separate deferred executor after the fast network dispatch has been submitted, so preview decryption/encryption and conversation-row writes are not on the send critical path.
+- Deferred preview reconciliation checks message identity and timestamp, and preserves an already accepted/delivered/read status if the server ACK or receipt wins the race. An older deferred preview cannot overwrite a newer conversation preview.
+- Added send-executor queue-wait and deferred-preview timing logs alongside existing enqueue and send-attempt timings. Logs contain timing/status metadata only, not message bodies or tokens.
+- The persistent JobScheduler is still scheduled immediately after durable enqueue for process-death/offline recovery; the fast RPC remains idempotent and cannot bypass durable persistence.
+- This isolates secondary preview work but does not remove the shared SQLite monitor, OS scheduling, network, Supabase transaction, or FCM delivery latency. Physical-device P50/P95/P99 and two-account E2E validation remain required.
+
+- The optimistic conversation-list preview now updates the in-memory StateFlow immediately without doing SQLite work on the caller (Send-button) thread. Its encrypted disk snapshot is persisted by the deferred preview executor after the fast RPC has been submitted.

@@ -155,7 +155,8 @@ object MessagingHomeRepository {
         recipientCount: Int = 0,
         deliveredCount: Int = 0,
         readCount: Int = 0,
-        deliveryStatus: MessageDeliveryStatus? = null
+        deliveryStatus: MessageDeliveryStatus? = null,
+        persist: Boolean = true
     ) {
         if (userId.isNullOrBlank() || conversationId.isBlank() ||
             messageId.isBlank() || senderId.isBlank() || body.isBlank() || createdAt.isBlank()
@@ -240,10 +241,12 @@ object MessagingHomeRepository {
         // already in flight; invalidate that request before publishing this row.
         conversationLoadGeneration[userId] = (conversationLoadGeneration[userId] ?: 0L) + 1L
         state.value = next
-        runCatching {
-            MessagingLocalStore.saveConversations(context.applicationContext, userId, next)
-        }.onFailure {
-            Log.w("TeddyMessagingCache", "Could not persist message preview; keeping the in-memory list.", it)
+        if (persist) {
+            runCatching {
+                MessagingLocalStore.saveConversations(context.applicationContext, userId, next)
+            }.onFailure {
+                Log.w("TeddyMessagingCache", "Could not persist message preview; keeping the in-memory list.", it)
+            }
         }
     }
 
