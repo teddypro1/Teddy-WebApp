@@ -124,4 +124,6 @@ dependencies {
     implementation("org.jetbrains.compose.components:components-resources:1.11.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Android's local-test android.jar stubs throw for org.json methods; use the JVM implementation.
+    testImplementation("org.json:json:20240303")
 }
