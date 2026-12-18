@@ -471,7 +471,7 @@ fun MessagingChatScreen(
     verifiedAdminUserId: String? = null
 ) {
     var messageText by remember { mutableStateOf("") }
-    val focusManager = LocalFocusManager.current
+    var composerCursorVisible by remember { mutableStateOf(true) }
     var messages by remember(session.userId, conversationId) {
         mutableStateOf(
             com.teddy.bpositive.data.MessagingRepository
@@ -776,7 +776,7 @@ fun MessagingChatScreen(
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
                 detectTapGestures {
-                    focusManager.clearFocus()
+                    composerCursorVisible = false
                 }
             }
         ) {
@@ -930,6 +930,8 @@ fun MessagingChatScreen(
         MessagingComposeBar(
             text = messageText,
             isSending = isSending,
+            cursorVisible = composerCursorVisible,
+            onComposerFocus = { composerCursorVisible = true },
             onTextChange = { if (it.length <= 10000) messageText = it },
             onInsertEmoji = { messageText = (messageText + "😊").take(10000) },
             onAttachmentClick = { status = "File attachments are not available yet." },
@@ -997,6 +999,8 @@ private enum class ComposerGlyph {
 private fun MessagingComposeBar(
     text: String,
     isSending: Boolean,
+    cursorVisible: Boolean,
+    onComposerFocus: () -> Unit,
     onTextChange: (String) -> Unit,
     onInsertEmoji: () -> Unit,
     onAttachmentClick: () -> Unit,
@@ -1015,6 +1019,7 @@ private fun MessagingComposeBar(
     ) {        Surface(
             modifier = Modifier.weight(1f)
                 .clickable {
+                    onComposerFocus()
                     focusRequester.requestFocus()
                     keyboardController?.show()
                 },
@@ -1046,7 +1051,9 @@ private fun MessagingComposeBar(
                         fontSize = 15.sp,
                         lineHeight = 20.sp
                     ),
-                    cursorBrush = SolidColor(Color(0xFF1DAB61)),
+                    cursorBrush = SolidColor(
+                        if (cursorVisible) Color(0xFF1DAB61) else Color.Transparent
+                    ),
                     decorationBox = { innerTextField ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (text.isEmpty()) {
