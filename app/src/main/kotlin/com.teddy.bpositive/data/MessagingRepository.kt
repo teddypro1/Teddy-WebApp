@@ -802,7 +802,8 @@ object MessagingRepository {
                     if (serverMessageId == null) {
                         Result(false, message = "Server did not return a message ID.")
                     } else {
-                        ChatNotificationRepository.notifyMessage(active, serverMessageId)
+                        // The recipient push is created server-side by a database trigger
+                        // (public.messages -> chat_push_outbox -> dispatch-chat-push).
                         Result(true, message = "Message sent.", messageId = serverMessageId)
                     }
                 }

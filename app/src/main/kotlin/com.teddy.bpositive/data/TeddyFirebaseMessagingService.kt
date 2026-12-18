@@ -12,6 +12,7 @@ import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
@@ -22,6 +23,8 @@ import com.teddy.bpositive.MainActivity
 import com.teddy.bpositive.R
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Tracks the visible chat and suppresses duplicate/foreground chat alerts.
@@ -40,10 +43,14 @@ object MessagingNotificationState {
     fun shouldDisplayChatNotification(context: Context, conversationId: String, messageId: String): Boolean {
         if (messageId.isBlank()) return true
         val preferences = context.getSharedPreferences("teddy_chat_notification_state", Context.MODE_PRIVATE)
-        val shownIds = preferences.getStringSet("shown_message_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
-        if (!shownIds.add(messageId)) return false
-        if (shownIds.size > 300) shownIds.remove(shownIds.first())
-        preferences.edit().putStringSet("shown_message_ids", HashSet(shownIds)).apply()
+        // Stored as an ordered, comma-separated list so the oldest IDs are evicted first
+        // (a Set loses insertion order once it is written to SharedPreferences).
+        val shownIds = preferences.getString("shown_message_ids_v2", "").orEmpty()
+            .split(',').filter { it.isNotBlank() }.toMutableList()
+        if (shownIds.contains(messageId)) return false
+        shownIds.add(messageId)
+        while (shownIds.size > 300) shownIds.removeAt(0)
+        preferences.edit().putString("shown_message_ids_v2", shownIds.joinToString(",")).apply()
         return !(appInForeground && activeConversationId == conversationId)
     }
 }
@@ -60,7 +67,14 @@ internal object ChatNotificationStore {
         (conversationId.hashCode() and 0x7fffffff).coerceAtLeast(1)
 
     @Synchronized
-    fun append(context: Context, conversationId: String, sender: String, body: String, messageId: String): List<Item> {
+    fun append(
+        context: Context,
+        conversationId: String,
+        sender: String,
+        body: String,
+        messageId: String,
+        timestampMs: Long = System.currentTimeMillis()
+    ): List<Item> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = "conversation_$conversationId"
         val now = System.currentTimeMillis()
@@ -71,9 +85,9 @@ internal object ChatNotificationStore {
             }
         }.filter { now - it.timestamp <= MAX_AGE_MS }.toMutableList()
         if (items.none { it.id == messageId }) {
-            items.add(Item(messageId, sender, body, now))
+            items.add(Item(messageId, sender, body, timestampMs))
         }
-        val kept = items.takeLast(MAX_MESSAGES)
+        val kept = items.sortedBy { it.timestamp }.takeLast(MAX_MESSAGES)
         val saved = JSONArray()
         kept.forEach { item ->
             saved.put(JSONObject().put("id", item.id).put("sender", item.senderName)
@@ -81,6 +95,33 @@ internal object ChatNotificationStore {
         }
         prefs.edit().putString(key, saved.toString()).apply()
         return kept
+    }
+
+    /**
+     * Drops stored messages that were already read on another device. Returns true when
+     * nothing is left, i.e. the notification itself can be dismissed. Messages newer than
+     * [readUpToMs] stay, so a late read-sync can never hide a message the user has not seen.
+     */
+    @Synchronized
+    fun clearUpTo(context: Context, conversationId: String, readUpToMs: Long?): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = "conversation_$conversationId"
+        if (readUpToMs == null) {
+            prefs.edit().remove(key).apply()
+            return true
+        }
+        val array = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrDefault(JSONArray())
+        val remaining = JSONArray()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            if (item.optLong("time") > readUpToMs) remaining.put(item)
+        }
+        if (remaining.length() == 0) {
+            prefs.edit().remove(key).apply()
+            return true
+        }
+        prefs.edit().putString(key, remaining.toString()).apply()
+        return false
     }
 
     @Synchronized
@@ -121,11 +162,33 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
 
+        // Silent sync push: the same account read this conversation on another device.
+        if (message.data["type"] == "chat_read") {
+            handleChatRead(
+                conversationId = message.data["conversation_id"].orEmpty(),
+                recipientId = message.data["recipient_id"].orEmpty(),
+                readUpToMs = message.data["read_up_to_ms"]?.toLongOrNull()
+            )
+            return
+        }
+
         val messageId = message.data["message_id"].orEmpty()
         val conversationId = message.data["conversation_id"].orEmpty()
         val isChatMessage = message.data["type"] == "chat_message" &&
             messageId.isNotBlank() && conversationId.isNotBlank()
         val session = if (isChatMessage) SupabaseSessionManager.load(applicationContext) else null
+        if (isChatMessage) {
+            // A chat push must only ever be shown to the account it was sent to. Tokens can
+            // outlive a sign-out or account switch, so check against the signed-in user.
+            val recipientId = message.data["recipient_id"].orEmpty()
+            val signedInUserId = session?.userId
+            if (signedInUserId.isNullOrBlank() ||
+                (recipientId.isNotBlank() && recipientId != signedInUserId)
+            ) {
+                Log.w(TAG, "Dropping chat push: it is not for the signed-in account.")
+                return
+            }
+        }
         val cachedSenderName = if (isChatMessage && session?.userId != null) {
             MessagingHomeRepository.cachedConversations(applicationContext, session.userId)
                 ?.firstOrNull { it.conversationId == conversationId }
@@ -147,34 +210,97 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             message.notification?.body ?: message.data["body"] ?: return
         }
 
-        if (isChatMessage) {
-            if (session != null) {
-                MessagingRepository.markMessagesDelivered(
-                    session,
-                    conversationId,
-                    listOf(messageId)
-                ) { result ->
-                    if (!result.success) {
-                        Log.w(TAG, "Could not mark FCM message as delivered: ${result.message}")
-                    }
-                }
-            } else {
-                Log.w(TAG, "Chat notification received without an active Supabase session.")
-            }
-        }
-
-        if (isChatMessage && !MessagingNotificationState.shouldDisplayChatNotification(
+        val shouldDisplay = !isChatMessage ||
+            MessagingNotificationState.shouldDisplayChatNotification(
                 applicationContext, conversationId, messageId
             )
-        ) return
+        if (shouldDisplay) {
+            showNotification(
+                title = title,
+                body = body,
+                conversationId = if (isChatMessage) conversationId else null,
+                messageId = if (isChatMessage) messageId else null,
+                expectedUserId = session?.userId,
+                timestampMs = message.data["created_at_ms"]?.toLongOrNull()
+                    ?: System.currentTimeMillis()
+            )
+        }
 
-        showNotification(
-            title = title,
-            body = body,
-            conversationId = if (isChatMessage) conversationId else null,
-            messageId = if (isChatMessage) messageId else null,
-            expectedUserId = session?.userId
-        )
+        // Acknowledge delivery once the alert is on screen. FCM calls this on a worker thread,
+        // so wait (bounded) for the request instead of letting the process end mid-flight.
+        if (isChatMessage && session != null) {
+            markDeliveredBlocking(session, conversationId, messageId)
+        }
+    }
+
+    private fun markDeliveredBlocking(
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        messageId: String
+    ) {
+        val finished = CountDownLatch(1)
+        MessagingRepository.markMessagesDelivered(
+            session,
+            conversationId,
+            listOf(messageId)
+        ) { result ->
+            if (!result.success) {
+                Log.w(TAG, "Could not mark FCM message as delivered: ${result.message}")
+            }
+            finished.countDown()
+        }
+        runCatching { finished.await(8, TimeUnit.SECONDS) }
+    }
+
+    private fun handleChatRead(conversationId: String, recipientId: String, readUpToMs: Long?) {
+        if (conversationId.isBlank()) return
+        val signedInUserId = SupabaseSessionManager.load(applicationContext)?.userId
+        if (signedInUserId.isNullOrBlank() ||
+            (recipientId.isNotBlank() && recipientId != signedInUserId)
+        ) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (ChatNotificationStore.clearUpTo(applicationContext, conversationId, readUpToMs)) {
+            manager.cancel(ChatNotificationStore.notificationId(conversationId))
+        }
+        updateChatGroupSummary(manager)
+    }
+
+    /** Keeps one summary notification while two or more conversations have unread alerts. */
+    private fun updateChatGroupSummary(manager: NotificationManager) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        runCatching {
+            val chats = manager.activeNotifications.count {
+                it.notification.group == CHAT_GROUP_KEY &&
+                    it.id != CHAT_SUMMARY_ID &&
+                    (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
+            }
+            if (chats < 2) {
+                manager.cancel(CHAT_SUMMARY_ID)
+                return@runCatching
+            }
+            val openApp = PendingIntent.getActivity(
+                this,
+                CHAT_SUMMARY_ID,
+                Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val summary = NotificationCompat.Builder(this, CHAT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_teddy)
+                .setContentTitle("New messages")
+                .setContentText("$chats conversations")
+                .setStyle(NotificationCompat.InboxStyle().setSummaryText("$chats conversations"))
+                .setGroup(CHAT_GROUP_KEY)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setAutoCancel(true)
+                .setContentIntent(openApp)
+                .build()
+            manager.notify(CHAT_SUMMARY_ID, summary)
+        }
     }
 
     /**
@@ -205,7 +331,8 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         body: String,
         conversationId: String?,
         messageId: String?,
-        expectedUserId: String?
+        expectedUserId: String?,
+        timestampMs: Long = System.currentTimeMillis()
     ) {
         FcmTokenManager.createNotificationChannel(this)
         val isChatNotification = !conversationId.isNullOrBlank() && !messageId.isNullOrBlank()
@@ -244,20 +371,23 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            // Chat: every new message must alert (sound/vibration), even though updates to the
+            // same conversation reuse one notification ID. Other pushes alert once.
+            .setOnlyAlertOnce(!isChatNotification)
             .setContentIntent(contentPendingIntent)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setShowWhen(true)
-            .setWhen(System.currentTimeMillis())
+            .setWhen(timestampMs)
 
         if (isChatNotification) {
             val history = ChatNotificationStore.append(
-                this, conversationId!!, title, body, messageId!!
+                this, conversationId!!, title, body, messageId!!, timestampMs
             )
             builder.setNumber(history.size)
+                .setGroup(CHAT_GROUP_KEY)
 
             // Use Android's dedicated messaging template instead of generic
             // BigText/Inbox layouts. SystemUI uses this metadata to render the
@@ -329,6 +459,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(notificationId, builder.build())
+        if (isChatNotification) updateChatGroupSummary(manager)
     }
 
     private fun loadAppIcon(): Bitmap? = runCatching {
@@ -346,6 +477,8 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         const val CHANNEL_ID = "teddy_webapp_general"
         const val CHAT_CHANNEL_ID = "teddy_chat_messages_v2"
         private const val TAG = "TeddyFCM"
+        private const val CHAT_GROUP_KEY = "com.teddy.bpositive.CHAT_MESSAGES"
+        private const val CHAT_SUMMARY_ID = 0x7e00
         private const val ACTION_OPEN_CHAT_NOTIFICATION = "com.teddy.bpositive.OPEN_CHAT_NOTIFICATION"
     }
 }
