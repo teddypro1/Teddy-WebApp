@@ -498,6 +498,10 @@ fun MessagingChatScreen(
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    // Prevent rapid repeated taps from launching competing long-distance scroll animations.
+    val jumpToLatestMutex = remember(listState) { kotlinx.coroutines.sync.Mutex() }
+    // Reuse the reverse-order view between recompositions instead of creating it in the list DSL.
+    val reversedMessages = remember(messages) { messages.asReversed() }
     val density = LocalDensity.current
     val bottomAnchorThresholdPx = with(density) { 60.dp.toPx() }
     // With reverseLayout, item 0 is the newest message and stays at the bottom.
@@ -632,7 +636,9 @@ fun MessagingChatScreen(
         androidx.compose.runtime.snapshotFlow {
             val layout = listState.layoutInfo
             val lastVisible = layout.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
-            layout.totalItemsCount > 0 && lastVisible >= layout.totalItemsCount - 8
+            // Start fetching before the user reaches the final few rows, leaving more
+            // time for the next page to arrive without changing the current scroll anchor.
+            layout.totalItemsCount > 0 && lastVisible >= layout.totalItemsCount - 16
         }.collect { nearOldest ->
             if (nearOldest && !isLoadingOlderMessages && hasMoreOlderMessages) {
                 val pageCursor = olderPageCursor ?: return@collect
@@ -846,7 +852,7 @@ fun MessagingChatScreen(
                         verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         itemsIndexed(
-                            items = messages.asReversed(),
+                            items = reversedMessages,
                             key = { _, message -> message.id },
                             contentType = { _, message ->
                                 if (message.senderId == session.userId) "outgoing-message" else "incoming-message"
@@ -858,18 +864,26 @@ fun MessagingChatScreen(
                                 messages[chronologicalIndex - 1].senderId != message.senderId
                             val groupTopSpacing = if (showTail) 8.dp else 3.dp
                             val olderMessage = messages.getOrNull(chronologicalIndex - 1)
-                            val currentMessageDate = parseMessageLocalDate(message.createdAt)
-                            val olderMessageDate = olderMessage?.let {
-                                parseMessageLocalDate(it.createdAt)
+                            // Timestamp parsing/formatting is stable per message; remember it
+                            // so ordinary scroll recompositions do not repeat date work.
+                            val currentMessageDate = remember(message.id, message.createdAt) {
+                                parseMessageLocalDate(message.createdAt)
+                            }
+                            val currentMessageTime = remember(message.id, message.createdAt) {
+                                formatMessageTimestamp(message.createdAt)
+                            }
+                            val currentDateLabel = remember(message.id, message.createdAt) {
+                                formatMessageDateSeparator(message.createdAt)
+                            }
+                            val olderMessageDate = remember(olderMessage?.id, olderMessage?.createdAt) {
+                                olderMessage?.let { parseMessageLocalDate(it.createdAt) }
                             }
                             val showDateSeparator = olderMessage == null ||
                                 currentMessageDate != olderMessageDate
 
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 if (showDateSeparator) {
-                                    ChatDateSeparator(
-                                        date = formatMessageDateSeparator(message.createdAt)
-                                    )
+                                    ChatDateSeparator(date = currentDateLabel)
                                 }
 
                                 Row(
@@ -887,7 +901,7 @@ fun MessagingChatScreen(
                                         ) {
                                             OutgoingMessageBubble(
                                                 message = message.body,
-                                                timestamp = formatMessageTimestamp(message.createdAt),
+                                                timestamp = currentMessageTime,
                                                 showTail = showTail,
                                                 deliveryStatus = message.deliveryStatus
                                             )
@@ -895,7 +909,7 @@ fun MessagingChatScreen(
                                     } else {
                                         IncomingMessageBubble(
                                             message = message.body,
-                                            timestamp = formatMessageTimestamp(message.createdAt),
+                                            timestamp = currentMessageTime,
                                             showTail = showTail,
                                             modifier = if (showTail) Modifier
                                                 else Modifier.offset(x = 8.dp)
@@ -946,7 +960,16 @@ fun MessagingChatScreen(
                         Surface(
                             modifier = Modifier.size(36.dp).clickable {
                                 coroutineScope.launch {
-                                    listState.animateScrollToItem(0)
+                                    if (jumpToLatestMutex.tryLock()) {
+                                        try {
+                                            // Keep Compose's native lazy-list animation; its
+                                            // internal long-distance teleport avoids composing
+                                            // every off-screen row during a jump to the latest.
+                                            listState.animateScrollToItem(0)
+                                        } finally {
+                                            jumpToLatestMutex.unlock()
+                                        }
+                                    }
                                 }
                             },
                             shape = CircleShape,
