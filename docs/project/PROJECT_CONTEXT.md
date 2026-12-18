@@ -3292,3 +3292,12 @@ After the user says the Release has been published:
 - Verified APK: `TeddyWebAppCloudBuild-release.apk`, 11,432,239 bytes, SHA-256 `ad900185c17b0fd3d80e0659b0a9031f904f59d7db374b740d66a0c7a76201db`; package `com.teddy.bpositive`, VersionName `1.0.3`, VersionCode `4`, compile SDK 36.
 - APK v2 signing certificate fingerprint `78:AD:2D:DC:C3:53:CB:A0:0B:42:A1:13:F8:BA:F2:50:4D:CE:BE:95:43:6E:ED:90:76:72:C6:2F:E8:FB:60:D7` matches the established Production Release certificate; the v2 signed-data signature verified.
 - GitHub Release publication and `update.json` update are still pending the owner uploading this verified APK. Do not update metadata until the public Release asset URL and digest are confirmed.
+
+
+## 2026-12-18 — v1.0.3 Release published and updater metadata synchronized
+
+- Owner confirmed publication; verified live GitHub Release: https://github.com/teddypro1/Teddy-WebApp/releases/tag/v1.0.3.
+- Release asset `TeddyWebAppCloudBuild-release.apk` is publicly available; size **11,432,239 bytes**; GitHub digest **`sha256:ad900185c17b0fd3d80e0659b0a9031f904f59d7db374b740d66a0c7a76201db`**. This exactly matches the APK previously verified against Production Cloud Release run **50291017437** / artifact **17222509272**.
+- Root `update.json` on `main` now advertises VersionName `1.0.3`, VersionCode `4`, the public v1.0.3 APK URL and matching SHA-256. `minimumSupportedVersionCode` remains `1`.
+- Metadata commit and Release-history documentation commit are recorded in GitHub; fetch live `main/update.json` to confirm current values before future Release work.
+- Publication and asset integrity are verified; do not claim device-side in-app update/install testing unless the user separately reports it.
