@@ -23,8 +23,6 @@ import com.teddy.bpositive.MainActivity
 import com.teddy.bpositive.R
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Tracks the visible chat and suppresses duplicate/foreground chat alerts.
@@ -172,20 +170,23 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
+        val isChatMessage = message.data["type"] == "chat_message"
         val messageId = message.data["message_id"].orEmpty()
         val conversationId = message.data["conversation_id"].orEmpty()
-        val isChatMessage = message.data["type"] == "chat_message" &&
-            messageId.isNotBlank() && conversationId.isNotBlank()
+        if (isChatMessage && (messageId.isBlank() || conversationId.isBlank())) {
+            Log.w(TAG, "Dropping malformed chat push: message or conversation ID is missing.")
+            return
+        }
+
         val session = if (isChatMessage) SupabaseSessionManager.load(applicationContext) else null
         if (isChatMessage) {
-            // A chat push must only ever be shown to the account it was sent to. Tokens can
-            // outlive a sign-out or account switch, so check against the signed-in user.
+            // Recipient identity is mandatory. Never treat a missing recipient as a match.
             val recipientId = message.data["recipient_id"].orEmpty()
             val signedInUserId = session?.userId
-            if (signedInUserId.isNullOrBlank() ||
-                (recipientId.isNotBlank() && recipientId != signedInUserId)
+            if (recipientId.isBlank() || signedInUserId.isNullOrBlank() ||
+                recipientId != signedInUserId
             ) {
-                Log.w(TAG, "Dropping chat push: it is not for the signed-in account.")
+                Log.w(TAG, "Dropping chat push: recipient does not match the signed-in account.")
                 return
             }
         }
@@ -226,38 +227,22 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             )
         }
 
-        // Acknowledge delivery once the alert is on screen. FCM calls this on a worker thread,
-        // so wait (bounded) for the request instead of letting the process end mid-flight.
+        // Persist the acknowledgement before scheduling background work. The JobScheduler
+        // service retries it after process death or network loss, under the same account.
         if (isChatMessage && session != null) {
-            markDeliveredBlocking(session, conversationId, messageId)
+            MessagingDeliveryAckQueue.enqueue(
+                applicationContext,
+                session.userId.orEmpty(),
+                conversationId,
+                messageId
+            )
         }
-    }
-
-    private fun markDeliveredBlocking(
-        session: SupabaseSessionManager.Session,
-        conversationId: String,
-        messageId: String
-    ) {
-        val finished = CountDownLatch(1)
-        MessagingRepository.markMessagesDelivered(
-            session,
-            conversationId,
-            listOf(messageId)
-        ) { result ->
-            if (!result.success) {
-                Log.w(TAG, "Could not mark FCM message as delivered: ${result.message}")
-            }
-            finished.countDown()
-        }
-        runCatching { finished.await(8, TimeUnit.SECONDS) }
     }
 
     private fun handleChatRead(conversationId: String, recipientId: String, readUpToMs: Long?) {
-        if (conversationId.isBlank()) return
+        if (conversationId.isBlank() || recipientId.isBlank()) return
         val signedInUserId = SupabaseSessionManager.load(applicationContext)?.userId
-        if (signedInUserId.isNullOrBlank() ||
-            (recipientId.isNotBlank() && recipientId != signedInUserId)
-        ) return
+        if (signedInUserId.isNullOrBlank() || recipientId != signedInUserId) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (ChatNotificationStore.clearUpTo(applicationContext, conversationId, readUpToMs)) {
             manager.cancel(ChatNotificationStore.notificationId(conversationId))
