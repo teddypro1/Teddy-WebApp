@@ -59,6 +59,9 @@ jobs:
           test -f app/google-services.json
           cp app/google-services.json cloud-build/google-services.json
 
+      - name: Run messaging unit tests
+        run: gradle --no-daemon --stacktrace -p cloud-build testDebugUnitTest
+
       - name: Configure persistent Cloud Debug signing
         shell: bash
         env:
