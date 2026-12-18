@@ -235,3 +235,13 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - Cloud Debug Build is requested by the commit marker. Compilation must be confirmed from GitHub Actions.
 - Two-device tests remain required for foreground Realtime, FCM background receive, offline/reconnect, process death, duplicate push/Realtime events, and delayed ACK retry.
 - No live Supabase schema or Edge Function deployment is part of this change.
+
+## 2026-12-18 — Cursor-based older-message pagination
+
+- The first online history request continues to fetch the newest 100 messages and their receipt rows.
+- When the user scrolls near the oldest end of the reverse-layout message list, the client requests the next 50 older rows using a stable `(created_at, id)` keyset cursor. This avoids offset-pagination drift when new messages arrive.
+- Each older page loads its receipt rows, then merges into the latest repository cache snapshot. This preserves pending outgoing messages and any Realtime INSERT/receipt updates that arrive while the page request is in flight.
+- The reverse-layout list uses stable message IDs; older rows are appended to the chronological backing list, preserving the existing visible-item anchor rather than scrolling the user away.
+- The encrypted local SQLite history remains account/conversation scoped and continues to retain loaded pages for offline display. Existing initial cache hydration and newest-message refresh behavior remain.
+- No send/outbox, durable recipient ACK, receipt state machine, Realtime protocol, Supabase schema/RPC/RLS/publication, notification or composer behavior was changed.
+- Cloud Debug Build is requested by the implementation commit. Runtime checks remain necessary for deep-history scrolling, page boundaries with equal timestamps, Realtime arrival during pagination, offline cache display, and target-message notification navigation.

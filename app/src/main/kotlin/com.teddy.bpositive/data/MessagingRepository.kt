@@ -51,7 +51,10 @@ object MessagingRepository {
         val pending: Boolean = false,
         val affectedRows: Int = 0,
         val retryable: Boolean = false,
-        val receiptSnapshots: Map<String, MessageDeliverySnapshot> = emptyMap()
+        val receiptSnapshots: Map<String, MessageDeliverySnapshot> = emptyMap(),
+        val hasMoreMessages: Boolean = false,
+        val olderCursor: Message? = null,
+        val historyPageLoaded: Boolean = false
     )
 
     private val messageCache = mutableMapOf<String, List<Message>>()
@@ -436,7 +439,12 @@ object MessagingRepository {
                     try {
                         val messageArray = JSONArray(messageBody)
                         if (messageArray.length() == 0) {
-                            Result(true, emptyList(), "No messages yet. Send the first message.")
+                            Result(
+                                true,
+                                emptyList(),
+                                "No messages yet. Send the first message.",
+                                historyPageLoaded = true
+                            )
                         } else {
                             val messageIds = (0 until messageArray.length()).map { index ->
                                 messageArray.getJSONObject(index).optString("id")
@@ -489,9 +497,12 @@ object MessagingRepository {
                                     }.filter { it.body.isNotBlank() }
                                         .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
                                     Result(
-                                        true,
-                                        rows,
-                                        if (rows.isEmpty()) "No messages yet. Send the first message." else ""
+                                        success = true,
+                                        messages = rows,
+                                        message = if (rows.isEmpty()) "No messages yet. Send the first message." else "",
+                                        hasMoreMessages = messageArray.length() == 100,
+                                        olderCursor = rows.firstOrNull(),
+                                        historyPageLoaded = true
                                     )
                                 }
                             }
@@ -504,6 +515,75 @@ object MessagingRepository {
         }
     }
 
+    /** Loads one keyset-paginated page older than the supplied server-message cursor. */
+    fun loadOlderMessages(
+        context: Context, session: SupabaseSessionManager.Session, conversationId: String,
+        before: Message, onResult: (Result) -> Unit
+    ) {
+        if (conversationId.isBlank() || before.id.isBlank() || before.createdAt.isBlank()) {
+            onResult(Result(false, message = "The older-message cursor is invalid.")); return
+        }
+        if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
+            onResult(Result(false, message = "Connect to the internet to load older messages.", retryable = true)); return
+        }
+        val pageSize = 50
+        requestWithRefresh(session, false, { result -> onResult(result) }) { active ->
+            val request = MessagingSupabaseTransport.messagePage(active, conversationId, before.createdAt, before.id, pageSize)
+            MessagingSupabaseTransport.execute(request).use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val detail = try { JSONObject(body).optString("message") } catch (_: Exception) { "" }
+                    Result(false, message = detail.ifBlank { "Could not load older messages. HTTP ${response.code}" })
+                } else try {
+                    val messageArray = JSONArray(body)
+                    if (messageArray.length() == 0) {
+                        Result(success = true, message = "You are at the beginning of this conversation.", historyPageLoaded = true)
+                    } else {
+                        val ids = (0 until messageArray.length()).map { messageArray.getJSONObject(it).optString("id") }
+                            .filter { it.isNotBlank() }.distinct()
+                        val receiptRequest = MessagingSupabaseTransport.messagePageReceipts(active, conversationId, ids)
+                        MessagingSupabaseTransport.execute(receiptRequest).use { receiptResponse ->
+                            val receiptBody = receiptResponse.body?.string().orEmpty()
+                            if (!receiptResponse.isSuccessful) {
+                                val detail = try { JSONObject(receiptBody).optString("message") } catch (_: Exception) { "" }
+                                Result(false, message = detail.ifBlank { "Could not load older message delivery status. HTTP ${receiptResponse.code}" })
+                            } else {
+                                val receiptArray = JSONArray(receiptBody)
+                                val byMessage = mutableMapOf<String, MutableList<JSONObject>>()
+                                for (index in 0 until receiptArray.length()) {
+                                    val receipt = receiptArray.getJSONObject(index)
+                                    val id = receipt.optString("message_id")
+                                    if (id.isNotBlank()) byMessage.getOrPut(id) { mutableListOf() }.add(receipt)
+                                }
+                                val rows = (0 until messageArray.length()).map { index ->
+                                    val item = messageArray.getJSONObject(index)
+                                    val id = item.getString("id")
+                                    val receipts = byMessage[id].orEmpty()
+                                    val recipients = receipts.size
+                                    val delivered = receipts.count { it.hasReceiptTimestamp("delivered_at") }
+                                    val read = receipts.count { it.hasReceiptTimestamp("read_at") }
+                                    Message(
+                                        id = id, conversationId = item.getString("conversation_id"),
+                                        senderId = item.getString("sender_id"), body = item.optString("body"),
+                                        createdAt = item.optString("created_at"), recipientCount = recipients,
+                                        deliveredCount = delivered, readCount = read,
+                                        clientMessageId = item.optString("client_message_id").takeIf { it.isNotBlank() && it != "null" },
+                                        deliveryStatus = deliveryStatus(recipients, delivered, read)
+                                    )
+                                }.filter { it.body.isNotBlank() }
+                                    .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
+                                Result(success = true, messages = rows, message = "",
+                                    hasMoreMessages = messageArray.length() == pageSize,
+                                    olderCursor = rows.firstOrNull(), historyPageLoaded = true)
+                            }
+                        }
+                    }
+                } catch (error: Exception) {
+                    Result(false, message = "Could not parse older message history: " + (error.message ?: "Unknown error"))
+                }
+            }
+        }
+    }
     fun loadMessageById(
         context: Context,
         session: SupabaseSessionManager.Session,

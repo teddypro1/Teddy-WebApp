@@ -39,9 +39,18 @@ internal object MessagingSupabaseTransport {
         authenticatedRequest(session, "${SupabaseConfig.BASE_URL}/rest/v1/rpc/list_my_conversations_with_receipts")
             .post("{}".toRequestBody(jsonType)).build()
 
-    fun messagePage(session: SupabaseSessionManager.Session, conversationId: String): Request {
+    fun messagePage(
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        beforeCreatedAt: String? = null,
+        beforeId: String? = null,
+        limit: Int = 100
+    ): Request {
+        val cursorFilter = if (!beforeCreatedAt.isNullOrBlank() && !beforeId.isNullOrBlank()) {
+            "&or=" + encode("(created_at.lt." + beforeCreatedAt + ",and(created_at.eq." + beforeCreatedAt + ",id.lt." + beforeId + "))")
+        } else ""
         val url = "${SupabaseConfig.BASE_URL}/rest/v1/messages?select=id,conversation_id,sender_id,client_message_id,body,created_at" +
-            "&conversation_id=eq.${encode(conversationId)}&deleted_at=is.null&order=created_at.desc,id.desc&limit=100"
+            "&conversation_id=eq." + encode(conversationId) + "&deleted_at=is.null" + cursorFilter + "&order=created_at.desc,id.desc&limit=" + limit.coerceIn(1, 100)
         return authenticatedRequest(session, url).get().build()
     }
 

@@ -3311,3 +3311,12 @@ After the user says the Release has been published:
 - ACK processing is single-flight per process. Diagnostic timings cover incoming persistence and recipient ACK completion without logging message content or tokens.
 - No Supabase schema, RPC, RLS, Realtime publication, trigger, Edge Function, FCM payload, or signing/version metadata changed.
 - Cloud Debug Build is requested by the implementation commit. Two-device foreground/background, offline/reconnect, process-death and duplicate-event verification remain pending.
+
+## 2026-12-18 — Cursor-based chat history pagination
+
+- Initial online chat history loads the newest 100 server messages and their receipt rows.
+- Scrolling near the oldest end requests additional 50-message pages with keyset pagination on `(created_at, id)`, avoiding offset drift when new messages arrive.
+- Older pages merge into the latest in-memory/encrypted local cache snapshot, preserving concurrent Realtime events and pending outgoing messages. The reverse-layout LazyColumn retains stable message keys and the user's reading anchor.
+- Loaded pages continue to be persisted in the account-scoped encrypted SQLite history and remain available offline.
+- Existing message send/outbox, recipient durable ACK, receipt state machine, Realtime contract, Supabase schema/RPC/RLS, notification pipeline and composer are unchanged.
+- Build and two-device/deep-history runtime validation are pending until the Cloud Debug Build and owner testing complete.

@@ -166,3 +166,13 @@ Verification notes:
 - Added single-flight ACK processing and body/token-free latency diagnostics for incoming persistence and recipient ACK completion.
 - Existing send RPC, stable client_message_id, encrypted outbox, receipt contract, Realtime schema, RLS, database triggers and Edge Function remain unchanged.
 - One source/documentation commit requests Android Debug Cloud Build. Two-device/device-runtime verification is still pending; a successful build alone does not prove end-to-end delivery latency.
+
+## 2026-12-18 — Cursor-based chat history pagination
+
+- Added keyset pagination for older conversation history: newest 100 rows on initial load, followed by 50-row older pages near the oldest end.
+- Uses the stable `(created_at, id)` cursor with descending server ordering; each page also hydrates delivery/read receipts.
+- Older pages merge with the latest repository cache snapshot, retaining pending outbox rows and Realtime updates received during a fetch. Stable LazyColumn keys and reverse layout preserve the reading anchor.
+- Existing encrypted SQLite history remains the offline source and persists all loaded pages.
+- No send/outbox, delivery ACK, receipt, Realtime, backend schema/RPC/RLS, notification or composer changes.
+- Source commit: recorded in GitHub history.
+- Android Debug Cloud Build: pending. Device validation: pending.

@@ -511,6 +511,11 @@ fun MessagingChatScreen(
     }
     var isRefreshingMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
     var refreshRequestedWhileLoading by remember(session.userId, conversationId) { mutableStateOf(false) }
+    var hasMoreOlderMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
+    var olderPageCursor by remember(session.userId, conversationId) {
+        mutableStateOf<com.teddy.bpositive.data.MessagingRepository.Message?>(null)
+    }
+    var isLoadingOlderMessages by remember(session.userId, conversationId) { mutableStateOf(false) }
     var hasScrolledToTarget by remember(targetMessageId) { mutableStateOf(false) }
     var hasInitialScroll by remember(conversationId, targetMessageId) { mutableStateOf(false) }
     var shouldAutoScrollToBottom by remember(conversationId, targetMessageId) { mutableStateOf(false) }
@@ -572,6 +577,10 @@ fun MessagingChatScreen(
                 com.teddy.bpositive.data.MessagingRepository.cacheMessages(
                     context, session.userId, conversationId, updatedMessages
                 )
+                if (result.historyPageLoaded) {
+                    hasMoreOlderMessages = result.hasMoreMessages
+                    olderPageCursor = result.olderCursor
+                }
                 status = result.message
             } else status = result.message
             isLoading = false
@@ -612,6 +621,42 @@ fun MessagingChatScreen(
         }
     }
 
+    // Reverse layout puts the oldest rows at the largest LazyColumn indices.
+    androidx.compose.runtime.LaunchedEffect(
+        listState, conversationId, session.userId, hasMoreOlderMessages,
+        olderPageCursor, isLoadingOlderMessages, messages.size
+    ) {
+        val cursor = olderPageCursor
+        if (!hasMoreOlderMessages || cursor == null || isLoadingOlderMessages) return@LaunchedEffect
+        // snapshotFlow already emits only when this Boolean changes.
+        androidx.compose.runtime.snapshotFlow {
+            val layout = listState.layoutInfo
+            val lastVisible = layout.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+            layout.totalItemsCount > 0 && lastVisible >= layout.totalItemsCount - 8
+        }.collect { nearOldest ->
+            if (nearOldest && !isLoadingOlderMessages && hasMoreOlderMessages) {
+                val pageCursor = olderPageCursor ?: return@collect
+                isLoadingOlderMessages = true
+                com.teddy.bpositive.data.MessagingRepository.loadOlderMessages(context, session, conversationId, pageCursor) { result ->
+                    if (result.success) {
+                        // Use the latest cache snapshot so Realtime rows received during the request survive.
+                        val latest = com.teddy.bpositive.data.MessagingRepository
+                            .inMemoryCachedMessages(session.userId, conversationId) ?: messages
+                        val expanded = (latest + result.messages).distinctBy { it.clientMessageId ?: it.id }
+                            .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
+                        messages = expanded
+                        com.teddy.bpositive.data.MessagingRepository.cacheMessages(context, session.userId, conversationId, expanded)
+                        hasMoreOlderMessages = result.hasMoreMessages
+                        olderPageCursor = result.olderCursor
+                    } else {
+                        status = result.message
+                        hasMoreOlderMessages = false // avoid retrying at the same scroll position
+                    }
+                    isLoadingOlderMessages = false
+                }
+            }
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(otherUserId, isScreenResumed) {
         if (!isScreenResumed) return@LaunchedEffect
         refreshPresence()
@@ -859,6 +904,13 @@ fun MessagingChatScreen(
                                 }
                             }
                         }
+                    }
+
+                    if (isLoadingOlderMessages) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(20.dp),
+                            strokeWidth = 2.dp
+                        )
                     }
 
                     // Subtle 4dp scrollbar from the supplied prototype.
