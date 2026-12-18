@@ -3279,3 +3279,13 @@ After the user says the Release has been published:
 - No send RPC, durable outbox behavior, receipt logic, message-screen Realtime, Supabase schema/RLS/publication, or UI styling changes.
 - Verification: Cloud Debug Build and user two-device rapid open/back testing pending. Required scenarios: receive then open/back without replying; receive then send a reply and immediately back; rapid repeat; offline cached history; delivery/read tick progression; unread count and presence reconciliation.
 
+
+
+## 2026-12-18 — Current Production Release baseline and v1.0.3 preparation
+
+- Verified live published baseline: GitHub Release `v1.0.2`, VersionName `1.0.2`, VersionCode `3`, package `com.teddy.bpositive`.
+- Live `main/update.json` points to the v1.0.2 asset and verified SHA-256 `fa33740416f184b9e369b7a4e62444694d395b1f0a374645163745c4154d182f`; `minimumSupportedVersionCode` is still `1`.
+- Next Release source configuration is prepared as VersionName `1.0.3` / VersionCode `4` in both `app/module.toml` and `cloud-build/build.gradle.kts`.
+- v1.0.3 Release workflow is owner-triggered manually: Actions → Android Cloud Release Build → Run workflow on `main`. Required Production Release secrets must already be configured; never send them in chat.
+- Do not change `update.json` until the downloaded v1.0.3 APK is inspected for package, version, file size, SHA-256 and Production signing-certificate continuity. Keep `minimumSupportedVersionCode` unchanged. The user publishes the GitHub Release manually; do not create a Release/tag or upload assets on the user's behalf.
+- Preparation does not mean the Release build succeeded or the APK was verified.
