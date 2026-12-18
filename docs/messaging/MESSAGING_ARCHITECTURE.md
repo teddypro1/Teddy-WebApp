@@ -253,3 +253,14 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - Start older-page fetch when the visible range is within 16 rows of the oldest end (previously 8), giving the network request more runway while preserving the current anchor.
 - Guard the Jump to Latest action with a coroutine mutex so rapid repeated taps cannot launch competing long-distance animations. Continue using Compose `LazyListState.animateScrollToItem(0)`, which virtualizes the off-screen range rather than composing every skipped row.
 - No Supabase schema/RPC/RLS, messaging delivery/receipt pipeline, SQLite schema, or signing/release metadata changes. Device profiling and long-history runtime validation are still required; these code changes are not a claim of measured WhatsApp-equivalent frame performance.
+
+
+## 2026-12-18 — Priority-aware fast path for newly tapped messages
+
+- New messages claim the account-scoped in-flight key before becoming visible to the general pending-outbox scanner.
+- Encrypted SQLite enqueue uses a dedicated executor, separate from general pending-outbox scans/retries and bulk history-cache writes.
+- After durable enqueue, the new message is sent directly through a bounded high-priority executor (2 core / 4 max workers, bounded queue), retaining stable client_message_id idempotency.
+- The persistent JobScheduler remains scheduled immediately for process-death, offline and transient-failure recovery. Failed fast sends release in-flight ownership and remain in the durable outbox.
+- Server acceptance advances in-memory state monotonically; encrypted local SENT reconciliation is serialized after the cache snapshot write. Existing receipt-before-ACK handling remains.
+- No Supabase schema, RPC, trigger, RLS, Realtime publication, Edge Function, FCM payload, SQLite schema, composer, scroll behavior or release metadata changed.
+- Cloud Debug Build, two-device testing and measurement of shared SQLite contention plus P50/P95/P99 latency remain pending.

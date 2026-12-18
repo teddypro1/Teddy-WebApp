@@ -3327,3 +3327,12 @@ After the user says the Release has been published:
 - Jump to Latest now guards against rapid repeated taps launching competing scroll animations and continues to use Compose `LazyListState.animateScrollToItem(0)` for virtualized long-distance movement.
 - Explicitly preserved the existing reverse-layout list, stable message keys, cursor pagination, SQLite cache, scroll anchoring, Realtime ingestion, receipt state, send/outbox, and delivery ACK behavior. No backend schema or release-signing metadata changed.
 - Runtime performance profiling on physical devices and long-history stress verification remain pending; no measured frame-time or WhatsApp-equivalence claim is made.
+
+
+## 2026-12-18 — Priority-aware immediate message send path
+
+- Added a dedicated durable-enqueue executor and bounded fast-send executor for newly tapped messages, isolated from general pending-outbox scans/retries.
+- New messages claim the existing account-scoped in-flight key before queue visibility, persist to encrypted SQLite, then call the existing idempotent send RPC directly.
+- Persistent JobScheduler remains the crash/offline/transient-failure recovery path. Server acceptance is reconciled monotonically; existing receipt and ACK behavior remains.
+- No Supabase schema/RPC/RLS/trigger/Edge Function, push payload, SQLite schema, UI layout, scroll behavior or release metadata changed.
+- Cloud Debug Build and device-level latency/two-account delivery verification remain pending.

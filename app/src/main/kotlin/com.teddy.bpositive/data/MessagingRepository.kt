@@ -10,7 +10,12 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import com.teddy.bpositive.messaging.domain.MessageDeliveryEvent
 import com.teddy.bpositive.messaging.domain.MessageDeliverySnapshot
 import com.teddy.bpositive.messaging.domain.MessageDeliveryStateMachine
@@ -25,10 +30,20 @@ object MessagingRepository {
     private val messagePersistenceExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "TeddyMessageCache").apply { isDaemon = true }
     }
-    // Keep durable send/queue work independent from bulk history-cache writes.
+    // Durable enqueue has its own lane so pending-outbox scans cannot delay a new send.
+    private val messageEnqueueExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "TeddyMessageEnqueue").apply { isDaemon = true }
+    }
+    // Older pending-message reconciliation stays isolated from newly tapped sends.
     private val messageOutboxExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "TeddyMessageOutbox").apply { isDaemon = true }
     }
+    // Bound foreground send concurrency and queue size; background sync never owns this executor.
+    private val messageFastSendExecutor = ThreadPoolExecutor(
+        2, 4, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(64),
+        { task -> Thread(task, "TeddyFastMessageSend").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy()
+    )
 
     data class Message(
         val id: String,
@@ -801,55 +816,78 @@ object MessagingRepository {
             clientMessageId = clientMessageId,
             deliveryStatus = MessageDeliveryStatus.PENDING
         )
-        // Publish the optimistic bubble and shared Chat List preview synchronously.
-        // A fast Back action must still leave the newly sent message as the last preview.
+        // Claim the stable message key before it becomes visible to the general queue scanner.
+        val fastPathAcquired = MessageSyncCoordinator.tryAcquire(userId, clientMessageId)
         publishConversationPreview(context, userId, localMessage)
         onOptimistic(localMessage)
-        messageOutboxExecutor.execute {
+        messageEnqueueExecutor.execute {
             try {
-                MessagingLocalStore.enqueueMessage(
-                    context.applicationContext,
-                    userId,
-                    localMessage,
-                    conversationSeed
-                )
-                android.util.Log.i(
-                    "TeddyMessagingTiming",
-                    "outbox_enqueue_ms=${android.os.SystemClock.elapsedRealtime() - enqueueStartedAt}"
-                )
+                MessagingLocalStore.enqueueMessage(context.applicationContext, userId, localMessage, conversationSeed)
+                android.util.Log.i("TeddyMessagingTiming",
+                    "outbox_enqueue_ms=${android.os.SystemClock.elapsedRealtime() - enqueueStartedAt}")
                 val currentMessages = inMemoryCachedMessages(userId, conversationId).orEmpty()
-                cacheMessages(
-                    context.applicationContext,
-                    userId,
-                    conversationId,
-                    currentMessages + localMessage
-                )
+                cacheMessages(context.applicationContext, userId, conversationId, currentMessages + localMessage)
+                // Persistent recovery remains active while the immediate attempt runs.
                 MessagingOutboxJobScheduler.schedule(context.applicationContext)
             } catch (error: Exception) {
+                if (fastPathAcquired) MessageSyncCoordinator.release(userId, clientMessageId)
                 mainHandler.post {
-                    onResult(
-                        Result(
-                            false,
-                            message = "Could not save the message locally: ${error.message ?: "Storage error"}",
-                            messageId = localMessage.id
-                        )
-                    )
+                    onResult(Result(false,
+                        message = "Could not save the message locally: ${error.message ?: "Storage error"}",
+                        messageId = localMessage.id))
                 }
                 return@execute
             }
-
             mainHandler.post {
-                onResult(
-                    Result(
-                        success = true,
-                        messages = listOf(localMessage),
-                        message = "Message saved. It will send when the connection returns.",
-                        messageId = localMessage.id,
-                        pending = true
-                    )
-                )
+                onResult(Result(true, listOf(localMessage), "Message queued for delivery.",
+                    messageId = localMessage.id, pending = true))
             }
-            syncPendingMessages(context.applicationContext, session, conversationId)
+            if (fastPathAcquired) sendNewMessageOnFastPath(context.applicationContext, session, localMessage)
+            else syncPendingMessages(context.applicationContext, session, conversationId)
+        }
+    }
+
+    /**
+     * Sends a newly enqueued message without waiting behind the general outbox scan.
+     * The persistent JobScheduler remains responsible for crash/offline recovery.
+     */
+    private fun sendNewMessageOnFastPath(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        queued: Message
+    ) {
+        val userId = session.userId ?: return
+        val clientId = queued.clientMessageId ?: queued.id.removePrefix("local:")
+        sendQueuedMessage(session, queued, executor = messageFastSendExecutor) { result ->
+            if (!result.success || result.messageId.isNullOrBlank()) {
+                MessageSyncCoordinator.release(userId, clientId)
+                android.util.Log.w("TeddyMessagingFastSend",
+                    "Fast send deferred to durable outbox retry. retryable=${result.retryable}")
+                MessagingOutboxJobScheduler.schedule(context)
+                return@sendQueuedMessage
+            }
+            val serverId = result.messageId
+            val current = inMemoryCachedMessages(userId, queued.conversationId).orEmpty()
+            val latest = current.firstOrNull { it.clientMessageId == clientId } ?: queued
+            val accepted = MessageDeliveryStateMachine.transition(
+                current = MessageDeliverySnapshot(
+                    status = latest.deliveryStatus,
+                    recipientCount = latest.recipientCount,
+                    deliveredCount = latest.deliveredCount,
+                    readCount = latest.readCount
+                ),
+                event = MessageDeliveryEvent.ServerAccepted
+            )
+            val acknowledged = latest.copy(id = serverId, deliveryStatus = accepted.status)
+            val earlyReceipt = synchronized(pendingRealtimeReceipts) { pendingRealtimeReceipts.remove(serverId) }
+            val reconciled = earlyReceipt?.let { applyRealtimeReceipt(acknowledged, it) } ?: acknowledged
+            cacheMessages(context, userId, queued.conversationId, mergeMessages(current + reconciled))
+            messagePersistenceExecutor.execute {
+                runCatching { MessagingLocalStore.markMessageSent(context, userId, clientId, serverId) }
+                    .onFailure { android.util.Log.w("TeddyMessagingFastSend",
+                        "Server accepted message; local status reconciliation will be retried.", it) }
+                MessageSyncCoordinator.release(userId, clientId)
+            }
         }
     }
 
@@ -965,6 +1003,7 @@ object MessagingRepository {
     private fun sendQueuedMessage(
         session: SupabaseSessionManager.Session,
         queued: Message,
+        executor: Executor? = null,
         onResult: (Result) -> Unit
     ) {
         val clientMessageId = queued.clientMessageId ?: queued.id.removePrefix("local:")
@@ -975,7 +1014,7 @@ object MessagingRepository {
                 "send_attempt_total_ms=${android.os.SystemClock.elapsedRealtime() - sendStartedAt}, success=${result.success}"
             )
             onResult(result)
-        }) { active ->
+        }, operation = { active ->
             val request = MessagingSupabaseTransport.sendMessage(
                 active, queued.conversationId, clientMessageId, queued.body
             )
@@ -998,7 +1037,7 @@ object MessagingRepository {
                     }
                 }
             }
-        }
+        }, executor = executor)
     }
 
     /**
@@ -1214,17 +1253,14 @@ object MessagingRepository {
         session: SupabaseSessionManager.Session,
         retried: Boolean,
         onResult: (Result) -> Unit,
+        executor: Executor? = null,
         operation: (SupabaseSessionManager.Session) -> Result
     ) {
-        Thread {
+        val task = Runnable {
             val result = try {
                 operation(session)
             } catch (error: Exception) {
-                Result(
-                    success = false,
-                    message = "Network error: ${error.message ?: "Unknown error"}",
-                    retryable = true
-                )
+                Result(false, message = "Network error: ${error.message ?: "Unknown error"}", retryable = true)
             }
             val expired = result.message.contains("JWT expired", true) ||
                 result.message.contains("token is expired", true) ||
@@ -1233,12 +1269,23 @@ object MessagingRepository {
                 SupabaseSessionManager.refreshAfterUnauthorized(session) { refresh ->
                     val renewed = refresh.session
                     if (refresh.success && renewed != null) {
-                        requestWithRefresh(renewed, true, onResult, operation)
+                        requestWithRefresh(renewed, true, onResult, executor, operation)
                     } else mainHandler.post {
                         onResult(Result(false, message = "Session refresh failed: ${refresh.message}"))
                     }
                 }
             } else mainHandler.post { onResult(result) }
-        }.start()
+        }
+        if (executor == null) {
+            Thread(task, "TeddyMessagingRequest").apply { isDaemon = true }.start()
+        } else {
+            try {
+                executor.execute(task)
+            } catch (_: RejectedExecutionException) {
+                mainHandler.post {
+                    onResult(Result(false, message = "Message send queue is busy; it will retry.", retryable = true))
+                }
+            }
+        }
     }
 }
