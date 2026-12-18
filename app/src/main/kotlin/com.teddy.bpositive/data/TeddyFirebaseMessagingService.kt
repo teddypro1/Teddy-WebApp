@@ -8,6 +8,10 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import androidx.core.app.Person
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
@@ -254,21 +258,39 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 this, conversationId!!, title, body, messageId!!
             )
             builder.setNumber(history.size)
-            if (history.size <= 1) {
-                // The sender appears as the content title below Android's
-                // app-name header. Avoid MessagingStyle's inline participant.
-                builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            } else {
-                val inbox = NotificationCompat.InboxStyle()
-                    .setBigContentTitle(title)
-                    .setSummaryText("${history.size} new messages")
-                history.forEach { item ->
-                    val preview = item.body.replace('\n', ' ').trim()
-                    val bounded = if (preview.length > 220) preview.take(219) + "…" else preview
-                    inbox.addLine(bounded)
-                }
-                builder.setStyle(inbox)
-                    .setContentText("${history.size} new messages")
+
+            // Use Android's dedicated messaging template instead of generic
+            // BigText/Inbox layouts. SystemUI uses this metadata to render the
+            // inline RemoteInput composer consistently with messaging apps.
+            val self = Person.Builder().setName("You").build()
+            val messagingStyle = NotificationCompat.MessagingStyle(self)
+                .setConversationTitle(title)
+                .setGroupConversation(false)
+            history.forEach { item ->
+                val preview = item.body.replace('\n', ' ').trim()
+                val bounded = if (preview.length > 220) preview.take(219) + "…" else preview
+                val sender = Person.Builder().setName(item.senderName).build()
+                messagingStyle.addMessage(bounded, item.timestamp, sender)
+            }
+            builder.setStyle(messagingStyle)
+                .setContentTitle(title)
+                .setContentText(body)
+
+            // Android 11+ recognizes a true conversation notification when it
+            // is linked to a published long-lived sharing shortcut.
+            runCatching {
+                val shortcut = ShortcutInfoCompat.Builder(this, "chat_$conversationId")
+                    .setShortLabel(title.take(25))
+                    .setLongLabel(title)
+                    .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+                    .setIntent(openAppIntent)
+                    .setLongLived(true)
+                    .setPerson(Person.Builder().setName(title).build())
+                    .build()
+                ShortcutManagerCompat.pushDynamicShortcut(this, shortcut)
+                builder.setShortcutInfo(shortcut)
+            }.onFailure {
+                Log.w(TAG, "Could not publish conversation shortcut; using MessagingStyle fallback.", it)
             }
 
             if (!expectedUserId.isNullOrBlank()) {
@@ -290,7 +312,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                     MessagingNotificationReplyReceiver.KEY_TEXT_REPLY
                 ).setLabel("Message…").build()
                 val replyAction = NotificationCompat.Action.Builder(
-                    null,
+                    0,
                     "Reply",
                     replyPendingIntent
                 )
