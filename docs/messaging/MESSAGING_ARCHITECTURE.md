@@ -245,3 +245,11 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - The encrypted local SQLite history remains account/conversation scoped and continues to retain loaded pages for offline display. Existing initial cache hydration and newest-message refresh behavior remain.
 - No send/outbox, durable recipient ACK, receipt state machine, Realtime protocol, Supabase schema/RPC/RLS/publication, notification or composer behavior was changed.
 - Cloud Debug Build is requested by the implementation commit. Runtime checks remain necessary for deep-history scrolling, page boundaries with equal timestamps, Realtime arrival during pagination, offline cache display, and target-message notification navigation.
+
+## 2026-12-18 — Chat history rendering and jump-to-latest optimization
+- Keep the existing reverse-layout `LazyColumn`, stable message IDs, chronological cache, cursor pagination, and visible reading anchor unchanged; this optimization does not alter scroll-position preservation.
+- Retain a remembered reverse-order view of the message list instead of creating a new reversed view during every list recomposition.
+- Memoize per-row timestamp/date parsing and display formatting by stable message identity and timestamp, reducing repeated work during ordinary scroll recompositions.
+- Start older-page fetch when the visible range is within 16 rows of the oldest end (previously 8), giving the network request more runway while preserving the current anchor.
+- Guard the Jump to Latest action with a coroutine mutex so rapid repeated taps cannot launch competing long-distance animations. Continue using Compose `LazyListState.animateScrollToItem(0)`, which virtualizes the off-screen range rather than composing every skipped row.
+- No Supabase schema/RPC/RLS, messaging delivery/receipt pipeline, SQLite schema, or signing/release metadata changes. Device profiling and long-history runtime validation are still required; these code changes are not a claim of measured WhatsApp-equivalent frame performance.
