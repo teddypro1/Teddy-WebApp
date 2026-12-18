@@ -105,7 +105,8 @@ object MessagingRepository {
         context: Context,
         session: SupabaseSessionManager.Session,
         conversationId: String,
-        record: JSONObject
+        record: JSONObject,
+        onPersisted: ((Boolean) -> Unit)? = null
     ): Boolean {
         val userId = session.userId?.takeIf { it.isNotBlank() } ?: return false
         val eventConversationId = record.optString("conversation_id")
@@ -167,11 +168,21 @@ object MessagingRepository {
             pendingRealtimeReceipts.remove(messageId)
         }
         val realtimeMessage = earlyReceipt?.let { applyRealtimeReceipt(baseMessage, it) } ?: baseMessage
+        val persistenceStartedAt = android.os.SystemClock.elapsedRealtime()
         cacheMessages(
             context.applicationContext,
             userId,
             conversationId,
-            mergeMessages(current + realtimeMessage)
+            mergeMessages(current + realtimeMessage),
+            onPersisted = onPersisted?.let { callback ->
+                { persisted ->
+                    android.util.Log.i(
+                        "TeddyMessagingTiming",
+                        "realtime_message_persist_ms=${android.os.SystemClock.elapsedRealtime() - persistenceStartedAt} success=$persisted"
+                    )
+                    callback(persisted)
+                }
+            }
         )
         return true
     }
@@ -314,7 +325,8 @@ object MessagingRepository {
         context: Context,
         userId: String?,
         conversationId: String,
-        messages: List<Message>
+        messages: List<Message>,
+        onPersisted: ((Boolean) -> Unit)? = null
     ) {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return
         val reconciled = messages.map { message ->
@@ -331,14 +343,19 @@ object MessagingRepository {
             .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
         val cacheKey = "$userId|$conversationId"
         ordered.lastOrNull()?.let { publishConversationPreview(context, userId, it) }
-        if (messageCache[cacheKey] == ordered) return
-        messageCache[cacheKey] = ordered
-        val observers = messageListeners[cacheKey]?.toList().orEmpty()
-        messagePersistenceExecutor.execute {
-            runCatching {
-                MessagingLocalStore.saveMessages(context.applicationContext, userId, conversationId, ordered)
-            }.onFailure {
-                android.util.Log.w("TeddyMessagingCache", "Could not persist message history; keeping the in-memory copy.", it)
+        val changed = messageCache[cacheKey] != ordered
+        if (changed) messageCache[cacheKey] = ordered
+        val observers = if (changed) messageListeners[cacheKey]?.toList().orEmpty() else emptyList()
+        if (changed || onPersisted != null) {
+            messagePersistenceExecutor.execute {
+                val persisted = runCatching {
+                    MessagingLocalStore.saveMessages(context.applicationContext, userId, conversationId, ordered)
+                    true
+                }.getOrElse {
+                    android.util.Log.w("TeddyMessagingCache", "Could not persist message history; keeping the in-memory copy.", it)
+                    false
+                }
+                onPersisted?.let { callback -> mainHandler.post { callback(persisted) } }
             }
         }
         if (observers.isNotEmpty()) {
@@ -556,6 +573,99 @@ object MessagingRepository {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Persists a canonical incoming message in the account-scoped encrypted store before
+     * any delivery acknowledgement is allowed to leave this device.
+     */
+    fun persistIncomingMessage(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        message: Message,
+        onComplete: (Boolean) -> Unit
+    ) {
+        val userId = session.userId
+        if (userId.isNullOrBlank() || message.senderId == userId ||
+            message.conversationId.isBlank() || message.id.isBlank() || message.id.startsWith("local:")
+        ) {
+            mainHandler.post { onComplete(false) }
+            return
+        }
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        messagePersistenceExecutor.execute {
+            val disk = runCatching {
+                MessagingLocalStore.loadMessages(context.applicationContext, userId, message.conversationId)
+            }.getOrNull().orEmpty()
+            val memory = inMemoryCachedMessages(userId, message.conversationId)
+            val merged = mergeMessages((memory ?: disk) + message)
+            val persisted = runCatching {
+                MessagingLocalStore.saveMessages(context.applicationContext, userId, message.conversationId, merged)
+                true
+            }.getOrElse {
+                android.util.Log.w("TeddyMessagingCache", "Could not durably persist incoming message.", it)
+                false
+            }
+            if (!persisted) {
+                mainHandler.post { onComplete(false) }
+                return@execute
+            }
+            val cacheKey = "$userId|${message.conversationId}"
+            val observers = synchronized(this) {
+                messageCache[cacheKey] = merged
+                messageListeners[cacheKey]?.toList().orEmpty()
+            }
+            merged.lastOrNull()?.let { publishConversationPreview(context.applicationContext, userId, it) }
+            android.util.Log.i(
+                "TeddyMessagingTiming",
+                "incoming_message_persist_ms=${android.os.SystemClock.elapsedRealtime() - startedAt}"
+            )
+            mainHandler.post {
+                observers.forEach { observer -> runCatching { observer(merged) } }
+                onComplete(true)
+            }
+        }
+    }
+
+    /**
+     * Makes an FCM acknowledgement eligible only after the full server message has been
+     * fetched and written to encrypted local storage. A failed fetch/save leaves the
+     * durable ACK queue item pending for the JobScheduler retry.
+     */
+    fun ensureIncomingMessagePersisted(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        messageId: String,
+        onComplete: (Boolean) -> Unit
+    ) {
+        val userId = session.userId
+        if (userId.isNullOrBlank() || conversationId.isBlank() || messageId.isBlank()) {
+            mainHandler.post { onComplete(false) }
+            return
+        }
+        messagePersistenceExecutor.execute {
+            val alreadyPersisted = runCatching {
+                MessagingLocalStore.loadMessages(context.applicationContext, userId, conversationId)
+                    .orEmpty()
+                    .any { it.id == messageId && it.senderId != userId }
+            }.getOrDefault(false)
+            if (alreadyPersisted) {
+                mainHandler.post { onComplete(true) }
+                return@execute
+            }
+            loadMessageById(context.applicationContext, session, conversationId, messageId) { result ->
+                val incoming = result.messages.firstOrNull {
+                    it.id == messageId && it.conversationId == conversationId && it.senderId != userId
+                }
+                if (!result.success || incoming == null) {
+                    android.util.Log.w("TeddyMessagingAck", "Canonical incoming message is not available for durable ACK: ${result.message}")
+                    onComplete(false)
+                } else {
+                    persistIncomingMessage(context.applicationContext, session, incoming, onComplete)
                 }
             }
         }

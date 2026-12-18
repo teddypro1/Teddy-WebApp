@@ -230,9 +230,9 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         // Persist the acknowledgement before scheduling background work. The JobScheduler
         // service retries it after process death or network loss, under the same account.
         if (isChatMessage && session != null) {
-            MessagingDeliveryAckQueue.enqueue(
+            MessagingDeliveryAckQueue.enqueueAndProcess(
                 applicationContext,
-                session.userId.orEmpty(),
+                session,
                 conversationId,
                 messageId
             )

@@ -1,6 +1,6 @@
 # Teddy-WebApp Messaging Architecture
 
-Status: domain foundation, durable sync coordination, focused domain tests, targeted realtime receipt reconciliation, and a shared authenticated HTTP transport boundary committed; endpoint-specific transport extraction and Android instrumentation coverage remain in progress.
+Status: domain foundation, durable sync coordination, targeted Realtime reconciliation, instant local composer expansion, recipient durable-persistence-before-ACK, immediate ACK processing with persistent retry, and latency instrumentation committed; Android device/instrumentation verification remains pending.
 
 ## Scope and non-goals
 
@@ -211,3 +211,27 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - Duplicate `messages` INSERT rows now merge into the existing cached message and preserve its current receipt counters/status instead of resetting it to SENT.
 - For an accepted message INSERT, do not issue a follow-up receipt GET. The recipient's receipt INSERT/UPDATE is the independent Realtime source of delivery/seen progress; only an unavailable cache or incomplete event uses the fallback fetch.
 - This keeps the foreground path to: optimistic local bubble → server RPC acknowledgement → direct receipt event → cache/UI update, without the previous avoidable receipt read after each new message.
+
+ 
+## 2026-12-18 — Instant composer and recipient-confirmed delivery pipeline
+
+### Phase 1 — Compose interaction
+- The composer now owns a local expanded state; tapping the input surface expands it and requests focus/keyboard without repository, database or network work.
+- The existing BasicTextField stays composed. The container uses a short size animation, a larger multiline limit while expanded, and collapses after focus leaves when the draft is empty.
+- Focus and keyboard work remain in Compose; message transport and durable outbox are untouched.
+
+### Phase 2 — Durable recipient ACK
+- An accepted foreground Realtime message is merged into the conversation cache and encrypted SQLite persistence is awaited before the delivery ACK is queued.
+- The FCM ACK queue remains durable and account-scoped. Before sending any queued receipt, the worker verifies the complete canonical message exists in encrypted local storage; if absent, it fetches the canonical row and persists it first.
+- Both foreground Realtime and FCM paths attempt the ACK immediately after persistence, while the existing JobScheduler remains the recovery/retry mechanism.
+- ACK processing is single-flight within the process. Failed fetch, persistence or receipt update leaves the item queued; server receipt updates remain idempotent.
+- No Supabase schema, RPC, RLS, Realtime publication, trigger, Edge Function, push payload or authentication contract changed.
+
+### Phase 3 — Latency instrumentation
+- Added body/token-free timing logs for Realtime-to-durable-save, incoming-message persistence and recipient ACK completion. Existing sender outbox/send timing remains in place.
+- These timings support separate measurement of sender enqueue/send, recipient persistence and recipient ACK. They are diagnostic logs, not a guarantee of zero network latency.
+
+### Verification boundary
+- Cloud Debug Build is requested by the commit marker. Compilation must be confirmed from GitHub Actions.
+- Two-device tests remain required for foreground Realtime, FCM background receive, offline/reconnect, process death, duplicate push/Realtime events, and delayed ACK retry.
+- No live Supabase schema or Edge Function deployment is part of this change.

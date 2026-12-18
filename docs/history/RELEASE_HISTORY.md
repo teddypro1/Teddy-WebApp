@@ -156,3 +156,13 @@ Verification notes:
 - Updated root `update.json` on `main` to VersionName `1.0.3`, VersionCode `4`, the verified public download URL and APK SHA-256. `minimumSupportedVersionCode` remains **1**.
 - Release notes in metadata describe improved push delivery reliability, persistent delivery-acknowledgement retry, recipient validation, delivery/read synchronization and general stability.
 - User publishes GitHub Releases manually; this Release was verified after the owner confirmed publication. No claim of in-app installation/device testing is made here.
+
+
+## 2026-12-18 — Instant composer and durable recipient ACK implementation
+
+- Added a local Compose expansion/focus path for the chat composer; it performs no network or database work.
+- Foreground Realtime messages now become ACK-eligible only after encrypted local persistence succeeds.
+- FCM ACK processing verifies or fetches and durably stores the full canonical message before updating message_receipts; immediate processing is attempted and JobScheduler remains the persistent retry path.
+- Added single-flight ACK processing and body/token-free latency diagnostics for incoming persistence and recipient ACK completion.
+- Existing send RPC, stable client_message_id, encrypted outbox, receipt contract, Realtime schema, RLS, database triggers and Edge Function remain unchanged.
+- One source/documentation commit requests Android Debug Cloud Build. Two-device/device-runtime verification is still pending; a successful build alone does not prove end-to-end delivery latency.

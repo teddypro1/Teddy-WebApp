@@ -3301,3 +3301,13 @@ After the user says the Release has been published:
 - Root `update.json` on `main` now advertises VersionName `1.0.3`, VersionCode `4`, the public v1.0.3 APK URL and matching SHA-256. `minimumSupportedVersionCode` remains `1`.
 - Metadata commit and Release-history documentation commit are recorded in GitHub; fetch live `main/update.json` to confirm current values before future Release work.
 - Publication and asset integrity are verified; do not claim device-side in-app update/install testing unless the user separately reports it.
+
+
+## 2026-12-18 — Instant composer and recipient durable ACK
+
+- The chat composer now expands from local Compose state and requests focus/keyboard without waiting for repository or network work.
+- Foreground Realtime delivery ACK is sent only after the complete message is persisted in the account-scoped encrypted SQLite cache.
+- FCM delivery ACK queue now verifies canonical message persistence, fetching the full server row when needed, before updating the recipient receipt. Immediate processing is attempted; JobScheduler remains the durable retry/recovery path.
+- ACK processing is single-flight per process. Diagnostic timings cover incoming persistence and recipient ACK completion without logging message content or tokens.
+- No Supabase schema, RPC, RLS, Realtime publication, trigger, Edge Function, FCM payload, or signing/version metadata changed.
+- Cloud Debug Build is requested by the implementation commit. Two-device foreground/background, offline/reconnect, process-death and duplicate-event verification remain pending.

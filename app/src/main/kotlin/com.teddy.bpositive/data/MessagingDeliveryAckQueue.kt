@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Durable local queue for FCM delivery receipts.
@@ -16,6 +17,7 @@ object MessagingDeliveryAckQueue {
     private const val TAG = "TeddyDeliveryAck"
     private const val PREFS = "teddy_delivery_ack_queue"
     private const val KEY_ITEMS = "items"
+    private val processing = AtomicBoolean(false)
 
     data class Item(
         val userId: String,
@@ -53,6 +55,22 @@ object MessagingDeliveryAckQueue {
      * Sends this account's queued receipts in order. Failed items remain persisted
      * and cause the shared persistent JobScheduler job to retry with backoff.
      */
+    fun enqueueAndProcess(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        messageId: String
+    ) {
+        enqueue(context, session.userId.orEmpty(), conversationId, messageId)
+        process(context.applicationContext, session) { hasPending ->
+            if (hasPending) MessagingOutboxJobScheduler.schedule(context.applicationContext)
+        }
+    }
+
+    /**
+     * Sends queued receipts only after each canonical incoming message is confirmed in
+     * encrypted local storage. The persistent queue remains the recovery path.
+     */
     fun process(
         context: Context,
         session: SupabaseSessionManager.Session,
@@ -63,39 +81,62 @@ object MessagingDeliveryAckQueue {
             onComplete(true)
             return
         }
+        if (!processing.compareAndSet(false, true)) {
+            onComplete(true)
+            return
+        }
 
         val pending = synchronized(this) {
             val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             readItems(prefs.getString(KEY_ITEMS, "[]")).filter { it.userId == userId }
         }
 
-        fun finish(hasPending: Boolean) {
+        fun finish() {
+            val hasPending = hasPendingForUser(context, userId)
+            processing.set(false)
             onComplete(hasPending)
         }
 
         fun processAt(index: Int) {
             if (index >= pending.size) {
-                finish(hasPendingForUser(context, userId))
+                finish()
                 return
             }
 
             val item = pending[index]
-            MessagingRepository.markMessagesDelivered(
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            MessagingRepository.ensureIncomingMessagePersisted(
+                context.applicationContext,
                 session,
                 item.conversationId,
-                listOf(item.messageId)
-            ) { result ->
-                if (!result.success) {
-                    Log.w(TAG, "Delivery acknowledgement remains queued: ${result.message}")
-                    finish(true)
-                } else {
-                    remove(context, item)
-                    processAt(index + 1)
+                item.messageId
+            ) { persisted ->
+                if (!persisted) {
+                    Log.w(TAG, "Incoming message is not durable yet; delivery ACK remains queued.")
+                    finish()
+                    return@ensureIncomingMessagePersisted
+                }
+                MessagingRepository.markMessagesDelivered(
+                    session,
+                    item.conversationId,
+                    listOf(item.messageId)
+                ) { result ->
+                    if (!result.success) {
+                        Log.w(TAG, "Delivery acknowledgement remains queued: ${result.message}")
+                        finish()
+                    } else {
+                        Log.i(
+                            "TeddyMessagingTiming",
+                            "recipient_delivery_ack_ms=${android.os.SystemClock.elapsedRealtime() - startedAt}"
+                        )
+                        remove(context, item)
+                        processAt(index + 1)
+                    }
                 }
             }
         }
 
-        if (pending.isEmpty()) finish(false) else processAt(0)
+        if (pending.isEmpty()) finish() else processAt(0)
     }
 
     @Synchronized
