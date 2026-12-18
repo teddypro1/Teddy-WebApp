@@ -1,9 +1,9 @@
 {
   "enabled": true,
-  "latestVersionName": "1.0.2",
-  "latestVersionCode": 3,
+  "latestVersionName": "1.0.3",
+  "latestVersionCode": 4,
   "minimumSupportedVersionCode": 1,
-  "downloadUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.2/TeddyWebAppCloudBuild-release.apk",
-  "sha256": "fa33740416f184b9e369b7a4e62444694d395b1f0a374645163745c4154d182f",
-  "releaseNotes": "Teddy-WebApp v1.0.2 improves real-time messaging responsiveness, delivery/read receipt updates, and chat auto-scrolling. Includes the in-app update system with APK download progress, SHA-256 verification, and Android package installation."
+  "downloadUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.3/TeddyWebAppCloudBuild-release.apk",
+  "sha256": "ad900185c17b0fd3d80e0659b0a9031f904f59d7db374b740d66a0c7a76201db",
+  "releaseNotes": "Teddy-WebApp v1.0.3 improves chat push notification delivery reliability with persistent delivery acknowledgement queuing and retry, strict recipient validation, improved message delivery/read synchronization, and general messaging stability improvements."
 }
