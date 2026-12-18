@@ -1,6 +1,5 @@
 package com.teddy.bpositive.ui.screens
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import coil.compose.AsyncImage
@@ -995,17 +994,6 @@ private fun MessagingComposeBar(
     onCameraClick: () -> Unit,
     onVoiceClick: () -> Unit,
     onSend: () -> Unit) {
-    var expanded by remember { mutableStateOf(text.isNotEmpty()) }
-    val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
-
-    androidx.compose.runtime.LaunchedEffect(expanded) {
-        if (expanded) {
-            focusRequester.requestFocus()
-            keyboardController?.show()
-        }
-    }
-
     Row(
         modifier = Modifier.fillMaxWidth()
             .background(Color.White)
@@ -1013,18 +1001,14 @@ private fun MessagingComposeBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {        Surface(
-            modifier = Modifier.weight(1f)
-                .animateContentSize(animationSpec = androidx.compose.animation.core.tween(durationMillis = 150))
-                .clickable { expanded = true },
+            modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(24.dp),
             color = Color.White,
             border = BorderStroke(1.dp, Color(0xFFE5E7EB))
         ) {
             Row(
-                modifier = Modifier.heightIn(
-                    min = if (expanded) 76.dp else 49.dp,
-                    max = if (expanded) 188.dp else 116.dp
-                ).padding(horizontal = 7.dp, vertical = 4.dp),
+                modifier = Modifier.heightIn(min = 49.dp, max = 116.dp)
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1036,19 +1020,10 @@ private fun MessagingComposeBar(
                 BasicTextField(
                     value = text,
                     onValueChange = onTextChange,
-                    modifier = Modifier.weight(1f)
-                        .focusRequester(focusRequester)
-                        .onFocusChanged { focusState ->
-                            if (focusState.isFocused) expanded = true
-                            else if (text.isBlank()) expanded = false
-                        }
-                        .heightIn(
-                            min = if (expanded) 48.dp else 28.dp,
-                            max = if (expanded) 152.dp else 88.dp
-                        )
+                    modifier = Modifier.weight(1f).heightIn(min = 28.dp, max = 88.dp)
                         .padding(horizontal = 2.dp, vertical = 4.dp),
                     enabled = !isSending,
-                    maxLines = if (expanded) 6 else 4,
+                    maxLines = 4,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = Color(0xFF111B21),
                         fontSize = 15.sp,
