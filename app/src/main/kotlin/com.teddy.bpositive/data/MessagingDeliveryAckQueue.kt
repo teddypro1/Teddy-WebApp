@@ -40,7 +40,7 @@ object MessagingDeliveryAckQueue {
             }
         ) {
             items.add(Item(userId, conversationId, messageId))
-            while (items.size > 500) items.removeAt(0)
+            // Never evict an unacknowledged receipt; the queue is drained by the persistent job.
             if (!writeItems(prefs, items)) {
                 Log.e(TAG, "Could not persist delivery acknowledgement.")
                 return
