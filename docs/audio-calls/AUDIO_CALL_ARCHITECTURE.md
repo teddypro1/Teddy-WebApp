@@ -1,6 +1,6 @@
 # Teddy Audio Call — One-to-One Architecture
 
-Status: Android one-to-one call controls, WebRTC media orchestration, authenticated Supabase signaling, foreground microphone service, incoming-call notification routing, and current-call Realtime reconciliation are implemented. The audio signaling migration is deployed in production. Two new Edge Functions are deployed: `dispatch-audio-call-push` and authenticated `get-audio-call-ice-servers`. The durable audio-call push outbox/trigger/cron migration is prepared and dry-run validated, but is not yet applied to production. TURN credential delivery is implemented, but no TURN provider endpoint/shared secret is configured. Real two-device validation remains outstanding.
+Status: Android one-to-one call controls, WebRTC media orchestration, authenticated Supabase signaling, foreground microphone service, incoming-call notification routing, and current-call Realtime reconciliation are implemented. The audio signaling migration is deployed in production. Two new Edge Functions are deployed: `dispatch-audio-call-push` and authenticated `get-audio-call-ice-servers`. The durable audio-call push outbox/trigger/cron migration is prepared and dry-run validated, but is not yet applied to production. TURN credential delivery is implemented with Metered Open Relay as the primary provider and optional Cloudflare Realtime as secondary. Metered credentials are supplied through Edge Function secrets; real two-device validation remains outstanding.
 
 ## Scope
 - First release: one-to-one audio calls from an existing direct conversation only.
@@ -55,7 +55,7 @@ Migration: `supabase/migrations/20261223030000_audio_calls_signaling_foundation.
 
 ## Remaining work
 1. Apply the separately reviewed `20261223040000_audio_call_push_delivery.sql` migration to production. It adds an isolated durable outbox, retry/expiry maintenance and does not modify the existing chat push outbox.
-2. Provision a Coturn-compatible TURN service and set `TURN_URLS`, `TURN_SHARED_SECRET`, and optional `TURN_TTL_SECONDS` in Supabase Edge Function secrets. The endpoint generates per-user, short-lived HMAC credentials; no static TURN secret is shipped in the APK.
+2. Configure Metered Open Relay as the primary TURN provider by setting `OPENRELAY_TURN_URLS`, `OPENRELAY_TURN_USERNAME`, and `OPENRELAY_TURN_CREDENTIAL` in Supabase Edge Function secrets. Optional Cloudflare secondary capacity uses `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`, and optional `TURN_TTL_SECONDS`. Never commit these values.
 3. Verify FCM delivery with real device tokens after the outbox migration is applied; the Edge Function is deployed but is not triggered until that migration exists.
 4. Test two real Android devices across Wi-Fi/mobile handoff, restrictive NAT, background/lock-screen, denied permissions, process death, busy/rejected/missed calls and duplicate events.
 
@@ -97,7 +97,14 @@ The validation checklist above is a release gate; passing a compile-only Cloud B
 - FCM incoming-call notifications are validated against the locally signed-in recipient and deep-link into the matching direct conversation. The app foreground suppresses a duplicate notification when that exact conversation is already visible; the in-app Realtime incoming-call state remains authoritative.
 - After an incoming-call Realtime channel joins, the client queries still-ringing calls for the signed-in callee to recover an INSERT that happened before subscription. This is also how the notification deep link discovers the active call.
 
-## Coturn configuration
+## Metered Open Relay and optional Cloudflare configuration
+
+1. Set `OPENRELAY_TURN_URLS` to the comma-separated TURN URLs from the Metered snippet (the four `turn:`/`turns:` URLs; omit the STUN URL because Google STUN is already appended separately).
+2. Set `OPENRELAY_TURN_USERNAME` and `OPENRELAY_TURN_CREDENTIAL` to the exact Metered username and password values.
+3. Optionally configure Cloudflare Realtime with `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`. Cloudflare errors do not block the Metered primary.
+4. Keep all provider credentials in Supabase Edge Function secrets; never commit them or place them in Android resources, BuildConfig, or the APK.
+
+## Legacy Coturn configuration
 
 1. Provision a Coturn server with `use-auth-secret` enabled and `static-auth-secret` set to the same random secret stored in Supabase as `TURN_SHARED_SECRET`.
 2. Set `TURN_URLS` to comma-separated `turn:` / `turns:` URLs, including the correct transport and port. Configure the server's relay UDP port range and firewall accordingly; provide a valid TLS certificate when using `turns:`.
