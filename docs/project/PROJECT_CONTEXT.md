@@ -3353,3 +3353,7 @@ After the user says the Release has been published:
 - Added `messaging/media/WebRtcAudioEngine.kt` for audio-only WebRTC SDP/ICE and audio routing; added the pinned WebRTC SDK and required manifest permissions.
 - Not yet implemented: Supabase call-signaling client/Realtime subscription, phone-button wiring, incoming-call FCM, microphone foreground service, short-lived TURN credentials, and real two-device verification.
 - Do not apply the migration to production until the user explicitly approves the reviewed SQL/RLS changes. No production schema was changed by the code commit.
+
+
+## 2026-12-23 — Audio-only WebRTC package-size refinement
+- Use `io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09` for the first audio-only implementation; this avoids bundling unused software video codecs. Package imports use `livekit.org.webrtc`.

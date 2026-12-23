@@ -9,6 +9,7 @@ create table public.audio_calls (
     conversation_id uuid not null references public.conversations(id) on delete restrict,
     caller_id uuid not null references auth.users(id) on delete restrict,
     callee_id uuid not null references auth.users(id) on delete restrict,
+    client_call_id uuid not null,
     status text not null default 'ringing'
         check (status in ('ringing', 'connecting', 'connected', 'reconnecting',
                           'rejected', 'cancelled', 'missed', 'ended', 'failed')),
@@ -18,6 +19,7 @@ create table public.audio_calls (
     accepted_at timestamptz,
     ended_at timestamptz,
     constraint audio_calls_distinct_participants check (caller_id <> callee_id),
+    constraint audio_calls_caller_client_call_unique unique (caller_id, client_call_id),
     constraint audio_calls_terminal_timestamp check (
         (status in ('rejected', 'cancelled', 'missed', 'ended', 'failed') and ended_at is not null)
         or
@@ -34,10 +36,12 @@ create index audio_calls_active_participants_idx on public.audio_calls (status, 
 create table public.audio_call_signals (
     id uuid primary key default gen_random_uuid(),
     call_id uuid not null references public.audio_calls(id) on delete cascade,
+    client_signal_id uuid not null,
     sender_id uuid not null references auth.users(id) on delete restrict,
     signal_type text not null check (signal_type in ('offer', 'answer', 'ice_candidate', 'ice_complete')),
     payload jsonb not null,
     created_at timestamptz not null default now(),
+    constraint audio_call_signal_client_id_unique unique (call_id, sender_id, client_signal_id),
     constraint audio_call_signal_payload_object check (jsonb_typeof(payload) = 'object'),
     constraint audio_call_signal_payload_size check (octet_length(payload::text) <= 16384)
 );
@@ -69,7 +73,7 @@ revoke all on public.audio_calls from public, anon, authenticated;
 revoke all on public.audio_call_signals from public, anon, authenticated;
 grant select on public.audio_calls, public.audio_call_signals to authenticated;
 
-create or replace function public.create_audio_call(p_conversation_id uuid)
+create or replace function public.create_audio_call(p_conversation_id uuid, p_client_call_id uuid)
 returns uuid
 language plpgsql
 security definer
@@ -86,8 +90,8 @@ begin
     if v_user_id is null then
         raise exception 'Authentication required' using errcode = '28000';
     end if;
-    if p_conversation_id is null then
-        raise exception 'Conversation is required' using errcode = '22023';
+    if p_conversation_id is null or p_client_call_id is null then
+        raise exception 'Conversation and client call IDs are required' using errcode = '22023';
     end if;
 
     select case
@@ -124,6 +128,13 @@ begin
     perform pg_advisory_xact_lock(hashtextextended(v_low_id::text, 0));
     perform pg_advisory_xact_lock(hashtextextended(v_high_id::text, 0));
 
+    -- Retrying the same client-generated call ID returns the original server row.
+    select c.id into v_call_id from public.audio_calls c
+     where c.caller_id = v_user_id and c.client_call_id = p_client_call_id;
+    if v_call_id is not null then
+        return v_call_id;
+    end if;
+
     if exists (
         select 1 from public.audio_calls c
         where c.status in ('ringing', 'connecting', 'connected', 'reconnecting')
@@ -133,8 +144,8 @@ begin
         raise exception 'One of the participants is already in an audio call' using errcode = '55P03';
     end if;
 
-    insert into public.audio_calls (conversation_id, caller_id, callee_id)
-    values (p_conversation_id, v_user_id, v_callee_id)
+    insert into public.audio_calls (conversation_id, caller_id, callee_id, client_call_id)
+    values (p_conversation_id, v_user_id, v_callee_id, p_client_call_id)
     returning id into v_call_id;
     return v_call_id;
 end;
@@ -154,7 +165,7 @@ begin
     if v_user_id is null then
         raise exception 'Authentication required' using errcode = '28000';
     end if;
-    if p_action not in ('accept', 'reject', 'cancel', 'timeout', 'connected', 'reconnecting', 'end', 'fail') then
+    if p_action is null or p_action not in ('accept', 'reject', 'cancel', 'timeout', 'connected', 'reconnecting', 'end', 'fail') then
         raise exception 'Unsupported call action' using errcode = '22023';
     end if;
 
@@ -164,6 +175,25 @@ begin
     end if;
 
     v_next_status := v_call.status;
+    -- State RPCs are safe to retry after a lost HTTP response.
+    if p_action = 'accept' and v_user_id = v_call.callee_id and v_call.status = 'connecting' then
+        return v_call.status;
+    elsif p_action = 'reject' and v_user_id = v_call.callee_id and v_call.status = 'rejected' then
+        return v_call.status;
+    elsif p_action = 'cancel' and v_user_id = v_call.caller_id and v_call.status = 'cancelled' then
+        return v_call.status;
+    elsif p_action = 'timeout' and v_user_id = v_call.callee_id and v_call.status = 'missed' then
+        return v_call.status;
+    elsif p_action = 'connected' and v_call.status = 'connected' then
+        return v_call.status;
+    elsif p_action = 'reconnecting' and v_call.status = 'reconnecting' then
+        return v_call.status;
+    elsif p_action = 'end' and v_call.status = 'ended' then
+        return v_call.status;
+    elsif p_action = 'fail' and v_call.status = 'failed' then
+        return v_call.status;
+    end if;
+
     if p_action = 'accept' and v_user_id = v_call.callee_id and v_call.status = 'ringing' then
         v_next_status := 'connecting';
     elsif p_action = 'reject' and v_user_id = v_call.callee_id and v_call.status = 'ringing' then
@@ -198,7 +228,7 @@ end;
 $function$;
 
 create or replace function public.publish_audio_call_signal(
-    p_call_id uuid, p_signal_type text, p_payload jsonb
+    p_call_id uuid, p_client_signal_id uuid, p_signal_type text, p_payload jsonb
 )
 returns uuid
 language plpgsql
@@ -209,11 +239,15 @@ declare
     v_user_id uuid := auth.uid();
     v_call public.audio_calls%rowtype;
     v_signal_id uuid;
+    v_existing_type text;
+    v_existing_payload jsonb;
 begin
     if v_user_id is null then
         raise exception 'Authentication required' using errcode = '28000';
     end if;
-    if p_signal_type not in ('offer', 'answer', 'ice_candidate', 'ice_complete')
+    if p_client_signal_id is null
+       or p_signal_type is null
+       or p_signal_type not in ('offer', 'answer', 'ice_candidate', 'ice_complete')
        or p_payload is null or jsonb_typeof(p_payload) <> 'object'
        or octet_length(p_payload::text) > 16384 then
         raise exception 'Invalid audio call signal payload' using errcode = '22023';
@@ -222,6 +256,19 @@ begin
     select * into v_call from public.audio_calls where id = p_call_id for share;
     if not found or v_user_id not in (v_call.caller_id, v_call.callee_id) then
         raise exception 'Call not found or access denied' using errcode = '42501';
+    end if;
+
+    select s.id, s.signal_type, s.payload
+      into v_signal_id, v_existing_type, v_existing_payload
+      from public.audio_call_signals s
+     where s.call_id = p_call_id
+       and s.sender_id = v_user_id
+       and s.client_signal_id = p_client_signal_id;
+    if v_signal_id is not null then
+        if v_existing_type = p_signal_type and v_existing_payload = p_payload then
+            return v_signal_id;
+        end if;
+        raise exception 'Client signal ID was already used for different signal data' using errcode = '22023';
     end if;
 
     if p_signal_type = 'offer' then
@@ -236,19 +283,19 @@ begin
         raise exception 'Call is no longer active' using errcode = '22023';
     end if;
 
-    insert into public.audio_call_signals (call_id, sender_id, signal_type, payload)
-    values (p_call_id, v_user_id, p_signal_type, p_payload)
+    insert into public.audio_call_signals (call_id, client_signal_id, sender_id, signal_type, payload)
+    values (p_call_id, p_client_signal_id, v_user_id, p_signal_type, p_payload)
     returning id into v_signal_id;
     return v_signal_id;
 end;
 $function$;
 
-revoke all on function public.create_audio_call(uuid) from public, anon;
+revoke all on function public.create_audio_call(uuid, uuid) from public, anon;
 revoke all on function public.respond_audio_call(uuid, text) from public, anon;
-revoke all on function public.publish_audio_call_signal(uuid, text, jsonb) from public, anon;
-grant execute on function public.create_audio_call(uuid) to authenticated;
+revoke all on function public.publish_audio_call_signal(uuid, uuid, text, jsonb) from public, anon;
+grant execute on function public.create_audio_call(uuid, uuid) to authenticated;
 grant execute on function public.respond_audio_call(uuid, text) to authenticated;
-grant execute on function public.publish_audio_call_signal(uuid, text, jsonb) to authenticated;
+grant execute on function public.publish_audio_call_signal(uuid, uuid, text, jsonb) to authenticated;
 
 do $publication$
 begin

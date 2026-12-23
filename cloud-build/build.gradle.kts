@@ -122,7 +122,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.firebase:firebase-messaging:26.0.2")
     implementation("org.jetbrains.compose.components:components-resources:1.11.1")
-    implementation("io.github.webrtc-sdk:android:150.7871.10")
+    implementation("io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09")
 
     testImplementation("junit:junit:4.13.2")
     // Android's local-test android.jar stubs throw for org.json methods; use the JVM implementation.

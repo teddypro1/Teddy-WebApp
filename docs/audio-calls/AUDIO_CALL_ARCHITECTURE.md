@@ -1,85 +1,62 @@
 # Teddy Audio Call — One-to-One Architecture
 
-Status: implementation started. The first slice adds a platform-independent call lifecycle and deterministic unit tests. Signaling, WebRTC media, UI, incoming-call delivery and device verification are planned follow-up slices.
+Status: the pure Kotlin call lifecycle and tests are implemented. The backend signaling migration is prepared and transactionally dry-run validated, but has **not** been applied to production. The audio-only WebRTC engine is implemented and the reduced-size WebRTC SDK dependency is pinned. The app cannot place or receive a usable call yet: signaling client/realtime subscription, call UI, FCM incoming-call delivery, foreground microphone service and TURN credentials remain.
 
 ## Scope
-
-- First release: **one-to-one audio calls only**, initiated from an existing direct conversation.
-- No group calls, video calls, group messaging or call history UI in this phase.
+- First release: one-to-one audio calls from an existing direct conversation only.
+- Group calls, video calls, group messaging and call history UI are out of scope.
 - Existing messaging send/outbox/receipt/Realtime behavior remains unchanged.
-- Audio media is never sent through Supabase Database, Realtime payloads or FCM. Those systems carry call control/signaling only.
+- Supabase carries call control/signaling only. Audio media uses WebRTC DTLS-SRTP.
 
-## Target architecture
-
+## Architecture
 ```text
-Chat screen
-  └─ Audio call UI + lifecycle-aware controller
-       ├─ Call domain state machine (pure Kotlin)
-       ├─ WebRTC audio engine
-       │    ├─ microphone capture / audio routing
-       │    ├─ SDP offer-answer
-       │    └─ ICE candidate exchange
-       └─ Call signaling repository
-            ├─ Supabase authenticated call-session records
-            ├─ Supabase Realtime call-state/signaling events
-            └─ FCM high-priority incoming-call wake-up
+Existing direct chat
+  └─ Audio call UI / controller (next integration slice)
+       ├─ AudioCallStateMachine (pure Kotlin)
+       ├─ CallSignalingRepository (next integration slice)
+       │    ├─ audio_calls (participant-only RLS)
+       │    ├─ audio_call_signals (SDP / ICE, participant-only RLS)
+       │    └─ Supabase Realtime
+       └─ WebRtcAudioEngine (implemented media foundation)
+            ├─ microphone capture / audio focus / speaker routing
+            ├─ SDP offer-answer
+            └─ ICE candidate exchange
 
-WebRTC media path:
-  Caller  <──── encrypted WebRTC audio (DTLS-SRTP) ────>  Receiver
-                       or TURN relay
+Caller <──── encrypted WebRTC audio (DTLS-SRTP), direct or TURN relay ────> Callee
 ```
 
-Supabase is the signaling/control plane, not the audio transport. The media connection should be peer-to-peer where possible; a TURN relay is required for reliable connectivity across restrictive NAT/firewall networks. A STUN-only configuration is not considered production-ready.
+## Backend contract (migration prepared, not deployed)
+Migration: `supabase/migrations/20261223030000_audio_calls_signaling_foundation.sql`
 
-## Call lifecycle
+- `create_audio_call(conversation_id, client_call_id)`: derives caller from `auth.uid()`, validates an existing direct conversation and exactly two active members, serializes competing call attempts per user, rejects busy participants, and returns the original call row when the same client-generated call ID is retried.
+- `respond_audio_call(call_id, action)`: callee-only accept/reject, caller-only cancel, server-expiry timeout, and participant connection/end/failure updates. Repeated successful actions are idempotent.
+- `publish_audio_call_signal(call_id, client_signal_id, type, payload)`: caller-only offer while ringing, callee-only answer after acceptance, and participant ICE signals while active. Repeated signal IDs with identical content return the original signal row.
+- Tables expose participant-only SELECT through RLS. Clients have no direct INSERT/UPDATE/DELETE grants; all mutations use scoped SECURITY DEFINER RPCs deriving actor identity from the verified JWT.
+- Signal JSON payloads are bounded to 16 KiB. One offer and one answer per call are enforced.
+- Both tables are added to Supabase Realtime publication by an idempotent migration block.
+- Group conversations are rejected server-side.
+- The SQL was run inside a transaction ending in ROLLBACK against the current Supabase schema to validate DDL/function syntax. A follow-up query confirmed neither table persisted. This is a syntax/compatibility dry run, not a two-user RLS authorization test.
 
-1. Caller starts a call from a direct conversation; the server validates both active conversation members.
-2. A durable call session is created in RINGING state and the callee is notified.
-3. Caller and callee exchange SDP offer/answer and ICE candidates through authenticated signaling.
-4. Callee accepts or rejects. The caller can cancel while ringing.
-5. WebRTC media connection moves the call to CONNECTED; network loss may move it to RECONNECTING.
-6. Either participant can end an accepted call. Ring timeout produces MISSED.
-7. Every participant action is validated server-side; stale/duplicate events cannot revive a terminal call.
+## Android media foundation
+- Dependency: `io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09`.
+- The prefixed stripped artifact removes software video codecs to reduce size for this audio-only feature; its package namespace is `livekit.org.webrtc`.
+- `WebRtcAudioEngine` creates an audio-only peer connection, captures microphone audio, negotiates SDP, emits/accepts ICE candidates, supports mute and speaker routing, and restores Android audio mode/focus on close.
+- Microphone permission is checked at engine construction; the UI must request it only when a call starts or is answered.
+- ICE server configuration is injected. No STUN/TURN endpoint, password, service-role key or static TURN credential is embedded in the APK.
+- Required microphone, audio-routing and microphone-foreground-service permissions are declared. The foreground service itself is not implemented yet.
 
-## Planned implementation slices
+## Security and reliability invariants
+- Only caller and callee may read call/session signals.
+- Mutations derive actor identity from verified JWT and validate allowed lifecycle transitions.
+- Call and signal client IDs make retries idempotent.
+- SDP, ICE candidates, tokens and TURN credentials must never be written to logs.
+- No service-role key or long-lived TURN credential is embedded in Android.
+- Existing chat message schema, send RPC, outbox, delivery receipts, chat push retry pipeline and production release metadata remain unchanged.
 
-### Slice 1 — domain foundation (implemented in this commit)
-- Add pure Kotlin states/events for IDLE, RINGING, CONNECTING, CONNECTED, RECONNECTING and terminal outcomes.
-- Ignore invalid/late events and permit a new call only after the prior call is terminal.
-- Add JVM unit tests for the lifecycle.
-
-### Slice 2 — backend signaling contract (not yet deployed)
-- Add a canonical migration for call sessions and ICE candidate records.
-- Require a direct conversation with exactly two active members.
-- Enable RLS and participant-only access; prevent participants/SDP/offer fields from being reassigned.
-- Add the required Realtime publication and test RLS against two separate users.
-- Do not apply the migration to production until its SQL/RLS review is approved.
-
-### Slice 3 — Android media and foreground call UI
-- Add a pinned WebRTC Android AAR dependency.
-- Request RECORD_AUDIO only when the user starts/answers a call; add MODIFY_AUDIO_SETTINGS and call audio routing.
-- Implement SDP/ICE exchange, mute, speaker, end-call, connection timeout and resource cleanup.
-- Keep the existing ChatHeader phone action as the entry point; the video action remains out of scope.
-
-### Slice 4 — incoming-call delivery and lifecycle
-- Add a data-only high-priority FCM call invitation, strict recipient validation, notification actions and Android foreground microphone service.
-- Handle Android background-start restrictions, notification permission and lock-screen behavior.
-- Never put SDP, ICE credentials or audio content in push payloads.
-
-### Slice 5 — network reliability and verification
-- Configure an authenticated/short-lived TURN credential source; never ship static TURN credentials in the APK.
-- Test Wi-Fi/mobile handoff, symmetric NAT, denied microphone permission, process death, app background/foreground, busy/rejected/missed calls and simultaneous call attempts.
-- Verify on two real Android devices and separate accounts.
-
-## Security and compatibility invariants
-
-- Only the caller and callee in the same active direct conversation can read or mutate that call.
-- Group conversation types are rejected by the backend, even if a client attempts to create a call.
-- Call state transitions are validated; terminal sessions are immutable except for server cleanup metadata.
-- SDP, ICE candidates, access tokens and FCM tokens must not be written to logs.
-- No service-role key, FCM service-account credential or static TURN secret is embedded in Android.
-- No changes to message schema, message send RPC, outbox, delivery receipts, chat push retry pipeline or production release metadata are part of the call feature.
-
-## Current limitations
-
-The domain foundation alone does not place or receive a call. Backend signaling, WebRTC media, UI, FCM and TURN must be implemented and tested before the feature is usable. The production Supabase schema and Edge Functions have not been changed by this slice.
+## Remaining work
+1. Explicitly approve and apply the prepared migration; then verify RLS using two distinct test accounts.
+2. Implement Android signaling RPC client and Realtime subscription.
+3. Wire the existing direct-chat phone action to a call screen and permission flow.
+4. Add incoming-call FCM wake-up and microphone foreground service with Android 14+ restrictions handled.
+5. Provide short-lived TURN credentials through a trusted service.
+6. Test two real Android devices across Wi-Fi/mobile handoff, restrictive NAT, background/lock-screen, denied permissions, process death, busy/rejected/missed calls and duplicate events.

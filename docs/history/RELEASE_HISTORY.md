@@ -204,3 +204,8 @@ Verification notes:
 - Pinned the WebRTC Android SDK and declared microphone/audio/foreground-service permissions. No call UI, Supabase Realtime client adapter, incoming-call FCM delivery, foreground service implementation or TURN credential issuer is included yet.
 - The Supabase migration is committed for review but has **not** been applied to the production project. No production database, chat push pipeline, release metadata or signing configuration was changed.
 - Cloud Debug Build and physical two-device call verification are pending.
+
+
+## 2026-12-23 — Audio-only WebRTC package-size refinement
+- Replaced the full WebRTC AAR with the prefixed stripped variant for the audio-only scope. This avoids bundling unused software video codecs; Kotlin imports use the `livekit.org.webrtc` namespace.
+- The selected artifact is pinned to `io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09`; Cloud Debug Build verifies Maven resolution and compilation.
