@@ -60,3 +60,11 @@ Migration: `supabase/migrations/20261223030000_audio_calls_signaling_foundation.
 4. Add incoming-call FCM wake-up and microphone foreground service with Android 14+ restrictions handled.
 5. Provide short-lived TURN credentials through a trusted service.
 6. Test two real Android devices across Wi-Fi/mobile handoff, restrictive NAT, background/lock-screen, denied permissions, process death, busy/rejected/missed calls and duplicate events.
+
+
+## Android call lifecycle integration additions
+
+- Added an Android microphone foreground-service shell for an ongoing user-visible call. It refuses to start without a call ID and runtime microphone permission; Android 14+ uses the microphone foreground-service type. The call controller must start it while the app is eligible (normally from a visible activity), not from a background FCM receiver.
+- Added client handling for data-only `audio_call` FCM payloads. It validates `recipient_id` against the encrypted signed-in session and requires both call and conversation IDs before posting an incoming-call notification that opens the app with call identifiers.
+- This notification path is ready for a trusted server dispatcher, but no Edge Function or FCM dispatch pipeline has been deployed yet. Existing chat push infrastructure remains unchanged.
+- No TURN credentials are embedded. A trusted short-lived credential endpoint remains necessary for reliable calls across restrictive NATs.
