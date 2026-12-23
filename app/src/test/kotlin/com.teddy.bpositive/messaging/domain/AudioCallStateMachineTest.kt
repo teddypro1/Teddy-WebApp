@@ -32,18 +32,33 @@ class AudioCallStateMachineTest {
     }
 
     @Test
-    fun callerCanCancelOnlyAnOutgoingRingingCall() {
+    fun remoteCancellationTerminatesRingingCallOnEitherSide() {
         val outgoing = AudioCallStateMachine.transition(
             AudioCallSnapshot(), AudioCallEvent.OutgoingStarted
         )
-        val cancelled = AudioCallStateMachine.transition(outgoing, AudioCallEvent.Cancelled)
         val incoming = AudioCallStateMachine.transition(
             AudioCallSnapshot(), AudioCallEvent.IncomingReceived
         )
-        val unchanged = AudioCallStateMachine.transition(incoming, AudioCallEvent.Cancelled)
 
-        assertEquals(AudioCallStatus.CANCELLED, cancelled.status)
-        assertEquals(incoming, unchanged)
+        assertEquals(
+            AudioCallStatus.CANCELLED,
+            AudioCallStateMachine.transition(outgoing, AudioCallEvent.Cancelled).status
+        )
+        assertEquals(
+            AudioCallStatus.CANCELLED,
+            AudioCallStateMachine.transition(incoming, AudioCallEvent.Cancelled).status
+        )
+    }
+
+    @Test
+    fun callerObservesRemoteRejection() {
+        val outgoing = AudioCallStateMachine.transition(
+            AudioCallSnapshot(), AudioCallEvent.OutgoingStarted
+        )
+        val rejected = AudioCallStateMachine.transition(outgoing, AudioCallEvent.Rejected)
+
+        assertEquals(AudioCallStatus.REJECTED, rejected.status)
+        assertTrue(rejected.isTerminal)
     }
 
     @Test

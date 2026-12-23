@@ -82,10 +82,10 @@ object AudioCallStateMachine {
             AudioCallStatus.IDLE -> current
             AudioCallStatus.RINGING -> when (event) {
                 AudioCallEvent.Accepted -> current.copy(status = AudioCallStatus.CONNECTING)
-                AudioCallEvent.Rejected -> if (current.direction == AudioCallDirection.INCOMING)
-                    current.copy(status = AudioCallStatus.REJECTED) else current
-                AudioCallEvent.Cancelled -> if (current.direction == AudioCallDirection.OUTGOING)
-                    current.copy(status = AudioCallStatus.CANCELLED) else current
+                // These are server-observed remote outcomes: either local direction
+                // must consume the terminal event for the same ringing call.
+                AudioCallEvent.Rejected -> current.copy(status = AudioCallStatus.REJECTED)
+                AudioCallEvent.Cancelled -> current.copy(status = AudioCallStatus.CANCELLED)
                 AudioCallEvent.TimedOut -> current.copy(status = AudioCallStatus.MISSED)
                 AudioCallEvent.Failed -> current.copy(status = AudioCallStatus.FAILED)
                 else -> current
