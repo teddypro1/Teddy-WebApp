@@ -469,6 +469,9 @@ fun MessagingChatScreen(
     verifiedAdminUserId: String? = null
 ) {
     var messageText by remember { mutableStateOf("") }
+    var callHistory by remember(session.userId, conversationId) {
+        mutableStateOf<List<com.teddy.bpositive.ui.screens.messaging.chat.AudioCallHistoryRecord>>(emptyList())
+    }
     var callUiState by remember(session.userId, conversationId) {
         mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
     }
@@ -483,6 +486,11 @@ fun MessagingChatScreen(
     androidx.compose.runtime.DisposableEffect(audioCallController) {
         audioCallController.startListening()
         onDispose { audioCallController.close() }
+    }
+    androidx.compose.runtime.LaunchedEffect(session.userId, conversationId, callUiState.status, callUiState.visible) {
+        com.teddy.bpositive.data.AudioCallHistoryRepository.load(session, conversationId) { records ->
+            callHistory = records
+        }
     }
     var acceptAfterMicrophonePermission by remember(session.userId, conversationId) { mutableStateOf(false) }
     val microphonePermissionLauncher =
@@ -870,6 +878,11 @@ fun MessagingChatScreen(
                 }
             )
 
+            com.teddy.bpositive.ui.screens.messaging.chat.AudioCallHistoryStrip(
+                records = callHistory,
+                currentUserId = session.userId.orEmpty()
+            )
+
             if (isLoading && messages.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -1092,53 +1105,26 @@ fun MessagingChatScreen(
             }
         )
 
-        if (callUiState.visible) {
-            val incomingRinging = callUiState.direction ==
-                com.teddy.bpositive.messaging.domain.AudioCallDirection.INCOMING &&
-                callUiState.status == com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING
-            AlertDialog(
-                onDismissRequest = {
-                    if (incomingRinging) audioCallController.rejectIncomingCall()
-                    else audioCallController.endCall()
-                },
-                title = { Text(if (incomingRinging) "Incoming audio call" else displayName) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(callUiState.message.ifBlank { "Audio call" })
-                        if (!incomingRinging) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { audioCallController.toggleMute() }) {
-                                    Text(if (callUiState.muted) "Unmute" else "Mute")
-                                }
-                                TextButton(onClick = { audioCallController.toggleSpeaker() }) {
-                                    Text(if (callUiState.speaker) "Earpiece" else "Speaker")
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            if (incomingRinging) {
-                                if (androidx.core.content.ContextCompat.checkSelfPermission(
-                                        context, android.Manifest.permission.RECORD_AUDIO
-                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    audioCallController.acceptIncomingCall()
-                                } else {
-                                    acceptAfterMicrophonePermission = true
-                                    microphonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                                }
-                            } else audioCallController.endCall()
-                        }
-                    ) { Text(if (incomingRinging) "Accept" else "End call") }
-                },
-                dismissButton = if (incomingRinging) {
-                    { TextButton(onClick = { audioCallController.rejectIncomingCall() }) { Text("Decline") } }
-                } else null
-            )
-        }
+        com.teddy.bpositive.ui.screens.messaging.chat.AudioCallOverlay(
+            displayName = displayName,
+            avatarUrl = avatarUrl,
+            state = callUiState,
+            onAccept = {
+                if (androidx.core.content.ContextCompat.checkSelfPermission(
+                        context, android.Manifest.permission.RECORD_AUDIO
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    audioCallController.acceptIncomingCall()
+                } else {
+                    acceptAfterMicrophonePermission = true
+                    microphonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            onReject = { audioCallController.rejectIncomingCall() },
+            onToggleMute = { audioCallController.toggleMute() },
+            onToggleSpeaker = { audioCallController.toggleSpeaker() },
+            onEnd = { audioCallController.endCall() }
+        )
     }
 }
 

@@ -110,3 +110,12 @@ The validation checklist above is a release gate; passing a compile-only Cloud B
 2. Set `TURN_URLS` to comma-separated `turn:` / `turns:` URLs, including the correct transport and port. Configure the server's relay UDP port range and firewall accordingly; provide a valid TLS certificate when using `turns:`.
 3. Add `TURN_SHARED_SECRET` and `TURN_URLS` under Supabase Dashboard → Edge Functions → Secrets. Optionally set `TURN_TTL_SECONDS` (default 300; accepted range 60–3600).
 4. Never commit the shared secret or place it in Android resources, BuildConfig, or the app package.
+
+
+## Teddy call UI and chat history
+
+- The active call now opens a full-screen Teddy-styled emerald call surface for incoming, outgoing, connecting, connected and reconnecting states. It exposes accept/decline, mute, speaker routing and end-call controls.
+- Ringing is bounded by the call's 45-second expiry on the client as well as the server. The receiver submits the timeout action when its local expiry is reached; the caller closes its local ringing UI as "No answer" while the server-side missed state remains authoritative.
+- The call timer starts when WebRTC reports a connected peer connection and stops on terminal call events.
+- The direct chat shows a compact recent-call history strip sourced read-only from participant-visible `audio_calls` rows. It displays incoming/outgoing, missed, declined, cancelled and failed outcomes plus duration where both accepted and ended timestamps exist.
+- Call history uses the existing audio-call table and participant RLS. No message rows, message receipts, chat outbox, schema migration, or production release metadata are changed.
