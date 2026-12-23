@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Authenticated signaling adapter for one-to-one audio calls.
@@ -58,6 +59,9 @@ class AudioCallSignalingRepository(
     @Volatile private var socket: WebSocket? = null
     @Volatile private var stopped = false
     @Volatile private var refreshing = false
+    private val refreshLock = Any()
+    private val refreshCallbacks = mutableListOf<(Boolean) -> Unit>()
+    private val seenSignalIds = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var activeCallId: String? = null
     @Volatile private var incomingUserId: String? = null
     private var reconnectDelayMs = 1_000L
@@ -109,6 +113,7 @@ class AudioCallSignalingRepository(
         require(callId.isNotBlank())
         activeCallId = callId
         incomingUserId = null
+        seenSignalIds.clear()
         stopped = false
         socket?.close(1000, "Replacing audio call subscription")
         connect()
@@ -131,7 +136,7 @@ class AudioCallSignalingRepository(
         handler.removeCallbacks(heartbeat)
         socket?.close(1000, "Audio call finished")
         socket = null
-        client.dispatcher.cancelAll()
+        seenSignalIds.clear()
     }
 
     private fun rpc(name: String, payload: JSONObject, callback: (Result<Any>) -> Unit) {
@@ -225,7 +230,9 @@ class AudioCallSignalingRepository(
                                     handler.post { if (!stopped && activeCallId == callId) listener.onCallChanged(call) }
                                 }
                                 "audio_call_signals" -> parseSignal(record)?.let { signal ->
-                                    if (callId != null && signal.callId == callId && signal.senderId != currentSession.userId) {
+                                    if (callId != null && signal.callId == callId &&
+                                        signal.senderId != currentSession.userId && seenSignalIds.add(signal.id)
+                                    ) {
                                         handler.post { if (!stopped && activeCallId == callId) listener.onSignal(signal) }
                                     }
                                 }
@@ -235,7 +242,12 @@ class AudioCallSignalingRepository(
                             val payload = root.optJSONObject("payload")
                             if (payload?.optString("status") == "ok") {
                                 reconnectDelayMs = 1_000L
-                                handler.post { if (!stopped) listener.onSubscriptionState(true) }
+                                handler.post {
+                                    if (!stopped) {
+                                        listener.onSubscriptionState(true)
+                                        callId?.let(::fetchExistingSignals)
+                                    }
+                                }
                             }
                         }
                         "phx_error", "phx_close" -> {
@@ -267,15 +279,46 @@ class AudioCallSignalingRepository(
     }
 
     private fun refreshSession(rejected: SupabaseSessionManager.Session, callback: (Boolean) -> Unit) {
-        if (refreshing) return
-        refreshing = true
-        SupabaseSessionManager.refreshAfterUnauthorized(rejected) { result ->
-            refreshing = false
-            if (result.success && result.session?.userId == currentSession.userId) {
-                currentSession = requireNotNull(result.session)
-                callback(true)
-            } else callback(false)
+        val shouldStart = synchronized(refreshLock) {
+            refreshCallbacks.add(callback)
+            if (refreshing) false else { refreshing = true; true }
         }
+        if (!shouldStart) return
+        SupabaseSessionManager.refreshAfterUnauthorized(rejected) { result ->
+            val refreshed = result.success && result.session?.userId == currentSession.userId
+            if (refreshed) currentSession = requireNotNull(result.session)
+            val callbacks = synchronized(refreshLock) {
+                refreshing = false
+                refreshCallbacks.toList().also { refreshCallbacks.clear() }
+            }
+            callbacks.forEach { it(refreshed) }
+        }
+    }
+
+    /** Reconcile durable signals published before this socket finished joining. */
+    private fun fetchExistingSignals(callId: String) {
+        val active = currentSession
+        val url = "${SupabaseConfig.BASE_URL}/rest/v1/audio_call_signals?select=id,call_id,sender_id,signal_type,payload&call_id=eq.$callId&order=created_at.asc"
+        val request = Request.Builder().url(url)
+            .addHeader("apikey", SupabaseConfig.API_KEY)
+            .addHeader("Authorization", "Bearer ${active.accessToken}")
+            .get().build()
+        client.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                Log.w(TAG, "Could not reconcile existing audio-call signals.", e)
+            }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                response.use {
+                    if (!it.isSuccessful || stopped || activeCallId != callId) return
+                    val rows = runCatching { JSONArray(it.body?.string().orEmpty()) }.getOrNull() ?: return
+                    for (index in 0 until rows.length()) {
+                        val signal = rows.optJSONObject(index)?.let(::parseSignal) ?: continue
+                        if (signal.senderId == currentSession.userId || !seenSignalIds.add(signal.id)) continue
+                        handler.post { if (!stopped && activeCallId == callId) listener.onSignal(signal) }
+                    }
+                }
+            }
+        })
     }
 
     private fun reconnect() {
