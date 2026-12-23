@@ -1,6 +1,6 @@
 # Teddy Audio Call — One-to-One Architecture
 
-Status: the pure Kotlin call lifecycle and tests are implemented. The backend signaling migration is prepared and transactionally dry-run validated, but has **not** been applied to production. The audio-only WebRTC engine is implemented and the reduced-size WebRTC SDK dependency is pinned. The app cannot place or receive a usable call yet: signaling client/realtime subscription, call UI, FCM incoming-call delivery, foreground microphone service and TURN credentials remain.
+Status: the audio-only WebRTC engine, authenticated Supabase signaling repository, incoming-call Realtime inbox, direct-chat call controls, microphone foreground service and call UI orchestration are implemented in the Android client. The audio-call signaling migration was applied to the production Supabase project after explicit approval. The Android client currently uses a public STUN server only; reliable connectivity behind restrictive NATs still requires a trusted short-lived TURN credential provider. The FCM client can display incoming-call notifications, but the server-side FCM dispatcher is not deployed. End-to-end two-device validation remains outstanding.
 
 ## Scope
 - First release: one-to-one audio calls from an existing direct conversation only.
@@ -11,9 +11,9 @@ Status: the pure Kotlin call lifecycle and tests are implemented. The backend si
 ## Architecture
 ```text
 Existing direct chat
-  └─ Audio call UI / controller (next integration slice)
+  └─ Audio call UI / controller (implemented in Android client)
        ├─ AudioCallStateMachine (pure Kotlin)
-       ├─ CallSignalingRepository (next integration slice)
+       ├─ AudioCallSignalingRepository (authenticated RPC + Realtime)
        │    ├─ audio_calls (participant-only RLS)
        │    ├─ audio_call_signals (SDP / ICE, participant-only RLS)
        │    └─ Supabase Realtime
@@ -35,7 +35,7 @@ Migration: `supabase/migrations/20261223030000_audio_calls_signaling_foundation.
 - Signal JSON payloads are bounded to 16 KiB. One offer and one answer per call are enforced.
 - Both tables are added to Supabase Realtime publication by an idempotent migration block.
 - Group conversations are rejected server-side.
-- The SQL was run inside a transaction ending in ROLLBACK against the current Supabase schema to validate DDL/function syntax. A follow-up query confirmed neither table persisted. This is a syntax/compatibility dry run, not a two-user RLS authorization test.
+- The migration was applied to the production Supabase project after explicit user approval. Two-account RLS and call lifecycle end-to-end tests remain outstanding.
 
 ## Android media foundation
 - Dependency: `io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09`.
@@ -54,12 +54,10 @@ Migration: `supabase/migrations/20261223030000_audio_calls_signaling_foundation.
 - Existing chat message schema, send RPC, outbox, delivery receipts, chat push retry pipeline and production release metadata remain unchanged.
 
 ## Remaining work
-1. Explicitly approve and apply the prepared migration; then verify RLS using two distinct test accounts.
-2. Implement Android signaling RPC client and Realtime subscription.
-3. Wire the existing direct-chat phone action to a call screen and permission flow.
-4. Add incoming-call FCM wake-up and microphone foreground service with Android 14+ restrictions handled.
-5. Provide short-lived TURN credentials through a trusted service.
-6. Test two real Android devices across Wi-Fi/mobile handoff, restrictive NAT, background/lock-screen, denied permissions, process death, busy/rejected/missed calls and duplicate events.
+1. Provide a trusted short-lived TURN credential service and configure its endpoint/secret; never embed a long-lived TURN secret in the APK.
+2. Deploy a server-side data-only FCM dispatcher for the existing audio-call push client path without changing the chat push pipeline.
+3. Add a durable call-state/signal snapshot reconciliation path for reconnect and verify Realtime payload compatibility on-device.
+4. Test two real Android devices across Wi-Fi/mobile handoff, restrictive NAT, background/lock-screen, denied permissions, process death, busy/rejected/missed calls and duplicate events.
 
 
 ## Android call lifecycle integration additions
@@ -68,3 +66,24 @@ Migration: `supabase/migrations/20261223030000_audio_calls_signaling_foundation.
 - Added client handling for data-only `audio_call` FCM payloads. It validates `recipient_id` against the encrypted signed-in session and requires both call and conversation IDs before posting an incoming-call notification that opens the app with call identifiers.
 - This notification path is ready for a trusted server dispatcher, but no Edge Function or FCM dispatch pipeline has been deployed yet. Existing chat push infrastructure remains unchanged.
 - No TURN credentials are embedded. A trusted short-lived credential endpoint remains necessary for reliable calls across restrictive NATs.
+
+
+## Direct-chat Android call integration
+
+- The chat header phone action requests microphone permission at call start and creates a one-to-one call through `create_audio_call`.
+- The call controller owns the signaling repository and audio-only WebRTC engine, sends/receives SDP and ICE, buffers remote ICE until the remote description is installed, and maps remote terminal states into the pure call state machine.
+- Incoming calls are observed while the matching direct chat is open. The call UI provides accept, decline, mute, speaker and end controls. The microphone foreground service starts only after the user initiates or accepts a call while the activity is visible.
+- After a call-specific Realtime channel joins, the repository reads already-persisted call signals so an early offer/ICE event is not lost during the subscription hand-off. Signal IDs are deduplicated across REST reconciliation and Realtime.
+- Session refresh is single-flight: concurrent unauthorized requests share the refresh result instead of leaving later callbacks unresolved. Unsubscribing the call socket no longer cancels unrelated in-flight HTTP requests.
+- Current ICE configuration contains a public STUN server only. This is not a production connectivity guarantee: networks requiring TURN relay may fail until the trusted TURN credential provider is configured.
+- Incoming FCM notification handling is present on Android, but a server-side dispatcher is not yet deployed; background/terminated-app incoming-call wake-up is therefore not complete. Two-device E2E verification is still required.
+
+## Required release validation
+
+- Verify caller/callee identity and RLS using two separate signed-in accounts.
+- Exercise outgoing, incoming, accept, decline, cancel, timeout, busy, reconnect and remote-end paths.
+- Verify microphone permission denial/regrant, mute, speaker routing, Android 14+ foreground-service start/stop and notification behavior.
+- Test Wi-Fi/mobile handoff and restrictive NAT with TURN configured; repeat with the app backgrounded and process killed.
+- Confirm the final build artifact and signing identity before any production release. No production release is created by this workflow.
+
+The validation checklist above is a release gate; passing a compile-only Cloud Build does not establish call reliability or audio quality.

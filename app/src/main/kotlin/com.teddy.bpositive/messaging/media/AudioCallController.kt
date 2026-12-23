@@ -1,0 +1,344 @@
+package com.teddy.bpositive.messaging.media
+
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.teddy.bpositive.data.AudioCallSignalingRepository
+import com.teddy.bpositive.data.SupabaseSessionManager
+import com.teddy.bpositive.messaging.domain.AudioCallDirection
+import com.teddy.bpositive.messaging.domain.AudioCallEvent
+import com.teddy.bpositive.messaging.domain.AudioCallSnapshot
+import com.teddy.bpositive.messaging.domain.AudioCallStateMachine
+import com.teddy.bpositive.messaging.domain.AudioCallStatus
+import livekit.org.webrtc.IceCandidate
+import livekit.org.webrtc.PeerConnection
+import org.json.JSONObject
+
+/**
+ * Owns one direct-chat audio call from the visible chat screen.
+ * Signaling is authenticated by the current Supabase session; audio stays peer-to-peer.
+ */
+class AudioCallController(
+    context: Context,
+    private val session: SupabaseSessionManager.Session,
+    private val conversationId: String,
+    private val otherUserId: String,
+    private val listener: Listener
+) : AutoCloseable, AudioCallSignalingRepository.Listener {
+
+    data class UiState(
+        val visible: Boolean = false,
+        val direction: AudioCallDirection? = null,
+        val status: AudioCallStatus = AudioCallStatus.IDLE,
+        val muted: Boolean = false,
+        val speaker: Boolean = false,
+        val message: String = ""
+    )
+
+    fun interface Listener {
+        fun onStateChanged(state: UiState)
+    }
+
+    private val appContext = context.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private val signaling = AudioCallSignalingRepository(session, this)
+    @Volatile private var snapshot = AudioCallSnapshot()
+    @Volatile private var uiState = UiState()
+    @Volatile private var callId: String? = null
+    @Volatile private var engine: WebRtcAudioEngine? = null
+    @Volatile private var remoteDescriptionReady = false
+    private val pendingCandidates = mutableListOf<IceCandidate>()
+    private val pendingLocalCandidates = mutableListOf<IceCandidate>()
+    private var pendingOffer: String? = null
+    private var closed = false
+
+    fun startListening() {
+        if (closed || session.userId.isNullOrBlank()) return
+        signaling.subscribeIncomingCalls(session.userId)
+    }
+
+    fun startOutgoingCall() {
+        if (closed || uiState.visible) return
+        publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.OutgoingStarted),
+            visible = true, message = "Calling…")
+        signaling.createCall(conversationId) { result ->
+            result.onSuccess { id ->
+                callId = id
+                signaling.subscribe(id)
+                createMediaEngine()
+                // Give the callee's incoming-call subscription a short opportunity to
+                // attach before publishing the first durable offer signal.
+                main.postDelayed({ if (!closed && callId == id) createAndPublishOffer() }, 900L)
+            }.onFailure { fail(it.message ?: "Could not start the call.") }
+        }
+    }
+
+    fun acceptIncomingCall() {
+        val id = callId ?: return
+        if (snapshot.direction != AudioCallDirection.INCOMING || closed) return
+        signaling.respond(id, "accept") { result ->
+            result.onSuccess {
+                publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
+                    visible = true, message = "Connecting…")
+                createMediaEngine()
+                pendingOffer?.let(::applyOfferAndAnswer)
+            }.onFailure { fail(it.message ?: "Could not accept the call.") }
+        }
+    }
+
+    fun rejectIncomingCall() {
+        val id = callId ?: return
+        signaling.respond(id, "reject") { result ->
+            result.onSuccess {
+                publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Rejected),
+                    visible = false, message = "Call declined")
+                releaseMedia()
+            }.onFailure { fail(it.message ?: "Could not decline the call.") }
+        }
+    }
+
+    fun endCall() {
+        val id = callId
+        if (id != null) {
+            val action = when {
+                snapshot.status == AudioCallStatus.RINGING &&
+                    snapshot.direction == AudioCallDirection.OUTGOING -> "cancel"
+                snapshot.status == AudioCallStatus.RINGING &&
+                    snapshot.direction == AudioCallDirection.INCOMING -> "reject"
+                else -> "end"
+            }
+            signaling.respond(id, action) { }
+        }
+        publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Ended),
+            visible = false, message = "Call ended")
+        releaseMedia()
+        callId = null
+    }
+
+    fun toggleMute() {
+        val next = !uiState.muted
+        runCatching { engine?.setMuted(next) }.onFailure { Log.w(TAG, "Mute toggle failed", it) }
+        publish(muted = next)
+    }
+
+    fun toggleSpeaker() {
+        val next = !uiState.speaker
+        runCatching { engine?.setSpeakerphoneEnabled(next) }
+            .onFailure { Log.w(TAG, "Speaker toggle failed", it) }
+        publish(speaker = next)
+    }
+
+    override fun onCallChanged(call: AudioCallSignalingRepository.Call) {
+        if (call.conversationId != conversationId) return
+        val userId = session.userId ?: return
+        if (call.callerId != userId && call.calleeId != userId) return
+        if (call.callerId != otherUserId && call.calleeId != otherUserId) return
+        if (call.calleeId == userId && call.callerId == otherUserId &&
+            call.status == "ringing" && callId == null) {
+            callId = call.id
+            snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.IncomingReceived)
+            publish(snapshot = snapshot, visible = true, message = "Incoming audio call")
+            signaling.subscribe(call.id)
+            return
+        }
+        if (call.id != callId) return
+        when (call.status) {
+            "rejected" -> finishRemote(AudioCallEvent.Rejected, "Call declined")
+            "cancelled" -> finishRemote(AudioCallEvent.Cancelled, "Call cancelled")
+            "missed" -> finishRemote(AudioCallEvent.TimedOut, "Missed call")
+            "ended" -> finishRemote(AudioCallEvent.Ended, "Call ended")
+            "failed" -> finishRemote(AudioCallEvent.Failed, "Call failed")
+            "connected" -> {
+                if (snapshot.status == AudioCallStatus.CONNECTING ||
+                    snapshot.status == AudioCallStatus.RECONNECTING) {
+                    publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Connected),
+                        visible = true, message = "Connected")
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    override fun onSignal(signal: AudioCallSignalingRepository.Signal) {
+        if (signal.callId != callId || signal.senderId == session.userId) return
+        when (signal.type) {
+            "offer" -> {
+                pendingOffer = signal.payload.optString("sdp").takeIf { it.isNotBlank() }
+                if (snapshot.direction == AudioCallDirection.INCOMING &&
+                    snapshot.status == AudioCallStatus.CONNECTING) {
+                    pendingOffer?.let(::applyOfferAndAnswer)
+                }
+            }
+            "answer" -> {
+                val sdp = signal.payload.optString("sdp")
+                if (sdp.isNotBlank()) {
+                    publish(
+                        snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
+                        visible = true,
+                        message = "Connecting…"
+                    )
+                    flushLocalCandidates()
+                    engine?.applyAnswer(sdp) { result ->
+                    result.onSuccess {
+                        remoteDescriptionReady = true
+                        flushCandidates()
+                    }.onFailure { fail(it.message ?: "Could not apply the call answer.") }
+                    }
+                }
+            }
+            "ice_candidate" -> {
+                val candidate = runCatching {
+                    IceCandidate(
+                        signal.payload.optString("sdp_mid").takeIf { it.isNotBlank() },
+                        signal.payload.optInt("sdp_m_line_index"),
+                        signal.payload.getString("candidate")
+                    )
+                }.getOrNull() ?: return
+                if (remoteDescriptionReady) engine?.addRemoteIceCandidate(candidate)
+                else synchronized(pendingCandidates) { pendingCandidates.add(candidate) }
+            }
+            else -> Unit
+        }
+    }
+
+    override fun onSubscriptionState(connected: Boolean, message: String?) {
+        if (!connected && uiState.visible && message != null) {
+            publish(message = "Reconnecting call signaling…")
+        }
+    }
+
+    private fun createMediaEngine() {
+        if (engine != null) return
+        try {
+            val iceServers = listOf(
+                PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
+            )
+            engine = WebRtcAudioEngine(appContext, iceServers, object : WebRtcAudioEngine.Listener {
+                override fun onLocalIceCandidate(candidate: IceCandidate) {
+                    if (snapshot.status == AudioCallStatus.RINGING) {
+                        synchronized(pendingLocalCandidates) { pendingLocalCandidates.add(candidate) }
+                    } else publishLocalCandidate(candidate)
+                }
+
+                override fun onConnectionStateChanged(state: PeerConnection.PeerConnectionState) {
+                    when (state) {
+                        PeerConnection.PeerConnectionState.CONNECTED -> {
+                            callId?.let { signaling.respond(it, "connected") }
+                            publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Connected),
+                                visible = true, message = "Connected")
+                        }
+                        PeerConnection.PeerConnectionState.DISCONNECTED -> {
+                            callId?.let { signaling.respond(it, "reconnecting") }
+                            publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.NetworkLost),
+                                visible = true, message = "Reconnecting…")
+                        }
+                        PeerConnection.PeerConnectionState.FAILED -> fail("Connection failed. Check your network and try again.")
+                        PeerConnection.PeerConnectionState.CLOSED -> Unit
+                        else -> Unit
+                    }
+                }
+            })
+            val serviceIntent = Intent(appContext, AudioCallForegroundService::class.java)
+                .putExtra(AudioCallForegroundService.EXTRA_CALL_ID, callId)
+            appContext.startForegroundService(serviceIntent)
+        } catch (error: Throwable) {
+            fail(error.message ?: "Could not start the microphone.")
+        }
+    }
+
+    private fun createAndPublishOffer() {
+        val id = callId ?: return
+        val media = engine ?: return
+        media.createOffer { result ->
+            result.onSuccess { sdp ->
+                signaling.publishSignal(id, "offer", JSONObject().put("sdp", sdp)) { published ->
+                    published.onFailure { fail(it.message ?: "Could not send the call offer.") }
+                }
+            }.onFailure { fail(it.message ?: "Could not create the call offer.") }
+        }
+    }
+
+    private fun applyOfferAndAnswer(sdp: String) {
+        val id = callId ?: return
+        val media = engine ?: return
+        media.acceptOfferAndCreateAnswer(sdp) { result ->
+            result.onSuccess { answer ->
+                remoteDescriptionReady = true
+                flushCandidates()
+                signaling.publishSignal(id, "answer", JSONObject().put("sdp", answer)) { published ->
+                    published.onFailure { fail(it.message ?: "Could not send the call answer.") }
+                }
+            }.onFailure { fail(it.message ?: "Could not process the incoming call.") }
+        }
+    }
+
+    private fun flushLocalCandidates() {
+        val queued = synchronized(pendingLocalCandidates) {
+            pendingLocalCandidates.toList().also { pendingLocalCandidates.clear() }
+        }
+        queued.forEach(::publishLocalCandidate)
+    }
+
+    private fun publishLocalCandidate(candidate: IceCandidate) {
+        val id = callId ?: return
+        signaling.publishSignal(id, "ice_candidate", JSONObject()
+            .put("candidate", candidate.sdp)
+            .put("sdp_mid", candidate.sdpMid)
+            .put("sdp_m_line_index", candidate.sdpMLineIndex)) { result ->
+            result.onFailure { Log.w(TAG, "Could not publish an ICE candidate.", it) }
+        }
+    }
+    private fun flushCandidates() {
+        val queued = synchronized(pendingCandidates) {
+            pendingCandidates.toList().also { pendingCandidates.clear() }
+        }
+        queued.forEach { candidate -> runCatching { engine?.addRemoteIceCandidate(candidate) } }
+    }
+
+    private fun finishRemote(event: AudioCallEvent, message: String) {
+        publish(snapshot = AudioCallStateMachine.transition(snapshot, event), visible = false, message = message)
+        releaseMedia()
+        callId = null
+    }
+
+    private fun fail(message: String) {
+        callId?.let { signaling.respond(it, "fail") }
+        publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Failed),
+            visible = true, message = message)
+        releaseMedia()
+    }
+
+    private fun releaseMedia() {
+        runCatching { engine?.close() }
+        engine = null
+        appContext.stopService(Intent(appContext, AudioCallForegroundService::class.java))
+        remoteDescriptionReady = false
+        pendingOffer = null
+        synchronized(pendingCandidates) { pendingCandidates.clear() }
+        synchronized(pendingLocalCandidates) { pendingLocalCandidates.clear() }
+    }
+
+    private fun publish(
+        snapshot: AudioCallSnapshot = this.snapshot,
+        visible: Boolean = uiState.visible,
+        muted: Boolean = uiState.muted,
+        speaker: Boolean = uiState.speaker,
+        message: String = uiState.message
+    ) {
+        this.snapshot = snapshot
+        val next = UiState(visible, snapshot.direction, snapshot.status, muted, speaker, message)
+        uiState = next
+        main.post { if (!closed) listener.onStateChanged(next) }
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        releaseMedia()
+        signaling.close()
+    }
+
+    companion object { private const val TAG = "TeddyAudioCall" }
+}
