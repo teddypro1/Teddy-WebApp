@@ -59,6 +59,7 @@ class AudioCallSignalingRepository(
     @Volatile private var stopped = false
     @Volatile private var refreshing = false
     @Volatile private var activeCallId: String? = null
+    @Volatile private var incomingUserId: String? = null
     private var reconnectDelayMs = 1_000L
     private var heartbeatRef = 0
     private var requestRef = 0
@@ -107,6 +108,17 @@ class AudioCallSignalingRepository(
     fun subscribe(callId: String) {
         require(callId.isNotBlank())
         activeCallId = callId
+        incomingUserId = null
+        stopped = false
+        socket?.close(1000, "Replacing audio call subscription")
+        connect()
+    }
+
+    /** Listen for new incoming calls while the chat screen/app is active. */
+    fun subscribeIncomingCalls(userId: String) {
+        require(userId.isNotBlank())
+        activeCallId = null
+        incomingUserId = userId
         stopped = false
         socket?.close(1000, "Replacing audio call subscription")
         connect()
@@ -115,6 +127,7 @@ class AudioCallSignalingRepository(
     fun unsubscribe() {
         stopped = true
         activeCallId = null
+        incomingUserId = null
         handler.removeCallbacks(heartbeat)
         socket?.close(1000, "Audio call finished")
         socket = null
@@ -159,7 +172,9 @@ class AudioCallSignalingRepository(
     }
 
     private fun connect() {
-        val callId = activeCallId ?: return
+        val callId = activeCallId
+        val incomingUser = incomingUserId
+        if (callId == null && incomingUser == null) return
         val active = currentSession
         if (stopped || active.userId.isNullOrBlank()) return
         val apiKey = URLEncoder.encode(SupabaseConfig.API_KEY, "UTF-8")
@@ -175,9 +190,13 @@ class AudioCallSignalingRepository(
                 reconnectDelayMs = 1_000L
                 val changes = JSONArray()
                     .put(JSONObject().put("event", "*").put("schema", "public")
-                        .put("table", "audio_calls").put("filter", "id=eq.$callId"))
-                    .put(JSONObject().put("event", "INSERT").put("schema", "public")
+                        .put("table", "audio_calls").put(
+                            "filter", if (callId != null) "id=eq.$callId" else "callee_id=eq.$incomingUser"
+                        ))
+                if (callId != null) {
+                    changes.put(JSONObject().put("event", "INSERT").put("schema", "public")
                         .put("table", "audio_call_signals").put("filter", "call_id=eq.$callId"))
+                }
                 val config = JSONObject()
                     .put("broadcast", JSONObject().put("ack", false).put("self", false))
                     .put("presence", JSONObject().put("key", ""))
@@ -185,14 +204,13 @@ class AudioCallSignalingRepository(
                     .put("private", false)
                 val joinRef = "call-${++requestRef}"
                 val join = JSONObject()
-                    .put("topic", "realtime:audio-call:$callId")
+                    .put("topic", if (callId != null) "realtime:audio-call:$callId" else "realtime:audio-call-inbox:$incomingUser")
                     .put("event", "phx_join")
                     .put("payload", JSONObject().put("config", config).put("access_token", active.accessToken))
                     .put("ref", joinRef)
                 webSocket.send(join.toString())
                 handler.removeCallbacks(heartbeat)
                 handler.postDelayed(heartbeat, 25_000L)
-                handler.post { listener.onSubscriptionState(true) }
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -207,7 +225,7 @@ class AudioCallSignalingRepository(
                                     handler.post { if (!stopped && activeCallId == callId) listener.onCallChanged(call) }
                                 }
                                 "audio_call_signals" -> parseSignal(record)?.let { signal ->
-                                    if (signal.callId == callId && signal.senderId != currentSession.userId) {
+                                    if (callId != null && signal.callId == callId && signal.senderId != currentSession.userId) {
                                         handler.post { if (!stopped && activeCallId == callId) listener.onSignal(signal) }
                                     }
                                 }
@@ -215,7 +233,10 @@ class AudioCallSignalingRepository(
                         }
                         "phx_reply" -> {
                             val payload = root.optJSONObject("payload")
-                            if (payload?.optString("status") == "ok") reconnectDelayMs = 1_000L
+                            if (payload?.optString("status") == "ok") {
+                                reconnectDelayMs = 1_000L
+                                handler.post { if (!stopped) listener.onSubscriptionState(true) }
+                            }
                         }
                         "phx_error", "phx_close" -> {
                             val detail = root.optJSONObject("payload")?.toString().orEmpty().lowercase()
@@ -264,7 +285,7 @@ class AudioCallSignalingRepository(
     }
 
     private fun scheduleReconnect() {
-        if (stopped || activeCallId == null) return
+        if (stopped || (activeCallId == null && incomingUserId == null)) return
         val delay = reconnectDelayMs
         reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(15_000L)
         handler.postDelayed({ if (!stopped && socket == null) connect() }, delay)
