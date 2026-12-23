@@ -29,6 +29,10 @@
             android:name=".data.MessagingNotificationReplyReceiver"
             android:exported="false" />
         <service
+            android:name=".messaging.media.AudioCallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <service
             android:name=".data.TeddyFirebaseMessagingService"
             android:exported="false">
             <intent-filter>
