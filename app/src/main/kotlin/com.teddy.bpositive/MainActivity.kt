@@ -18,10 +18,17 @@ data class ChatNotificationRoute(
     val messageId: String
 )
 
+data class AudioCallNotificationRoute(
+    val callId: String,
+    val conversationId: String
+)
+
 class MainActivity : ComponentActivity() {
     private var suppressInitialSyncSuccessToast = false
 
     var pendingChatNotification by mutableStateOf<ChatNotificationRoute?>(null)
+        private set
+    var pendingAudioCallNotification by mutableStateOf<AudioCallNotificationRoute?>(null)
         private set
 
     private fun parseChatNotification(intent: Intent?): ChatNotificationRoute? {
@@ -35,11 +42,22 @@ class MainActivity : ComponentActivity() {
     fun clearPendingChatNotification(route: ChatNotificationRoute) {
         if (pendingChatNotification == route) pendingChatNotification = null
     }
+    private fun parseAudioCallNotification(intent: Intent?): AudioCallNotificationRoute? {
+        if (intent?.getStringExtra(EXTRA_NOTIFICATION_TYPE) != "audio_call") return null
+        val callId = intent.getStringExtra(EXTRA_AUDIO_CALL_ID).orEmpty()
+        val conversationId = intent.getStringExtra(EXTRA_AUDIO_CALL_CONVERSATION_ID).orEmpty()
+        if (callId.isBlank() || conversationId.isBlank()) return null
+        return AudioCallNotificationRoute(callId, conversationId)
+    }
+    fun clearPendingAudioCallNotification(route: AudioCallNotificationRoute) {
+        if (pendingAudioCallNotification == route) pendingAudioCallNotification = null
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingChatNotification = parseChatNotification(intent)
+        pendingAudioCallNotification = parseAudioCallNotification(intent)
     }
 
     override fun onStart() {
@@ -69,6 +87,7 @@ class MainActivity : ComponentActivity() {
         // Keep Compose in control of system-bar and IME insets.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         pendingChatNotification = parseChatNotification(intent)
+        pendingAudioCallNotification = parseAudioCallNotification(intent)
         FcmTokenManager.initialize(this)
         if (
             android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -101,5 +120,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_NOTIFICATION_TYPE = "teddy_notification_type"
         const val EXTRA_CONVERSATION_ID = "teddy_conversation_id"
         const val EXTRA_MESSAGE_ID = "teddy_message_id"
+        const val EXTRA_AUDIO_CALL_ID = "audio_call_id"
+        const val EXTRA_AUDIO_CALL_CONVERSATION_ID = "audio_call_conversation_id"
     }
 }

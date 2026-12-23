@@ -1,6 +1,7 @@
 package com.teddy.bpositive.messaging.media
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -10,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.teddy.bpositive.R
+import com.teddy.bpositive.MainActivity
 
 /**
  * Keeps microphone use attached to a user-visible ongoing call.
@@ -35,6 +37,18 @@ class AudioCallForegroundService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        val conversationId = intent?.getStringExtra(EXTRA_CONVERSATION_ID).orEmpty()
+        val openApp = PendingIntent.getActivity(
+            this,
+            callId.hashCode(),
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(MainActivity.EXTRA_NOTIFICATION_TYPE, "audio_call")
+                putExtra(MainActivity.EXTRA_AUDIO_CALL_ID, callId)
+                putExtra(MainActivity.EXTRA_AUDIO_CALL_CONVERSATION_ID, conversationId)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_teddy)
             .setContentTitle("Audio call in progress")
@@ -42,6 +56,7 @@ class AudioCallForegroundService : Service() {
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setContentIntent(openApp)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -59,7 +74,8 @@ class AudioCallForegroundService : Service() {
 
     companion object {
         const val EXTRA_CALL_ID = "audio_call_id"
-        private const val CHANNEL_ID = "audio_calls"
+        const val EXTRA_CONVERSATION_ID = "audio_call_conversation_id"
+        private const val CHANNEL_ID = "audio_call_ongoing"
         private const val NOTIFICATION_ID = 42017
     }
 }

@@ -1,6 +1,6 @@
 # Teddy Audio Call — One-to-One Architecture
 
-Status: the audio-only WebRTC engine, authenticated Supabase signaling repository, incoming-call Realtime inbox, direct-chat call controls, microphone foreground service and call UI orchestration are implemented in the Android client. The audio-call signaling migration was applied to the production Supabase project after explicit approval. The Android client currently uses a public STUN server only; reliable connectivity behind restrictive NATs still requires a trusted short-lived TURN credential provider. The FCM client can display incoming-call notifications, but the server-side FCM dispatcher is not deployed. End-to-end two-device validation remains outstanding.
+Status: Android one-to-one call controls, WebRTC media orchestration, authenticated Supabase signaling, foreground microphone service, incoming-call notification routing, and current-call Realtime reconciliation are implemented. The audio signaling migration is deployed in production. Two new Edge Functions are deployed: `dispatch-audio-call-push` and authenticated `get-audio-call-ice-servers`. The durable audio-call push outbox/trigger/cron migration is prepared and dry-run validated, but is not yet applied to production. TURN credential delivery is implemented, but no TURN provider endpoint/shared secret is configured. Real two-device validation remains outstanding.
 
 ## Scope
 - First release: one-to-one audio calls from an existing direct conversation only.
@@ -25,7 +25,7 @@ Existing direct chat
 Caller <──── encrypted WebRTC audio (DTLS-SRTP), direct or TURN relay ────> Callee
 ```
 
-## Backend contract (migration prepared, not deployed)
+## Backend contract (migration deployed)
 Migration: `supabase/migrations/20261223030000_audio_calls_signaling_foundation.sql`
 
 - `create_audio_call(conversation_id, client_call_id)`: derives caller from `auth.uid()`, validates an existing direct conversation and exactly two active members, serializes competing call attempts per user, rejects busy participants, and returns the original call row when the same client-generated call ID is retried.
@@ -43,7 +43,7 @@ Migration: `supabase/migrations/20261223030000_audio_calls_signaling_foundation.
 - `WebRtcAudioEngine` creates an audio-only peer connection, captures microphone audio, negotiates SDP, emits/accepts ICE candidates, supports mute and speaker routing, and restores Android audio mode/focus on close.
 - Microphone permission is checked at engine construction; the UI must request it only when a call starts or is answered.
 - ICE server configuration is injected. No STUN/TURN endpoint, password, service-role key or static TURN credential is embedded in the APK.
-- Required microphone, audio-routing and microphone-foreground-service permissions are declared. The foreground service itself is not implemented yet.
+- Required microphone, audio-routing and microphone-foreground-service permissions are declared. `AudioCallForegroundService` keeps the call visible with an ongoing notification and links back to the active chat.
 
 ## Security and reliability invariants
 - Only caller and callee may read call/session signals.
@@ -54,9 +54,9 @@ Migration: `supabase/migrations/20261223030000_audio_calls_signaling_foundation.
 - Existing chat message schema, send RPC, outbox, delivery receipts, chat push retry pipeline and production release metadata remain unchanged.
 
 ## Remaining work
-1. Provide a trusted short-lived TURN credential service and configure its endpoint/secret; never embed a long-lived TURN secret in the APK.
-2. Deploy a server-side data-only FCM dispatcher for the existing audio-call push client path without changing the chat push pipeline.
-3. Add a durable call-state/signal snapshot reconciliation path for reconnect and verify Realtime payload compatibility on-device.
+1. Apply the separately reviewed `20261223040000_audio_call_push_delivery.sql` migration to production. It adds an isolated durable outbox, retry/expiry maintenance and does not modify the existing chat push outbox.
+2. Provision a Coturn-compatible TURN service and set `TURN_URLS`, `TURN_SHARED_SECRET`, and optional `TURN_TTL_SECONDS` in Supabase Edge Function secrets. The endpoint generates per-user, short-lived HMAC credentials; no static TURN secret is shipped in the APK.
+3. Verify FCM delivery with real device tokens after the outbox migration is applied; the Edge Function is deployed but is not triggered until that migration exists.
 4. Test two real Android devices across Wi-Fi/mobile handoff, restrictive NAT, background/lock-screen, denied permissions, process death, busy/rejected/missed calls and duplicate events.
 
 
@@ -87,3 +87,19 @@ Migration: `supabase/migrations/20261223030000_audio_calls_signaling_foundation.
 - Confirm the final build artifact and signing identity before any production release. No production release is created by this workflow.
 
 The validation checklist above is a release gate; passing a compile-only Cloud Build does not establish call reliability or audio quality.
+
+
+## Incoming-call delivery and TURN credential endpoints
+
+- `dispatch-audio-call-push` is deployed with JWT verification disabled and an internal `x-push-secret` check through the existing `chat_push_verify_secret` RPC. It reuses the existing server-side Firebase service-account configuration and removes permanently invalid device tokens. It does not change the chat push dispatcher.
+- `get-audio-call-ice-servers` is deployed with JWT verification enabled and independently validates the user's Supabase session. It issues coturn REST-style HMAC-SHA1 credentials with a bounded expiry and returns STUN plus TURN ICE servers. It returns HTTP 503 with a clear `TURN_NOT_CONFIGURED` code until `TURN_URLS` and `TURN_SHARED_SECRET` are configured.
+- The Android signaling repository fetches ICE servers before creating the peer connection. If the endpoint is not configured or temporarily unavailable, it falls back to public STUN and warns that restrictive networks may fail.
+- FCM incoming-call notifications are validated against the locally signed-in recipient and deep-link into the matching direct conversation. The app foreground suppresses a duplicate notification when that exact conversation is already visible; the in-app Realtime incoming-call state remains authoritative.
+- After an incoming-call Realtime channel joins, the client queries still-ringing calls for the signed-in callee to recover an INSERT that happened before subscription. This is also how the notification deep link discovers the active call.
+
+## Coturn configuration
+
+1. Provision a Coturn server with `use-auth-secret` enabled and `static-auth-secret` set to the same random secret stored in Supabase as `TURN_SHARED_SECRET`.
+2. Set `TURN_URLS` to comma-separated `turn:` / `turns:` URLs, including the correct transport and port. Configure the server's relay UDP port range and firewall accordingly; provide a valid TLS certificate when using `turns:`.
+3. Add `TURN_SHARED_SECRET` and `TURN_URLS` under Supabase Dashboard → Edge Functions → Secrets. Optionally set `TURN_TTL_SECONDS` (default 300; accepted range 60–3600).
+4. Never commit the shared secret or place it in Android resources, BuildConfig, or the app package.

@@ -245,7 +245,8 @@ class AudioCallSignalingRepository(
                                 handler.post {
                                     if (!stopped) {
                                         listener.onSubscriptionState(true)
-                                        callId?.let(::fetchExistingSignals)
+                                        if (callId != null) fetchExistingSignals(callId)
+                                        else incomingUser?.let(::fetchIncomingCalls)
                                     }
                                 }
                             }
@@ -295,6 +296,68 @@ class AudioCallSignalingRepository(
         }
     }
 
+    /** Reconcile active ringing calls after an incoming-call channel joins. */
+    private fun fetchIncomingCalls(userId: String) {
+        val active = currentSession
+        val url = "${SupabaseConfig.BASE_URL}/rest/v1/audio_calls?select=id,conversation_id,caller_id,callee_id,status,expires_at&callee_id=eq.$userId&status=eq.ringing&order=created_at.desc&limit=5"
+        val request = Request.Builder().url(url)
+            .addHeader("apikey", SupabaseConfig.API_KEY)
+            .addHeader("Authorization", "Bearer ${active.accessToken}")
+            .get().build()
+        client.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                Log.w(TAG, "Could not reconcile ringing incoming calls.", e)
+            }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                response.use {
+                    if (!it.isSuccessful || stopped || incomingUserId != userId) return
+                    val rows = runCatching { JSONArray(it.body?.string().orEmpty()) }.getOrNull() ?: return
+                    for (index in 0 until rows.length()) {
+                        val item = rows.optJSONObject(index)?.let(::parseCall) ?: continue
+                        if (item.calleeId != userId || item.status != "ringing") continue
+                        handler.post {
+                            if (!stopped && incomingUserId == userId) listener.onCallChanged(item)
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    /** Requests short-lived TURN credentials; callers may safely fall back to STUN. */
+    fun fetchIceServers(callback: (Result<List<JSONObject>>) -> Unit) {
+        val active = currentSession
+        val request = Request.Builder()
+            .url("${SupabaseConfig.BASE_URL}/functions/v1/get-audio-call-ice-servers")
+            .addHeader("apikey", SupabaseConfig.API_KEY)
+            .addHeader("Authorization", "Bearer ${active.accessToken}")
+            .addHeader("Content-Type", "application/json")
+            .post("{}".toRequestBody(mediaType))
+            .build()
+        client.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                callback(Result.failure(e))
+            }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                response.use {
+                    val body = it.body?.string().orEmpty()
+                    if (it.code == 401) {
+                        refreshSession(active) { refreshed ->
+                            if (refreshed) fetchIceServers(callback)
+                            else callback(Result.failure(IllegalStateException("Session expired.")))
+                        }
+                    } else if (!it.isSuccessful) {
+                        callback(Result.failure(IllegalStateException("ICE credential service returned HTTP ${it.code}.")))
+                    } else {
+                        val array = runCatching { JSONObject(body).optJSONArray("ice_servers") }.getOrNull()
+                            ?: JSONArray()
+                        val servers = (0 until array.length()).mapNotNull { index -> array.optJSONObject(index) }
+                        callback(Result.success(servers))
+                    }
+                }
+            }
+        })
+    }
     /** Reconcile durable signals published before this socket finished joining. */
     private fun fetchExistingSignals(callId: String) {
         val active = currentSession

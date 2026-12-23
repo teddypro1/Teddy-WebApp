@@ -121,6 +121,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val hostActivity = remember(context) { context.findMainActivity() }
     val pendingChatNotification = hostActivity?.pendingChatNotification
+    val pendingAudioCallNotification = hostActivity?.pendingAudioCallNotification
     val view = LocalView.current
     var isCheckingSession by remember { mutableStateOf(true) }
     var activeSession by remember { mutableStateOf<SupabaseSessionManager.Session?>(null) }
@@ -850,6 +851,44 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             hostActivity?.clearPendingChatNotification(route)
         }
     )
+    LaunchedEffect(pendingAudioCallNotification?.callId, activeSession?.userId) {
+        val route = pendingAudioCallNotification ?: return@LaunchedEffect
+        val currentSession = activeSession ?: return@LaunchedEffect
+
+        fun openCallConversation(conversation: MessagingHomeRepository.ConversationSummary) {
+            if (activeSession?.userId != currentSession.userId) return
+            if (selectedTab != "Messages") tabBackStack.add(selectedTab)
+            selectedTab = "Messages"
+            showUserSearch = false
+            showChatScreen = true
+            activeConversationId = conversation.conversationId
+            activeChatProfile = UserSearchApi.PublicProfile(
+                id = conversation.otherUserId,
+                fullName = conversation.displayName,
+                username = conversation.username.orEmpty(),
+                bio = "",
+                avatarUrl = conversation.avatarUrl
+            )
+            activeMessageId = null
+            hostActivity?.clearPendingAudioCallNotification(route)
+        }
+
+        val cached = MessagingHomeRepository.cachedConversations(context, currentSession.userId)
+            ?.firstOrNull { it.conversationId == route.conversationId }
+        if (cached != null) {
+            openCallConversation(cached)
+        } else {
+            MessagingHomeRepository.loadConversations(context, currentSession) { result ->
+                if (activeSession?.userId != currentSession.userId) return@loadConversations
+                val conversation = result.conversations.firstOrNull { it.conversationId == route.conversationId }
+                if (conversation != null) openCallConversation(conversation)
+                else {
+                    Toast.makeText(context, "Could not open the incoming call. Connect to the internet and try again.", Toast.LENGTH_LONG).show()
+                    hostActivity?.clearPendingAudioCallNotification(route)
+                }
+            }
+        }
+    }
     var showVaultScreen by rememberSaveable { mutableStateOf(false) }
     var pendingVaultNoteAction by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
     LaunchedEffect(hasVerifiedAdminAccess) {

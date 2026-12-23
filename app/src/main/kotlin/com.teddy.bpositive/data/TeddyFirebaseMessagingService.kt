@@ -36,6 +36,8 @@ object MessagingNotificationState {
         if (activeConversationId == conversationId) activeConversationId = null
     }
     fun setAppInForeground(foreground: Boolean) { appInForeground = foreground }
+    fun shouldDisplayAudioCallNotification(conversationId: String): Boolean =
+        !(appInForeground && activeConversationId == conversationId)
 
     @Synchronized
     fun shouldDisplayChatNotification(context: Context, conversationId: String, messageId: String): Boolean {
@@ -166,19 +168,21 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             val recipientId = message.data["recipient_id"].orEmpty()
             val callId = message.data["call_id"].orEmpty()
             val conversationId = message.data["conversation_id"].orEmpty()
+            val callerId = message.data["caller_id"].orEmpty()
             if (session?.userId.isNullOrBlank() || recipientId != session?.userId ||
-                callId.isBlank() || conversationId.isBlank()) {
+                callId.isBlank() || conversationId.isBlank() || callerId.isBlank() || callerId == recipientId) {
                 Log.w(TAG, "Dropping malformed or misaddressed audio-call push.")
                 return
             }
+            if (!MessagingNotificationState.shouldDisplayAudioCallNotification(conversationId)) return
             val openCall = PendingIntent.getActivity(
                 this,
                 callId.hashCode(),
                 Intent(this, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    putExtra("audio_call_id", callId)
-                    putExtra("audio_call_conversation_id", conversationId)
-                    putExtra("audio_call_incoming", true)
+                    putExtra(MainActivity.EXTRA_NOTIFICATION_TYPE, "audio_call")
+                    putExtra(MainActivity.EXTRA_AUDIO_CALL_ID, callId)
+                    putExtra(MainActivity.EXTRA_AUDIO_CALL_CONVERSATION_ID, conversationId)
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )

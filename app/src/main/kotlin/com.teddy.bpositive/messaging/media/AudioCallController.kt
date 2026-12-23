@@ -67,10 +67,11 @@ class AudioCallController(
             result.onSuccess { id ->
                 callId = id
                 signaling.subscribe(id)
-                createMediaEngine()
-                // Give the callee's incoming-call subscription a short opportunity to
-                // attach before publishing the first durable offer signal.
-                main.postDelayed({ if (!closed && callId == id) createAndPublishOffer() }, 900L)
+                createMediaEngine {
+                    // Give the callee's incoming-call subscription a short opportunity to
+                    // attach before publishing the first durable offer signal.
+                    main.postDelayed({ if (!closed && callId == id) createAndPublishOffer() }, 900L)
+                }
             }.onFailure { fail(it.message ?: "Could not start the call.") }
         }
     }
@@ -82,8 +83,7 @@ class AudioCallController(
             result.onSuccess {
                 publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
                     visible = true, message = "Connecting…")
-                createMediaEngine()
-                pendingOffer?.let(::applyOfferAndAnswer)
+                createMediaEngine { pendingOffer?.let(::applyOfferAndAnswer) }
             }.onFailure { fail(it.message ?: "Could not accept the call.") }
         }
     }
@@ -209,13 +209,16 @@ class AudioCallController(
         }
     }
 
-    private fun createMediaEngine() {
-        if (engine != null) return
-        try {
-            val iceServers = listOf(
-                PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
-            )
-            engine = WebRtcAudioEngine(appContext, iceServers, object : WebRtcAudioEngine.Listener {
+    private fun createMediaEngine(onReady: () -> Unit = {}) {
+        if (engine != null) { onReady(); return }
+        signaling.fetchIceServers { result ->
+            if (closed || engine != null) return@fetchIceServers
+            val configuredServers = result.getOrNull().orEmpty().mapNotNull(::parseIceServer)
+            val iceServers = configuredServers.ifEmpty {
+                listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+            }
+            try {
+                engine = WebRtcAudioEngine(appContext, iceServers, object : WebRtcAudioEngine.Listener {
                 override fun onLocalIceCandidate(candidate: IceCandidate) {
                     if (snapshot.status == AudioCallStatus.RINGING) {
                         synchronized(pendingLocalCandidates) { pendingLocalCandidates.add(candidate) }
@@ -240,13 +243,33 @@ class AudioCallController(
                     }
                 }
             })
-            val serviceIntent = Intent(appContext, AudioCallForegroundService::class.java)
-                .putExtra(AudioCallForegroundService.EXTRA_CALL_ID, callId)
-            appContext.startForegroundService(serviceIntent)
-        } catch (error: Throwable) {
-            fail(error.message ?: "Could not start the microphone.")
+                val serviceIntent = Intent(appContext, AudioCallForegroundService::class.java)
+                    .putExtra(AudioCallForegroundService.EXTRA_CALL_ID, callId)
+                    .putExtra(AudioCallForegroundService.EXTRA_CONVERSATION_ID, conversationId)
+                appContext.startForegroundService(serviceIntent)
+                if (configuredServers.isEmpty()) {
+                    publish(message = "TURN is not configured; this call may not connect on restrictive networks.")
+                }
+                main.post { if (!closed) onReady() }
+            } catch (error: Throwable) {
+                fail(error.message ?: "Could not start the microphone.")
+            }
         }
     }
+
+    private fun parseIceServer(value: JSONObject): PeerConnection.IceServer? = runCatching {
+        val rawUrls = value.opt("urls")
+        val urls = when (rawUrls) {
+            is org.json.JSONArray -> (0 until rawUrls.length()).mapNotNull { rawUrls.optString(it).takeIf(String::isNotBlank) }
+            is String -> listOf(rawUrls)
+            else -> emptyList()
+        }.filter { it.startsWith("stun:", true) || it.startsWith("turn:", true) || it.startsWith("turns:", true) }
+        if (urls.isEmpty()) return null
+        val builder = PeerConnection.IceServer.builder(urls)
+        value.optString("username").takeIf { it.isNotBlank() }?.let(builder::setUsername)
+        value.optString("credential").takeIf { it.isNotBlank() }?.let(builder::setPassword)
+        builder.createIceServer()
+    }.getOrNull()
 
     private fun createAndPublishOffer() {
         val id = callId ?: return
@@ -335,6 +358,16 @@ class AudioCallController(
 
     override fun close() {
         if (closed) return
+        val id = callId
+        if (id != null) {
+            val action = when {
+                snapshot.status == AudioCallStatus.RINGING && snapshot.direction == AudioCallDirection.OUTGOING -> "cancel"
+                snapshot.status == AudioCallStatus.RINGING && snapshot.direction == AudioCallDirection.INCOMING -> "reject"
+                snapshot.status in setOf(AudioCallStatus.CONNECTING, AudioCallStatus.CONNECTED, AudioCallStatus.RECONNECTING) -> "end"
+                else -> null
+            }
+            if (action != null) signaling.respond(id, action)
+        }
         closed = true
         releaseMedia()
         signaling.close()
