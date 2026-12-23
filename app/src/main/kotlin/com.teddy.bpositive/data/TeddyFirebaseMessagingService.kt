@@ -160,6 +160,50 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
 
+        // Incoming audio-call push is data-only and must match the signed-in account.
+        if (message.data["type"] == "audio_call") {
+            val session = SupabaseSessionManager.load(applicationContext)
+            val recipientId = message.data["recipient_id"].orEmpty()
+            val callId = message.data["call_id"].orEmpty()
+            val conversationId = message.data["conversation_id"].orEmpty()
+            if (session?.userId.isNullOrBlank() || recipientId != session?.userId ||
+                callId.isBlank() || conversationId.isBlank()) {
+                Log.w(TAG, "Dropping malformed or misaddressed audio-call push.")
+                return
+            }
+            val openCall = PendingIntent.getActivity(
+                this,
+                callId.hashCode(),
+                Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra("audio_call_id", callId)
+                    putExtra("audio_call_conversation_id", conversationId)
+                    putExtra("audio_call_incoming", true)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channelId = "audio_calls"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    android.app.NotificationChannel(
+                        channelId, "Audio calls", NotificationManager.IMPORTANCE_HIGH
+                    ).apply { description = "Incoming one-to-one audio calls" }
+                )
+            }
+            val notification = NotificationCompat.Builder(this, channelId)
+                .setSmallIcon(R.drawable.ic_stat_teddy)
+                .setContentTitle(message.data["caller_name"]?.takeIf { it.isNotBlank() } ?: "Incoming audio call")
+                .setContentText("Tap to open Teddy and answer")
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setAutoCancel(true)
+                .setContentIntent(openCall)
+                .build()
+            manager.notify(callId.hashCode(), notification)
+            return
+        }
+
         // Silent sync push: the same account read this conversation on another device.
         if (message.data["type"] == "chat_read") {
             handleChatRead(
