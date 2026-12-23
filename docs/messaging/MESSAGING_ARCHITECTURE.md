@@ -276,3 +276,10 @@ not depend on Android, Compose, OkHttp, SQLite or Supabase.
 - This isolates secondary preview work but does not remove the shared SQLite monitor, OS scheduling, network, Supabase transaction, or FCM delivery latency. Physical-device P50/P95/P99 and two-account E2E validation remain required.
 
 - The optimistic conversation-list preview now updates the in-memory StateFlow immediately without doing SQLite work on the caller (Send-button) thread. Its encrypted disk snapshot is persisted by the deferred preview executor after the fast RPC has been submitted.
+
+
+## Audio call isolation boundary (2026-12-23)
+- Audio calls use separate `audio_calls` and `audio_call_signals` tables. The call signaling migration is pending explicit production approval; existing messaging tables and message delivery pipeline are unchanged.
+- Only active direct conversations with exactly two active members are eligible. Group conversations are rejected by the call RPC.
+- Supabase stores call lifecycle and SDP/ICE signaling only; it never transports audio media.
+- Android media foundation is an audio-only WebRTC peer engine. TURN credentials must be short-lived and issued by a trusted service; no static credentials are bundled.

@@ -3344,3 +3344,12 @@ After the user says the Release has been published:
 - Added send executor queue-wait and deferred preview timing diagnostics. JobScheduler recovery, idempotency, receipt monotonicity and existing backend contracts are unchanged.
 - Android Cloud Debug Build and physical two-device latency/failure verification are required; no measured speedup is claimed.
 - The Send-button's optimistic conversation preview now updates in-memory UI state without synchronous SQLite persistence. The disk preview update is deferred until after the direct network send has been submitted; the durable encrypted message row remains the hard dependency before network dispatch.
+
+
+## 2026-12-23 — One-to-one audio call foundation
+- First audio-call scope is direct one-to-one only. Group calls, video calls and group messaging are explicitly deferred.
+- Added pure Kotlin call lifecycle state machine and unit tests in `messaging/domain/AudioCallStateMachine.kt`.
+- Prepared (not deployed) `supabase/migrations/20261223030000_audio_calls_signaling_foundation.sql`: participant-only RLS, RPC-only state/signaling writes, direct-conversation validation, per-user busy-call serialization, expiry and Realtime publication.
+- Added `messaging/media/WebRtcAudioEngine.kt` for audio-only WebRTC SDP/ICE and audio routing; added the pinned WebRTC SDK and required manifest permissions.
+- Not yet implemented: Supabase call-signaling client/Realtime subscription, phone-button wiring, incoming-call FCM, microphone foreground service, short-lived TURN credentials, and real two-device verification.
+- Do not apply the migration to production until the user explicitly approves the reviewed SQL/RLS changes. No production schema was changed by the code commit.

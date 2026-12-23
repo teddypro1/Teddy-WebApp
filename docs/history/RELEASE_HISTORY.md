@@ -196,3 +196,11 @@ Verification notes:
 - Deferred preview updates are guarded against overwriting a newer conversation preview or regressing an ACK/receipt status if the network path wins the race.
 - Added executor queue-wait and deferred-preview timing diagnostics. Device latency and two-account E2E checks remain pending.
 - Also removed synchronous conversation-summary SQLite persistence from the Send-button path: optimistic preview updates memory immediately, while the encrypted preview snapshot is written by the deferred executor after fast-send dispatch.
+
+
+## 2026-12-23 — One-to-one audio call backend and media foundation
+- Added an additive, review-pending Supabase migration for direct-chat-only call sessions and SDP/ICE signaling. Participant-only RLS, RPC-only mutations, server-derived actor identity, busy-user serialization, 45-second ringing expiry, bounded signaling payloads and validated call-state transitions are included.
+- Added an audio-only WebRTC engine foundation with SDP offer/answer, ICE candidate callbacks, mute, speaker routing, Android audio focus restoration and microphone permission enforcement.
+- Pinned the WebRTC Android SDK and declared microphone/audio/foreground-service permissions. No call UI, Supabase Realtime client adapter, incoming-call FCM delivery, foreground service implementation or TURN credential issuer is included yet.
+- The Supabase migration is committed for review but has **not** been applied to the production project. No production database, chat push pipeline, release metadata or signing configuration was changed.
+- Cloud Debug Build and physical two-device call verification are pending.
