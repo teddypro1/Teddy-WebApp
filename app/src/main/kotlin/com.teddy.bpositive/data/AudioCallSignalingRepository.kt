@@ -272,7 +272,7 @@ class AudioCallSignalingRepository(
         SupabaseSessionManager.refreshAfterUnauthorized(rejected) { result ->
             refreshing = false
             if (result.success && result.session?.userId == currentSession.userId) {
-                currentSession = result.session
+                currentSession = requireNotNull(result.session)
                 callback(true)
             } else callback(false)
         }
