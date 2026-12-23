@@ -85,6 +85,7 @@ declare
     v_low_id uuid;
     v_high_id uuid;
     v_call_id uuid;
+    v_existing_conversation_id uuid;
     v_member_count integer;
 begin
     if v_user_id is null then
@@ -108,6 +109,12 @@ begin
         raise exception 'Audio calls require an existing one-to-one conversation' using errcode = '22023';
     end if;
 
+    -- Lock the active membership rows so a concurrent leave/removal cannot race call creation.
+    perform 1 from public.conversation_members cm
+     where cm.conversation_id = p_conversation_id
+       and cm.membership_state = 'active'
+     for share;
+
     select count(*)::integer into v_member_count
     from public.conversation_members cm
     where cm.conversation_id = p_conversation_id
@@ -129,10 +136,14 @@ begin
     perform pg_advisory_xact_lock(hashtextextended(v_high_id::text, 0));
 
     -- Retrying the same client-generated call ID returns the original server row.
-    select c.id into v_call_id from public.audio_calls c
+    select c.id, c.conversation_id into v_call_id, v_existing_conversation_id
+      from public.audio_calls c
      where c.caller_id = v_user_id and c.client_call_id = p_client_call_id;
     if v_call_id is not null then
-        return v_call_id;
+        if v_existing_conversation_id = p_conversation_id then
+            return v_call_id;
+        end if;
+        raise exception 'Client call ID was already used for another conversation' using errcode = '22023';
     end if;
 
     if exists (
