@@ -264,7 +264,7 @@ private fun callHistoryBubbleShape(outgoing: Boolean) =
 fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String) {
     val outgoing = record.callerId == currentUserId
     val status = record.effectiveStatus()
-    val missed = status == "missed"
+    val missed = status == "missed" && !outgoing
     val detail = record.durationLabel() ?: when (status) {
         "missed" -> "No answer"
         "rejected" -> "Declined"
