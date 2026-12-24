@@ -92,6 +92,19 @@ class AudioCallController(
         signaling.subscribeIncomingCalls(session.userId)
     }
 
+    fun minimizeCallInterface() {
+        if (closed || callId == null) return
+        if (snapshot.status in setOf(
+                AudioCallStatus.RINGING,
+                AudioCallStatus.CONNECTING,
+                AudioCallStatus.CONNECTED,
+                AudioCallStatus.RECONNECTING
+            )
+        ) {
+            publish(visible = false)
+        }
+    }
+
     fun showActiveCallInterface() {
         if (closed || callId == null) return
         if (snapshot.status in setOf(
@@ -118,6 +131,7 @@ class AudioCallController(
                     return@onSuccess
                 }
                 callId = id
+                publish(visible = true)
                 signaling.subscribe(id)
                 // The receiver reconciles durable signals after joining, so the offer
                 // can be published immediately without an artificial ringing delay.
