@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -253,12 +254,22 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
     val iconBackground = if (outgoing) Color(0xFF242424) else Color(0xFFD7E5F3)
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val adaptiveMaxWidth = maxWidth * 0.92f
+        val fraction = when {
+            maxWidth < 600.dp -> 0.92f
+            maxWidth < 840.dp -> 0.76f
+            maxWidth < 1200.dp -> 0.63f
+            else -> 0.55f
+        }
+        val adaptiveMaxWidth = maxWidth * fraction
+
         if (outgoing) {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                // Match the normal outgoing message's top-right corner and tail.
-                Box(modifier = Modifier.widthIn(max = adaptiveMaxWidth).padding(end = 8.dp)) {
-                    Box(
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = adaptiveMaxWidth)
+                        .padding(end = 8.dp)
+                ) {
+                    Row(
                         modifier = Modifier
                             .background(
                                 background,
@@ -267,26 +278,18 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
                                     bottomStart = 18.dp, bottomEnd = 18.dp
                                 )
                             )
-                            .padding(start = 10.dp, top = 8.dp, end = 12.dp, bottom = 7.dp)
+                            .padding(start = 9.dp, top = 7.dp, end = 9.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CallHistoryIcon(missed, iconTint, iconBackground)
-                            Column(
-                                modifier = Modifier.widthIn(min = 132.dp),
-                                verticalArrangement = Arrangement.spacedBy(1.dp)
-                            ) {
-                                Text("Voice call", color = primary, fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text(detail, color = if (missed) Color(0xFFFF8B8B) else secondary,
-                                    fontSize = 12.sp, maxLines = 1)
-                                Box(Modifier.width(132.dp), contentAlignment = Alignment.CenterEnd) {
-                                    Text(timestamp, color = secondary, fontSize = 11.sp, maxLines = 1)
-                                }
-                            }
-                        }
+                        CallHistoryIcon(missed, iconTint, iconBackground)
+                        CallHistoryTextWithTimestamp(
+                            detail = detail,
+                            timestamp = timestamp,
+                            titleColor = primary,
+                            detailColor = if (missed) Color(0xFFFF8B8B) else secondary,
+                            timestampColor = secondary
+                        )
                     }
                     Canvas(
                         modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp)
@@ -312,25 +315,94 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
                             background,
                             IncomingMessageBubbleShape(tailWidth = 8.dp, tailHeight = 13.dp, hasTail = true)
                         )
-                        .padding(start = 17.dp, top = 8.dp, end = 12.dp, bottom = 7.dp),
+                        .padding(start = 17.dp, top = 7.dp, end = 9.dp, bottom = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     CallHistoryIcon(missed, iconTint, iconBackground)
-                    Column(
-                        modifier = Modifier.widthIn(min = 132.dp),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
-                        Text("Voice call", color = primary, fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(detail, color = if (missed) Color(0xFFE05252) else secondary,
-                            fontSize = 12.sp, maxLines = 1)
-                        Box(Modifier.width(132.dp), contentAlignment = Alignment.CenterEnd) {
-                            Text(timestamp, color = secondary, fontSize = 11.sp, maxLines = 1)
-                        }
-                    }
+                    CallHistoryTextWithTimestamp(
+                        detail = detail,
+                        timestamp = timestamp,
+                        titleColor = primary,
+                        detailColor = if (missed) Color(0xFFE05252) else secondary,
+                        timestampColor = secondary
+                    )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Uses the same measured last-line timestamp placement as the normal chat bubbles:
+ * the timestamp shares the detail line only when it fits; otherwise it moves to
+ * a new line, aligned to the content's trailing edge.
+ */
+@Composable
+private fun CallHistoryTextWithTimestamp(
+    detail: String,
+    timestamp: String,
+    titleColor: Color,
+    detailColor: Color,
+    timestampColor: Color
+) {
+    SubcomposeLayout { constraints ->
+        val titlePlaceable = subcompose("call-title") {
+            Text(
+                text = "Voice call",
+                color = titleColor,
+                fontSize = 15.5.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+
+        val detailPlaceable = subcompose("call-detail") {
+            Text(
+                text = detail,
+                color = detailColor,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                softWrap = false
+            )
+        }.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+
+        val timestampPlaceable = subcompose("call-timestamp") {
+            Text(
+                text = timestamp,
+                color = timestampColor,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                softWrap = false
+            )
+        }.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+
+        val gap = 4.dp.roundToPx()
+        val timestampFits = detailPlaceable.width + gap + timestampPlaceable.width <= constraints.maxWidth
+        val contentWidth = if (timestampFits) {
+            maxOf(titlePlaceable.width, detailPlaceable.width + gap + timestampPlaceable.width)
+        } else {
+            maxOf(titlePlaceable.width, detailPlaceable.width, timestampPlaceable.width)
+        }
+        val timestampX = contentWidth - timestampPlaceable.width
+        val timestampY = titlePlaceable.height + if (timestampFits) {
+            (detailPlaceable.height - timestampPlaceable.height + 2.dp.roundToPx()).coerceAtLeast(0)
+        } else {
+            detailPlaceable.height
+        }
+        val contentHeight = titlePlaceable.height + detailPlaceable.height +
+            if (timestampFits) 0 else timestampPlaceable.height
+
+        val width = contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            titlePlaceable.placeRelative(0, 0)
+            detailPlaceable.placeRelative(0, titlePlaceable.height)
+            timestampPlaceable.placeRelative(timestampX, timestampY)
         }
     }
 }
