@@ -1218,6 +1218,7 @@ fun MessagingChatScreen(
                 }
             },
             onReject = { audioCallController.rejectIncomingCall() },
+            onMinimize = { audioCallController.minimizeCallInterface() },
             onToggleMute = { audioCallController.toggleMute() },
             onToggleSpeaker = { audioCallController.toggleSpeaker() },
             onEnd = { audioCallController.endCall() }
