@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -231,9 +232,9 @@ data class AudioCallHistoryRecord(
 
 private fun callHistoryBubbleShape(outgoing: Boolean) =
     androidx.compose.foundation.shape.GenericShape { size, _ ->
-        val radius = 18.dp.toPx()
-        val tailWidth = 9.dp.toPx()
-        val tailHeight = 13.dp.toPx()
+        val radius = size.height * 0.28f
+        val tailWidth = size.height * 0.26f
+        val tailHeight = size.height * 0.22f
         if (outgoing) {
             moveTo(radius, 0f)
             lineTo(size.width - radius, 0f)
