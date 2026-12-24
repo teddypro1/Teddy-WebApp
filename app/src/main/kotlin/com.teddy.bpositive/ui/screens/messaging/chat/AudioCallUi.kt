@@ -235,7 +235,7 @@ data class AudioCallHistoryRecord(
 }
 
 @Composable
-fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String) {
+fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String, timestamp: String) {
     val outgoing = record.callerId == currentUserId
     val status = record.effectiveStatus()
     val missed = status == "missed" && !outgoing
@@ -274,15 +274,16 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             CallHistoryIcon(missed, iconTint, iconBackground)
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Column(
+                                modifier = Modifier.widthIn(min = 132.dp),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
                                 Text("Voice call", color = primary, fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(detail, color = if (missed) Color(0xFFFF8B8B) else secondary,
-                                        fontSize = 12.sp, maxLines = 1)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(record.timeLabel(), color = secondary,
-                                        fontSize = 10.sp, maxLines = 1)
+                                Text(detail, color = if (missed) Color(0xFFFF8B8B) else secondary,
+                                    fontSize = 12.sp, maxLines = 1)
+                                Box(Modifier.width(132.dp), contentAlignment = Alignment.CenterEnd) {
+                                    Text(timestamp, color = secondary, fontSize = 11.sp, maxLines = 1)
                                 }
                             }
                         }
@@ -316,15 +317,16 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     CallHistoryIcon(missed, iconTint, iconBackground)
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Column(
+                        modifier = Modifier.widthIn(min = 132.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
                         Text("Voice call", color = primary, fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(detail, color = if (missed) Color(0xFFE05252) else secondary,
-                                fontSize = 12.sp, maxLines = 1)
-                            Spacer(Modifier.width(8.dp))
-                            Text(record.timeLabel(), color = secondary,
-                                fontSize = 10.sp, maxLines = 1)
+                        Text(detail, color = if (missed) Color(0xFFE05252) else secondary,
+                            fontSize = 12.sp, maxLines = 1)
+                        Box(Modifier.width(132.dp), contentAlignment = Alignment.CenterEnd) {
+                            Text(timestamp, color = secondary, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                 }
