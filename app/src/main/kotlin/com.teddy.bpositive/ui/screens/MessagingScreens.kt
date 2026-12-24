@@ -497,6 +497,9 @@ fun MessagingChatScreen(
     var hasCompletedInitialMessageLoad by remember(session.userId, conversationId) {
         mutableStateOf(false)
     }
+    var hasCompletedInitialCallHistoryLoad by remember(session.userId, conversationId) {
+        mutableStateOf(false)
+    }
     var callUiState by remember(session.userId, conversationId) {
         mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
     }
@@ -514,13 +517,15 @@ fun MessagingChatScreen(
     }
     // Consume toolbar/back-button and Android predictive/gesture back at the chat route.
     androidx.activity.compose.BackHandler { onBack() }
+    // Load call history alongside the initial message request. The first timeline
+    // is not revealed until both sources have completed, so call rows cannot appear
+    // after the message list has already anchored its initial scroll position.
     androidx.compose.runtime.LaunchedEffect(
-        session.userId, conversationId, hasCompletedInitialMessageLoad,
-        callUiState.status, callUiState.visible
+        session.userId, conversationId, callUiState.status, callUiState.visible
     ) {
-        if (!hasCompletedInitialMessageLoad) return@LaunchedEffect
         com.teddy.bpositive.data.AudioCallHistoryRepository.load(session, conversationId) { records ->
             callHistory = records
+            hasCompletedInitialCallHistoryLoad = true
             records.firstOrNull()?.let { latestCall ->
                 com.teddy.bpositive.data.MessagingHomeRepository.applyAudioCallPreview(
                     context = context, userId = session.userId, conversationId = conversationId,
@@ -868,9 +873,11 @@ fun MessagingChatScreen(
     // Wait for the merged message + call timeline to be measured before anchoring.
     // This prevents a late call bubble from being left below the latest text message.
     androidx.compose.runtime.LaunchedEffect(
-        timelineEntries, hasCompletedInitialMessageLoad, targetMessageId, shouldAutoScrollToBottom
+        timelineEntries, hasCompletedInitialMessageLoad, hasCompletedInitialCallHistoryLoad,
+        targetMessageId, shouldAutoScrollToBottom
     ) {
-        if (!hasCompletedInitialMessageLoad || timelineEntries.isEmpty()) return@LaunchedEffect
+        if (!hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad ||
+            timelineEntries.isEmpty()) return@LaunchedEffect
 
         androidx.compose.runtime.snapshotFlow { listState.layoutInfo.totalItemsCount }
             .first { it >= timelineEntries.size }
@@ -927,7 +934,7 @@ fun MessagingChatScreen(
                 }
             )
 
-            if (isLoading && messages.isEmpty() && callHistory.isEmpty()) {
+            if (!hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -1028,7 +1035,8 @@ fun MessagingChatScreen(
                                         ) {
                                             com.teddy.bpositive.ui.screens.messaging.chat.AudioCallHistoryBubble(
                                                 record = entry.record,
-                                                currentUserId = session.userId.orEmpty()
+                                                currentUserId = session.userId.orEmpty(),
+                                                timestamp = formatMessageTimestamp(entry.record.createdAt)
                                             )
                                         }
                                     }
