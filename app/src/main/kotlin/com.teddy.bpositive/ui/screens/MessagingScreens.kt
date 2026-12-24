@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -601,7 +602,6 @@ fun MessagingChatScreen(
     val latestIncomingMessageId = messages.lastOrNull { it.senderId != session.userId }?.id
     // Track the actual newest row identity, not only list size: optimistic rows are
     // replaced by their server IDs without changing the number of visible messages.
-    val latestMessageIdentity = messages.lastOrNull()?.id
     val currentOnMessagesMarkedRead by androidx.compose.runtime.rememberUpdatedState(onMessagesMarkedRead)
 
     androidx.compose.runtime.DisposableEffect(conversationId) {
@@ -854,20 +854,34 @@ fun MessagingChatScreen(
             kotlinx.coroutines.delay(3_500L)
             isOtherTyping = false
         }    }
+    val timelineEntries = remember(messages, callHistory) {
+        (messages.mapIndexed { index, message ->
+            ChatTimelineEntry.MessageEntry(message, index)
+        } + callHistory.map { record ->
+            ChatTimelineEntry.CallEntry(record)
+        }).sortedWith(
+            compareByDescending<ChatTimelineEntry> { timelineEpochMillis(it.createdAt) }
+                .thenBy { if (it is ChatTimelineEntry.CallEntry) 0 else 1 }
+        )
+    }
+
+    // Wait for the merged message + call timeline to be measured before anchoring.
+    // This prevents a late call bubble from being left below the latest text message.
     androidx.compose.runtime.LaunchedEffect(
-        latestMessageIdentity, targetMessageId, shouldAutoScrollToBottom, callHistory
+        timelineEntries, hasCompletedInitialMessageLoad, targetMessageId, shouldAutoScrollToBottom
     ) {
-        if (messages.isEmpty()) return@LaunchedEffect
+        if (!hasCompletedInitialMessageLoad || timelineEntries.isEmpty()) return@LaunchedEffect
+
+        androidx.compose.runtime.snapshotFlow { listState.layoutInfo.totalItemsCount }
+            .first { it >= timelineEntries.size }
+
         val targetIndex = if (!targetMessageId.isNullOrBlank() && !hasScrolledToTarget) {
-            val chronologicalTargetIndex = messages.indexOfFirst {
-                it.id == targetMessageId || it.clientMessageId == targetMessageId
-            }
-            if (chronologicalTargetIndex >= 0) {
-                messages.lastIndex - chronologicalTargetIndex
-            } else {
-                -1
+            timelineEntries.indexOfFirst { entry ->
+                entry is ChatTimelineEntry.MessageEntry &&
+                    (entry.message.id == targetMessageId || entry.message.clientMessageId == targetMessageId)
             }
         } else -1
+
         when {
             targetIndex >= 0 -> {
                 listState.scrollToItem(targetIndex)
@@ -880,22 +894,11 @@ fun MessagingChatScreen(
                 hasInitialScroll = true
                 shouldAutoScrollToBottom = false
             }
-            // With reverseLayout, the newest message is item 0. A newly inserted
-            // row may shift the previously visible bottom row to index 1, so accept
-            // both 0 and 1 as "was at the bottom" after the list mutation.
             shouldAutoScrollToBottom || listState.firstVisibleItemIndex <= 1 -> {
                 listState.animateScrollToItem(0)
                 shouldAutoScrollToBottom = false
             }
         }
-    }
-
-    val timelineEntries = remember(messages, callHistory) {
-        (messages.mapIndexed { index, message ->
-            ChatTimelineEntry.MessageEntry(message, index)
-        } + callHistory.map { record ->
-            ChatTimelineEntry.CallEntry(record)
-        }).sortedByDescending { timelineEpochMillis(it.createdAt) }
     }
 
     Column(
