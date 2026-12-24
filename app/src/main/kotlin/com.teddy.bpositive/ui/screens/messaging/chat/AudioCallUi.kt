@@ -1,6 +1,7 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -178,6 +179,78 @@ fun AudioCallOverlay(
 }
 
 @Composable
+fun AudioCallConfirmationDialog(
+    displayName: String,
+    avatarUrl: String?,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = true)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFF10271E),
+            shadowElevation = 24.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier.size(76.dp).clip(CircleShape).background(Color(0xFF244638)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!avatarUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = "$displayName profile photo",
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Text(
+                            displayName.trim().firstOrNull()?.uppercase() ?: "?",
+                            color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Text("Start voice call?", color = Color.White, fontSize = 21.sp,
+                    fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(7.dp))
+                Text("Call $displayName", color = Color(0xFFB7CFC2), fontSize = 14.sp,
+                    textAlign = TextAlign.Center)
+                Spacer(Modifier.height(25.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                        Text("Cancel", color = Color(0xFFD2E3D9), fontSize = 14.sp)
+                    }
+                    Button(
+                        onClick = onConfirm,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF18A66A), contentColor = Color.White
+                        )
+                    ) {
+                        Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Call", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CallAction(label: String, color: Color, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -237,7 +310,12 @@ data class AudioCallHistoryRecord(
 }
 
 @Composable
-fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String, timestamp: String) {
+fun AudioCallHistoryBubble(
+    record: AudioCallHistoryRecord,
+    currentUserId: String,
+    timestamp: String,
+    onClick: () -> Unit = {}
+) {
     val outgoing = record.callerId == currentUserId
     val status = record.effectiveStatus()
     val missed = status == "missed" && !outgoing
@@ -269,6 +347,7 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
                     modifier = Modifier
                         .widthIn(max = adaptiveMaxWidth)
                         .padding(end = 8.dp)
+                        .clickable(onClick = onClick)
                 ) {
                     Row(
                         modifier = Modifier
@@ -316,6 +395,7 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
                             background,
                             IncomingMessageBubbleShape(tailWidth = 8.dp, tailHeight = 13.dp, hasTail = true)
                         )
+                        .clickable(onClick = onClick)
                         .padding(start = 17.dp, top = 7.dp, end = 9.dp, bottom = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
