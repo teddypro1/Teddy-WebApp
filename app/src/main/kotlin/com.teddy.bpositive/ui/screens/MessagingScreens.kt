@@ -503,6 +503,9 @@ fun MessagingChatScreen(
     var callUiState by remember(session.userId, conversationId) {
         mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
     }
+    var showCallConfirmation by remember(session.userId, conversationId) {
+        mutableStateOf(false)
+    }
     val audioCallController = remember(session.userId, conversationId, otherUserId) {
         com.teddy.bpositive.messaging.media.AudioCallController(
             context = context,
@@ -922,16 +925,7 @@ fun MessagingChatScreen(
                 isVerified = otherUserId == verifiedAdminUserId,
                 statusText = if (isOtherTyping) "Typing…" else presenceStatus,
                 onBack = onBack,
-                onVoiceCall = {
-                    if (androidx.core.content.ContextCompat.checkSelfPermission(
-                            context, android.Manifest.permission.RECORD_AUDIO
-                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                    ) {
-                        audioCallController.startOutgoingCall()
-                    } else {
-                        microphonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                    }
-                }
+                onVoiceCall = { showCallConfirmation = true }
             )
 
             if (!hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad) {
@@ -1036,7 +1030,18 @@ fun MessagingChatScreen(
                                             com.teddy.bpositive.ui.screens.messaging.chat.AudioCallHistoryBubble(
                                                 record = entry.record,
                                                 currentUserId = session.userId.orEmpty(),
-                                                timestamp = formatMessageTimestamp(entry.record.createdAt)
+                                                timestamp = formatMessageTimestamp(entry.record.createdAt),
+                                                onClick = {
+                                                    val isThisCallActive = callUiState.callId == entry.record.id &&
+                                                        callUiState.status in setOf(
+                                                            com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING,
+                                                            com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTING,
+                                                            com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTED,
+                                                            com.teddy.bpositive.messaging.domain.AudioCallStatus.RECONNECTING
+                                                        )
+                                                    if (isThisCallActive) audioCallController.showActiveCallInterface()
+                                                    else showCallConfirmation = true
+                                                }
                                             )
                                         }
                                     }
@@ -1176,6 +1181,26 @@ fun MessagingChatScreen(
                 }
             }
         )
+
+        if (showCallConfirmation) {
+            com.teddy.bpositive.ui.screens.messaging.chat.AudioCallConfirmationDialog(
+                displayName = displayName,
+                avatarUrl = avatarUrl,
+                onDismiss = { showCallConfirmation = false },
+                onConfirm = {
+                    showCallConfirmation = false
+                    if (androidx.core.content.ContextCompat.checkSelfPermission(
+                            context, android.Manifest.permission.RECORD_AUDIO
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        audioCallController.startOutgoingCall()
+                    } else {
+                        acceptAfterMicrophonePermission = false
+                        microphonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+            )
+        }
 
         com.teddy.bpositive.ui.screens.messaging.chat.AudioCallOverlay(
             displayName = displayName,
