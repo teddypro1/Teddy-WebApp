@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CallMade
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallMissed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
@@ -195,7 +195,7 @@ fun ConversationListItem(
                 val isCallPreview = messagePreview == "__TEDDY_VOICE_CALL__" || messagePreview == "__TEDDY_MISSED_VOICE_CALL__"
                 if (isCallPreview) {
                     val missedCall = messagePreview == "__TEDDY_MISSED_VOICE_CALL__"
-                    Icon(imageVector = if (missedCall) Icons.Filled.CallMissed else Icons.Filled.CallMade,
+                    Icon(imageVector = if (missedCall) Icons.Filled.CallMissed else Icons.Filled.Call,
                         contentDescription = null,
                         tint = if (missedCall) Color(0xFFE05252) else ConversationSecondaryText,
                         modifier = Modifier.padding(end = 4.dp).size(16.dp))
