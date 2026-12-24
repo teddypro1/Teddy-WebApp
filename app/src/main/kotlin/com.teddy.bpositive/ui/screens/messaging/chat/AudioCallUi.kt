@@ -60,6 +60,7 @@ fun AudioCallOverlay(
     state: AudioCallController.UiState,
     onAccept: () -> Unit,
     onReject: () -> Unit,
+    onMinimize: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleSpeaker: () -> Unit,
     onEnd: () -> Unit
@@ -83,7 +84,7 @@ fun AudioCallOverlay(
     )
 
     Dialog(
-        onDismissRequest = onEnd,
+        onDismissRequest = onMinimize,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnClickOutside = false,
@@ -109,6 +110,12 @@ fun AudioCallOverlay(
                         Text("TEDDY", color = Color(0xFF6EE7B7), fontSize = 13.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                         Spacer(Modifier.weight(1f))
+                        TextButton(
+                            onClick = onMinimize,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Text("Minimize", color = Color(0xFFA7C4B4), fontSize = 12.sp)
+                        }
                         Text("AUDIO CALL", color = Color(0xFFA7C4B4), fontSize = 11.sp,
                             letterSpacing = 1.5.sp)
                     }
