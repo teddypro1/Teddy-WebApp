@@ -65,12 +65,9 @@ fun AudioCallOverlay(
         state.status == AudioCallStatus.CONNECTED -> "Connected"
         else -> state.message.ifBlank { "Audio call" }
     }
-    val clock = if (ringing) {
-        val seconds = state.ringingSecondsRemaining.coerceIn(0, 45)
-        String.format(Locale.US, "00:%02d", seconds)
-    } else {
-        String.format(Locale.US, "%02d:%02d", state.elapsedSeconds / 60, state.elapsedSeconds % 60)
-    }
+    val clock = String.format(
+        Locale.US, "%02d:%02d", state.elapsedSeconds / 60, state.elapsedSeconds % 60
+    )
 
     Dialog(
         onDismissRequest = onEnd,
@@ -125,9 +122,11 @@ fun AudioCallOverlay(
                         fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(10.dp))
                     Text(status, color = Color(0xFF9ED9BA), fontSize = 15.sp)
-                    Spacer(Modifier.height(12.dp))
-                    Text(clock, color = Color.White, fontSize = 21.sp,
-                        fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
+                    if (connected) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(clock, color = Color.White, fontSize = 21.sp,
+                            fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
+                    }
                     if (state.message.isNotBlank() && state.message != status && !ringing && !connected) {
                         Spacer(Modifier.height(8.dp))
                         Text(state.message, color = Color(0xFFFDE68A), fontSize = 12.sp,
@@ -226,53 +225,55 @@ data class AudioCallHistoryRecord(
 }
 
 @Composable
-fun AudioCallHistoryStrip(records: List<AudioCallHistoryRecord>, currentUserId: String) {
-    if (records.isEmpty()) return
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String) {
+    val outgoing = record.callerId == currentUserId
+    val effectiveStatus = record.effectiveStatus()
+    val missed = effectiveStatus == "missed" || (!outgoing && effectiveStatus == "rejected")
+    val title = when {
+        effectiveStatus == "missed" -> "Missed voice call"
+        effectiveStatus == "rejected" && outgoing -> "Call declined"
+        effectiveStatus == "rejected" -> "Declined voice call"
+        effectiveStatus == "cancelled" -> "Cancelled voice call"
+        effectiveStatus == "failed" -> "Voice call failed"
+        outgoing -> "Outgoing voice call"
+        else -> "Incoming voice call"
+    }
+    val detail = record.durationLabel()?.let { "Duration $it" } ?: when (effectiveStatus) {
+        "connected", "connecting", "reconnecting" -> "Call in progress"
+        "ended" -> "Call ended"
+        else -> record.timeLabel()
+    }
+    Surface(
+        shape = RoundedCornerShape(
+            topStart = 16.dp, topEnd = 16.dp,
+            bottomEnd = if (outgoing) 5.dp else 16.dp,
+            bottomStart = if (outgoing) 16.dp else 5.dp
+        ),
+        color = if (outgoing) Color(0xFFE2F6E9) else Color(0xFFF0F2F3)
     ) {
-        Text("Recent calls", color = Color(0xFF557365), fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
-        records.take(3).forEach { record ->
-            val outgoing = record.callerId == currentUserId
-            val effectiveStatus = record.effectiveStatus()
-            val missed = effectiveStatus == "missed" || (!outgoing && effectiveStatus == "rejected")
-            val title = when {
-                effectiveStatus == "missed" -> "Missed call"
-                effectiveStatus == "rejected" && outgoing -> "Call declined"
-                effectiveStatus == "rejected" -> "Declined call"
-                effectiveStatus == "cancelled" -> "Cancelled call"
-                effectiveStatus == "failed" -> "Call failed"
-                outgoing -> "Outgoing call"
-                else -> "Incoming call"
-            }
-            val detail = record.durationLabel()?.let { "Duration $it" } ?: when (effectiveStatus) {
-                "connected", "connecting", "reconnecting" -> "Call in progress"
-                "ended" -> "Call ended"
-                else -> title
-            }
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFFF2F8F4)
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(36.dp).clip(CircleShape)
+                    .background(if (missed) Color(0xFFFCE7E7) else Color(0xFFD6EBDD)),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(if (missed) "↙" else if (outgoing) "↗" else "↙",
-                        color = if (missed) Color(0xFFCC4242) else Color(0xFF13865A),
-                        fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(title, color = Color(0xFF17251D), fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold)
-                        Text(detail, color = Color(0xFF60766A), fontSize = 11.sp)
-                    }
-                    Text(record.timeLabel(), color = Color(0xFF60766A), fontSize = 11.sp)
-                }
+                Text(
+                    if (missed) "↙" else if (outgoing) "↗" else "↙",
+                    color = if (missed) Color(0xFFC43D3D) else Color(0xFF13865A),
+                    fontSize = 19.sp, fontWeight = FontWeight.Bold
+                )
             }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = if (missed) Color(0xFFB42323) else Color(0xFF17251D),
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(detail, color = Color(0xFF60766A), fontSize = 11.sp)
+            }
+            Spacer(Modifier.size(2.dp))
+            Text(record.timeLabel(), color = Color(0xFF718078), fontSize = 10.sp)
         }
     }
 }
