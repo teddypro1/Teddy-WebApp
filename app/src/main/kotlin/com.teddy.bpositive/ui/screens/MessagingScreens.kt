@@ -520,6 +520,13 @@ fun MessagingChatScreen(
         if (!hasCompletedInitialMessageLoad) return@LaunchedEffect
         com.teddy.bpositive.data.AudioCallHistoryRepository.load(session, conversationId) { records ->
             callHistory = records
+            records.firstOrNull()?.let { latestCall ->
+                com.teddy.bpositive.data.MessagingHomeRepository.applyAudioCallPreview(
+                    context = context, userId = session.userId, conversationId = conversationId,
+                    callerId = latestCall.callerId, calleeId = latestCall.calleeId,
+                    status = latestCall.effectiveStatus(), createdAt = latestCall.createdAt
+                )
+            }
         }
     }
     var acceptAfterMicrophonePermission by remember(session.userId, conversationId) { mutableStateOf(false) }
