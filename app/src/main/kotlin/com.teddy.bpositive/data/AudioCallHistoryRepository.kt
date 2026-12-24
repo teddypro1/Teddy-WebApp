@@ -50,6 +50,11 @@ object AudioCallHistoryRepository {
                         ?: run { callback(emptyList()); return }
                     val records = (0 until rows.length()).mapNotNull { index ->
                         val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                        // Active calls belong in the full-screen call UI, not the historical timeline.
+                        val status = row.optString("status")
+                        if (status in setOf("ringing", "connecting", "connected", "reconnecting")) {
+                            return@mapNotNull null
+                        }
                         runCatching {
                             AudioCallHistoryRecord(
                                 id = row.getString("id"),

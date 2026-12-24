@@ -228,7 +228,6 @@ data class AudioCallHistoryRecord(
 fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String) {
     val outgoing = record.callerId == currentUserId
     val effectiveStatus = record.effectiveStatus()
-    val missed = effectiveStatus == "missed" || (!outgoing && effectiveStatus == "rejected")
     val title = when {
         effectiveStatus == "missed" -> "Missed voice call"
         effectiveStatus == "rejected" && outgoing -> "Call declined"
@@ -238,42 +237,26 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
         outgoing -> "Outgoing voice call"
         else -> "Incoming voice call"
     }
-    val detail = record.durationLabel()?.let { "Duration $it" } ?: when (effectiveStatus) {
-        "connected", "connecting", "reconnecting" -> "Call in progress"
-        "ended" -> "Call ended"
-        else -> record.timeLabel()
+    val detail = record.durationLabel() ?: when (effectiveStatus) {
+        "missed" -> "No answer"
+        "rejected" -> "Declined"
+        "cancelled" -> "Cancelled"
+        "failed" -> "Could not connect"
+        else -> "Call ended"
     }
-    Surface(
-        shape = RoundedCornerShape(
-            topStart = 16.dp, topEnd = 16.dp,
-            bottomEnd = if (outgoing) 5.dp else 16.dp,
-            bottomStart = if (outgoing) 16.dp else 5.dp
-        ),
-        color = if (outgoing) Color(0xFFE2F6E9) else Color(0xFFF0F2F3)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(CircleShape)
-                    .background(if (missed) Color(0xFFFCE7E7) else Color(0xFFD6EBDD)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    if (missed) "↙" else if (outgoing) "↗" else "↙",
-                    color = if (missed) Color(0xFFC43D3D) else Color(0xFF13865A),
-                    fontSize = 19.sp, fontWeight = FontWeight.Bold
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, color = if (missed) Color(0xFFB42323) else Color(0xFF17251D),
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(detail, color = Color(0xFF60766A), fontSize = 11.sp)
-            }
-            Spacer(Modifier.size(2.dp))
-            Text(record.timeLabel(), color = Color(0xFF718078), fontSize = 10.sp)
-        }
+    val bubbleText = "$title · $detail"
+    if (outgoing) {
+        OutgoingMessageBubble(
+            message = bubbleText,
+            timestamp = record.timeLabel(),
+            showTail = false,
+            deliveryStatus = null
+        )
+    } else {
+        IncomingMessageBubble(
+            message = bubbleText,
+            timestamp = record.timeLabel(),
+            showTail = false
+        )
     }
 }

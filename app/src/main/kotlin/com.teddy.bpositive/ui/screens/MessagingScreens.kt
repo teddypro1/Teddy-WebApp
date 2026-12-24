@@ -493,6 +493,9 @@ fun MessagingChatScreen(
     var callHistory by remember(session.userId, conversationId) {
         mutableStateOf<List<com.teddy.bpositive.ui.screens.messaging.chat.AudioCallHistoryRecord>>(emptyList())
     }
+    var hasCompletedInitialMessageLoad by remember(session.userId, conversationId) {
+        mutableStateOf(false)
+    }
     var callUiState by remember(session.userId, conversationId) {
         mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
     }
@@ -508,7 +511,13 @@ fun MessagingChatScreen(
         audioCallController.startListening()
         onDispose { audioCallController.close() }
     }
-    androidx.compose.runtime.LaunchedEffect(session.userId, conversationId, callUiState.status, callUiState.visible) {
+    // Consume toolbar/back-button and Android predictive/gesture back at the chat route.
+    androidx.activity.compose.BackHandler { onBack() }
+    androidx.compose.runtime.LaunchedEffect(
+        session.userId, conversationId, hasCompletedInitialMessageLoad,
+        callUiState.status, callUiState.visible
+    ) {
+        if (!hasCompletedInitialMessageLoad) return@LaunchedEffect
         com.teddy.bpositive.data.AudioCallHistoryRepository.load(session, conversationId) { records ->
             callHistory = records
         }
@@ -648,6 +657,7 @@ fun MessagingChatScreen(
             } else status = result.message
             isLoading = false
             isRefreshingMessages = false
+            hasCompletedInitialMessageLoad = true
             if (refreshRequestedWhileLoading) {
                 refreshRequestedWhileLoading = false
                 refreshMessages()

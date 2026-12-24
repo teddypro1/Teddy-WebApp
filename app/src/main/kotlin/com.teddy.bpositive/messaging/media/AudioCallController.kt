@@ -55,6 +55,9 @@ class AudioCallController(
     private val pendingCandidates = mutableListOf<IceCandidate>()
     private val pendingLocalCandidates = mutableListOf<IceCandidate>()
     private var pendingOffer: String? = null
+    @Volatile private var prefetchedIceServers: List<JSONObject>? = null
+    @Volatile private var iceServerFetchInFlight = false
+    private val pendingMediaReadyCallbacks = mutableListOf<() -> Unit>()
     private var closed = false
     private var ringDeadlineElapsedMs: Long? = null
     private var connectedAtElapsedMs: Long? = null
@@ -189,6 +192,8 @@ class AudioCallController(
             snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.IncomingReceived)
             publish(snapshot = snapshot, visible = true, message = "Incoming audio call")
             scheduleRingTimeout(remainingMs)
+            // Fetch relay credentials while ringing; microphone capture remains gated by Accept.
+            prefetchIceServers()
             signaling.subscribe(call.id)
             return
         }
@@ -257,16 +262,44 @@ class AudioCallController(
         }
     }
 
+    private fun prefetchIceServers() {
+        if (closed || prefetchedIceServers != null || iceServerFetchInFlight) return
+        iceServerFetchInFlight = true
+        signaling.fetchIceServers { result ->
+            iceServerFetchInFlight = false
+            if (!closed) {
+                prefetchedIceServers = result.getOrNull()
+                val callbacks = synchronized(pendingMediaReadyCallbacks) {
+                    pendingMediaReadyCallbacks.toList().also { pendingMediaReadyCallbacks.clear() }
+                }
+                callbacks.forEach { callback ->
+                    if (!closed) initializeMediaEngine(prefetchedIceServers.orEmpty(), callback)
+                }
+            }
+        }
+    }
+
     private fun createMediaEngine(onReady: () -> Unit = {}) {
         if (engine != null) { onReady(); return }
+        prefetchedIceServers?.let { initializeMediaEngine(it, onReady); return }
+        if (iceServerFetchInFlight) {
+            synchronized(pendingMediaReadyCallbacks) { pendingMediaReadyCallbacks.add(onReady) }
+            return
+        }
         signaling.fetchIceServers { result ->
             if (closed || engine != null) return@fetchIceServers
-            val configuredServers = result.getOrNull().orEmpty().mapNotNull(::parseIceServer)
-            val iceServers = configuredServers.ifEmpty {
-                listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
-            }
-            try {
-                engine = WebRtcAudioEngine(appContext, iceServers, object : WebRtcAudioEngine.Listener {
+            initializeMediaEngine(result.getOrNull().orEmpty(), onReady)
+        }
+    }
+
+    private fun initializeMediaEngine(serverValues: List<JSONObject>, onReady: () -> Unit) {
+        if (closed || engine != null) return
+        val configuredServers = serverValues.mapNotNull(::parseIceServer)
+        val iceServers = configuredServers.ifEmpty {
+            listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+        }
+        try {
+            engine = WebRtcAudioEngine(appContext, iceServers, object : WebRtcAudioEngine.Listener {
                 override fun onLocalIceCandidate(candidate: IceCandidate) {
                     if (snapshot.status == AudioCallStatus.RINGING) {
                         synchronized(pendingLocalCandidates) { pendingLocalCandidates.add(candidate) }
@@ -284,23 +317,23 @@ class AudioCallController(
                             publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.NetworkLost),
                                 visible = true, message = "Reconnecting…")
                         }
-                        PeerConnection.PeerConnectionState.FAILED -> fail("Connection failed. Check your network and try again.")
+                        PeerConnection.PeerConnectionState.FAILED ->
+                            fail("Connection failed. Check your network and try again.")
                         PeerConnection.PeerConnectionState.CLOSED -> Unit
                         else -> Unit
                     }
                 }
             })
-                val serviceIntent = Intent(appContext, AudioCallForegroundService::class.java)
-                    .putExtra(AudioCallForegroundService.EXTRA_CALL_ID, callId)
-                    .putExtra(AudioCallForegroundService.EXTRA_CONVERSATION_ID, conversationId)
-                appContext.startForegroundService(serviceIntent)
-                if (configuredServers.isEmpty()) {
-                    publish(message = "TURN is not configured; this call may not connect on restrictive networks.")
-                }
-                main.post { if (!closed) onReady() }
-            } catch (error: Throwable) {
-                fail(error.message ?: "Could not start the microphone.")
+            val serviceIntent = Intent(appContext, AudioCallForegroundService::class.java)
+                .putExtra(AudioCallForegroundService.EXTRA_CALL_ID, callId)
+                .putExtra(AudioCallForegroundService.EXTRA_CONVERSATION_ID, conversationId)
+            appContext.startForegroundService(serviceIntent)
+            if (configuredServers.isEmpty()) {
+                publish(message = "TURN is not configured; this call may not connect on restrictive networks.")
             }
+            main.post { if (!closed) onReady() }
+        } catch (error: Throwable) {
+            fail(error.message ?: "Could not start the microphone.")
         }
     }
 
@@ -414,6 +447,9 @@ class AudioCallController(
         pendingOffer = null
         synchronized(pendingCandidates) { pendingCandidates.clear() }
         synchronized(pendingLocalCandidates) { pendingLocalCandidates.clear() }
+        synchronized(pendingMediaReadyCallbacks) { pendingMediaReadyCallbacks.clear() }
+        prefetchedIceServers = null
+        iceServerFetchInFlight = false
     }
 
     private fun publish(
@@ -446,8 +482,8 @@ class AudioCallController(
         closed = true
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
-        releaseMedia()
-        signaling.close()
+        runCatching { releaseMedia() }
+        runCatching { signaling.close() }
     }
 
     companion object { private const val TAG = "TeddyAudioCall" }
