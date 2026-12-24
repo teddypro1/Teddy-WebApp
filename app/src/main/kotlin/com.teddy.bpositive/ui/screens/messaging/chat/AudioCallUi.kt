@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -353,6 +354,7 @@ private fun CallHistoryTextWithTimestamp(
                 color = titleColor,
                 fontSize = 15.5.sp,
                 lineHeight = 20.sp,
+                fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false
@@ -365,6 +367,7 @@ private fun CallHistoryTextWithTimestamp(
                 color = detailColor,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
+                fontFamily = FontFamily.SansSerif,
                 maxLines = 1,
                 softWrap = false
             )
@@ -400,8 +403,10 @@ private fun CallHistoryTextWithTimestamp(
         val width = contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
         layout(width, height) {
-            titlePlaceable.placeRelative(0, 0)
-            detailPlaceable.placeRelative(0, titlePlaceable.height)
+            // Lift only the call title and status; keep timestamp coordinates unchanged.
+            val textLift = 1.dp.roundToPx()
+            titlePlaceable.placeRelative(0, -textLift)
+            detailPlaceable.placeRelative(0, titlePlaceable.height - textLift)
             timestampPlaceable.placeRelative(timestampX, timestampY)
         }
     }
