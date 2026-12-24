@@ -37,7 +37,8 @@ class AudioCallController(
         val muted: Boolean = false,
         val speaker: Boolean = false,
         val message: String = "",
-        val elapsedSeconds: Long = 0L
+        val elapsedSeconds: Long = 0L,
+        val callId: String? = null
     )
 
     fun interface Listener {
@@ -89,6 +90,19 @@ class AudioCallController(
     fun startListening() {
         if (closed || session.userId.isNullOrBlank()) return
         signaling.subscribeIncomingCalls(session.userId)
+    }
+
+    fun showActiveCallInterface() {
+        if (closed || callId == null) return
+        if (snapshot.status in setOf(
+                AudioCallStatus.RINGING,
+                AudioCallStatus.CONNECTING,
+                AudioCallStatus.CONNECTED,
+                AudioCallStatus.RECONNECTING
+            )
+        ) {
+            publish(visible = true)
+        }
     }
 
     fun startOutgoingCall() {
@@ -462,7 +476,7 @@ class AudioCallController(
     ) {
         this.snapshot = snapshot
         val next = UiState(visible, snapshot.direction, snapshot.status, muted, speaker, message,
-            elapsedSeconds)
+            elapsedSeconds, callId)
         uiState = next
         main.post { if (!closed) listener.onStateChanged(next) }
     }
