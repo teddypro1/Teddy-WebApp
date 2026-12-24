@@ -278,7 +278,7 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
                                     bottomStart = 18.dp, bottomEnd = 18.dp
                                 )
                             )
-                            .padding(start = 9.dp, top = 7.dp, end = 9.dp, bottom = 7.dp),
+                            .padding(start = 9.dp, top = 9.dp, end = 9.dp, bottom = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -315,7 +315,7 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
                             background,
                             IncomingMessageBubbleShape(tailWidth = 8.dp, tailHeight = 13.dp, hasTail = true)
                         )
-                        .padding(start = 17.dp, top = 7.dp, end = 9.dp, bottom = 7.dp),
+                        .padding(start = 17.dp, top = 9.dp, end = 9.dp, bottom = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -334,9 +334,8 @@ fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String
 }
 
 /**
- * Uses the same measured last-line timestamp placement as the normal chat bubbles:
- * the timestamp shares the detail line only when it fits; otherwise it moves to
- * a new line, aligned to the content's trailing edge.
+ * Keeps the timestamp aligned to the content's trailing edge on its own lower
+ * line, leaving clear separation from call statuses such as "Cancelled".
  */
 @Composable
 private fun CallHistoryTextWithTimestamp(
@@ -381,21 +380,12 @@ private fun CallHistoryTextWithTimestamp(
             )
         }.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
 
-        val gap = 4.dp.roundToPx()
-        val timestampFits = detailPlaceable.width + gap + timestampPlaceable.width <= constraints.maxWidth
-        val contentWidth = if (timestampFits) {
-            maxOf(titlePlaceable.width, detailPlaceable.width + gap + timestampPlaceable.width)
-        } else {
-            maxOf(titlePlaceable.width, detailPlaceable.width, timestampPlaceable.width)
-        }
+        // Keep timestamp trailing-aligned, but on its own lower line so it
+        // cannot visually merge with statuses such as "Cancelled".
+        val contentWidth = maxOf(titlePlaceable.width, detailPlaceable.width, timestampPlaceable.width)
         val timestampX = contentWidth - timestampPlaceable.width
-        val timestampY = titlePlaceable.height + if (timestampFits) {
-            (detailPlaceable.height - timestampPlaceable.height + 2.dp.roundToPx()).coerceAtLeast(0)
-        } else {
-            detailPlaceable.height
-        }
-        val contentHeight = titlePlaceable.height + detailPlaceable.height +
-            if (timestampFits) 0 else timestampPlaceable.height
+        val timestampY = titlePlaceable.height + detailPlaceable.height + 1.dp.roundToPx()
+        val contentHeight = timestampY + timestampPlaceable.height
 
         val width = contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
