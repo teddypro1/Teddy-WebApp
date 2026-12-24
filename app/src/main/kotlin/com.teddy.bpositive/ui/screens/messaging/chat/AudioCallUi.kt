@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CallMade
+import androidx.compose.material.icons.filled.CallReceived
+import androidx.compose.material.icons.filled.CallMissed
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -224,39 +229,71 @@ data class AudioCallHistoryRecord(
     }.getOrDefault("Call")
 }
 
+private fun callHistoryBubbleShape(outgoing: Boolean) =
+    androidx.compose.foundation.shape.GenericShape { size, _ ->
+        val radius = 18.dp.toPx()
+        val tailWidth = 9.dp.toPx()
+        val tailHeight = 13.dp.toPx()
+        if (outgoing) {
+            moveTo(radius, 0f)
+            lineTo(size.width - radius, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width - tailWidth * 0.25f, tailHeight)
+            lineTo(size.width - tailWidth * 0.25f, size.height - radius)
+            quadraticTo(size.width - tailWidth * 0.25f, size.height, size.width - tailWidth * 0.25f - radius, size.height)
+            lineTo(radius, size.height)
+            quadraticTo(0f, size.height, 0f, size.height - radius)
+            lineTo(0f, radius)
+            quadraticTo(0f, 0f, radius, 0f)
+        } else {
+            moveTo(radius + tailWidth * 0.25f, 0f)
+            lineTo(size.width - radius, 0f)
+            quadraticTo(size.width, 0f, size.width, radius)
+            lineTo(size.width, size.height - radius)
+            quadraticTo(size.width, size.height, size.width - radius, size.height)
+            lineTo(radius, size.height)
+            quadraticTo(0f, size.height, 0f, size.height - radius)
+            lineTo(0f, tailHeight)
+            lineTo(tailWidth, 0f)
+        }
+        close()
+    }
+
 @Composable
 fun AudioCallHistoryBubble(record: AudioCallHistoryRecord, currentUserId: String) {
     val outgoing = record.callerId == currentUserId
-    val effectiveStatus = record.effectiveStatus()
-    val title = when {
-        effectiveStatus == "missed" -> "Missed voice call"
-        effectiveStatus == "rejected" && outgoing -> "Call declined"
-        effectiveStatus == "rejected" -> "Declined voice call"
-        effectiveStatus == "cancelled" -> "Cancelled voice call"
-        effectiveStatus == "failed" -> "Voice call failed"
-        outgoing -> "Outgoing voice call"
-        else -> "Incoming voice call"
-    }
-    val detail = record.durationLabel() ?: when (effectiveStatus) {
+    val status = record.effectiveStatus()
+    val missed = status == "missed"
+    val detail = record.durationLabel() ?: when (status) {
         "missed" -> "No answer"
         "rejected" -> "Declined"
         "cancelled" -> "Cancelled"
         "failed" -> "Could not connect"
-        else -> "Call ended"
+        else -> "No answer"
     }
-    val bubbleText = "$title · $detail"
-    if (outgoing) {
-        OutgoingMessageBubble(
-            message = bubbleText,
-            timestamp = record.timeLabel(),
-            showTail = false,
-            deliveryStatus = null
-        )
-    } else {
-        IncomingMessageBubble(
-            message = bubbleText,
-            timestamp = record.timeLabel(),
-            showTail = false
-        )
+    val background = if (outgoing) Color(0xFF333333) else Color(0xFFEAF3FF)
+    val primary = if (outgoing) Color.White else Color(0xFF182638)
+    val secondary = if (outgoing) Color(0xFFB3B3B3) else Color(0xFF71859B)
+    val iconTint = if (missed) Color(0xFFE05252) else if (outgoing) Color(0xFFE5E7EB) else Color(0xFF52677C)
+    Surface(shape = callHistoryBubbleShape(outgoing), color = background,
+        modifier = Modifier.widthIn(min = 166.dp, max = 270.dp)) {
+        Row(modifier = Modifier.padding(start = 11.dp, end = 13.dp, top = 9.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(modifier = Modifier.size(34.dp).clip(CircleShape)
+                .background(if (outgoing) Color(0xFF242424) else Color(0xFFD7E5F3)),
+                contentAlignment = Alignment.Center) {
+                Icon(imageVector = when {
+                    missed -> Icons.Filled.CallMissed
+                    outgoing -> Icons.Filled.CallMade
+                    else -> Icons.Filled.CallReceived
+                }, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Voice call", color = primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(detail, color = secondary, fontSize = 12.sp, lineHeight = 16.sp)
+            }
+            Text(record.timeLabel(), color = secondary, fontSize = 10.sp, maxLines = 1)
+        }
     }
 }
