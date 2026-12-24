@@ -250,6 +250,43 @@ object MessagingHomeRepository {
         }
     }
 
+    /** Publishes the newest terminal call into the existing chat-list preview cache. */
+    @Synchronized
+    fun applyAudioCallPreview(context: Context, userId: String?, conversationId: String,
+        callerId: String, calleeId: String, status: String, createdAt: String) {
+        if (userId.isNullOrBlank() || conversationId.isBlank() || callerId.isBlank() ||
+            calleeId.isBlank() || createdAt.isBlank()) return
+        val state = conversationStates[userId] ?: return
+        val rows = state.value ?: return
+        val index = rows.indexOfFirst { it.conversationId == conversationId }
+        if (index < 0) return
+        val previous = rows[index]
+        val previousTime = parseConversationTimestamp(previous.lastMessageAt)
+        val callTime = parseConversationTimestamp(createdAt)
+        if (previousTime != null && callTime != null && previousTime.isAfter(callTime)) return
+        val missedForRecipient = status == "missed" && userId == calleeId
+        val updated = previous.copy(
+            lastMessageBody = if (missedForRecipient) "__TEDDY_MISSED_VOICE_CALL__" else "__TEDDY_VOICE_CALL__",
+            lastMessageSenderId = callerId, lastMessageAt = createdAt, lastMessageId = null,
+            lastMessageClientMessageId = null, lastMessageRecipientCount = 0,
+            lastMessageDeliveredCount = 0, lastMessageReadCount = 0, lastMessageStatus = null
+        )
+        val next = rows.toMutableList().also { it[index] = updated }.sortedWith { left, right ->
+            val lt = parseConversationTimestamp(left.lastMessageAt)
+            val rt = parseConversationTimestamp(right.lastMessageAt)
+            when {
+                lt != null && rt != null -> rt.compareTo(lt)
+                lt != null -> -1
+                rt != null -> 1
+                else -> 0
+            }
+        }
+        conversationLoadGeneration[userId] = (conversationLoadGeneration[userId] ?: 0L) + 1L
+        state.value = next
+        runCatching { MessagingLocalStore.saveConversations(context.applicationContext, userId, next) }
+            .onFailure { Log.w("TeddyMessagingCache", "Could not persist audio-call preview.", it) }
+    }
+
     fun applyRealtimeMessagePreview(context: Context, userId: String?, record: JSONObject) {
         applyMessagePreview(
             context = context,
