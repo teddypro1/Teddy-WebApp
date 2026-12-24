@@ -127,6 +127,27 @@ private fun formatMessageDateSeparator(rawTimestamp: String): String {
     }
 }
 
+private sealed interface ChatTimelineEntry {
+    val createdAt: String
+
+    data class MessageEntry(
+        val message: com.teddy.bpositive.data.MessagingRepository.Message,
+        val chronologicalIndex: Int
+    ) : ChatTimelineEntry {
+        override val createdAt: String get() = message.createdAt
+    }
+
+    data class CallEntry(
+        val record: com.teddy.bpositive.ui.screens.messaging.chat.AudioCallHistoryRecord
+    ) : ChatTimelineEntry {
+        override val createdAt: String get() = record.createdAt
+    }
+}
+
+private fun timelineEpochMillis(value: String): Long =
+    runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
+        ?: runCatching { OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrDefault(0L)
+
 @Composable
 fun MessagingHomeScreen(
     context: android.content.Context,
@@ -817,7 +838,7 @@ fun MessagingChatScreen(
             isOtherTyping = false
         }    }
     androidx.compose.runtime.LaunchedEffect(
-        latestMessageIdentity, targetMessageId, shouldAutoScrollToBottom
+        latestMessageIdentity, targetMessageId, shouldAutoScrollToBottom, callHistory
     ) {
         if (messages.isEmpty()) return@LaunchedEffect
         val targetIndex = if (!targetMessageId.isNullOrBlank() && !hasScrolledToTarget) {
@@ -852,6 +873,14 @@ fun MessagingChatScreen(
         }
     }
 
+    val timelineEntries = remember(messages, callHistory) {
+        (messages.mapIndexed { index, message ->
+            ChatTimelineEntry.MessageEntry(message, index)
+        } + callHistory.map { record ->
+            ChatTimelineEntry.CallEntry(record)
+        }).sortedByDescending { timelineEpochMillis(it.createdAt) }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize()
             .background(Color.White)
@@ -878,16 +907,11 @@ fun MessagingChatScreen(
                 }
             )
 
-            com.teddy.bpositive.ui.screens.messaging.chat.AudioCallHistoryStrip(
-                records = callHistory,
-                currentUserId = session.userId.orEmpty()
-            )
-
-            if (isLoading && messages.isEmpty()) {
+            if (isLoading && messages.isEmpty() && callHistory.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-            } else if (messages.isEmpty()) {
+            } else if (messages.isEmpty() && callHistory.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
                         if (status.isNotBlank()) status else "No messages yet. Say hello!",
@@ -905,68 +929,88 @@ fun MessagingChatScreen(
                         verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         itemsIndexed(
-                            items = reversedMessages,
-                            key = { _, message -> message.id },
-                            contentType = { _, message ->
-                                if (message.senderId == session.userId) "outgoing-message" else "incoming-message"
+                            items = timelineEntries,
+                            key = { _, entry ->
+                                when (entry) {
+                                    is ChatTimelineEntry.MessageEntry -> entry.message.id
+                                    is ChatTimelineEntry.CallEntry -> "call-${entry.record.id}"
+                                }
+                            },
+                            contentType = { _, entry ->
+                                when (entry) {
+                                    is ChatTimelineEntry.MessageEntry ->
+                                        if (entry.message.senderId == session.userId) "outgoing-message" else "incoming-message"
+                                    is ChatTimelineEntry.CallEntry -> "audio-call-bubble"
+                                }
                             }
-                        ) { index, message ->
-                            val mine = message.senderId == session.userId
-                            val chronologicalIndex = messages.lastIndex - index
-                            val showTail = chronologicalIndex == 0 ||
-                                messages[chronologicalIndex - 1].senderId != message.senderId
-                            val groupTopSpacing = if (showTail) 8.dp else 3.dp
-                            val olderMessage = messages.getOrNull(chronologicalIndex - 1)
-                            // Timestamp parsing/formatting is stable per message; remember it
-                            // so ordinary scroll recompositions do not repeat date work.
-                            val currentMessageDate = remember(message.id, message.createdAt) {
-                                parseMessageLocalDate(message.createdAt)
+                        ) { index, entry ->
+                            val olderEntry = timelineEntries.getOrNull(index + 1)
+                            val currentDate = remember(entry.createdAt) {
+                                parseMessageLocalDate(entry.createdAt)
                             }
-                            val currentMessageTime = remember(message.id, message.createdAt) {
-                                formatMessageTimestamp(message.createdAt)
+                            val olderDate = remember(olderEntry?.createdAt) {
+                                olderEntry?.let { parseMessageLocalDate(it.createdAt) }
                             }
-                            val currentDateLabel = remember(message.id, message.createdAt) {
-                                formatMessageDateSeparator(message.createdAt)
+                            val showDateSeparator = olderEntry == null || currentDate != olderDate
+                            val dateLabel = remember(entry.createdAt) {
+                                formatMessageDateSeparator(entry.createdAt)
                             }
-                            val olderMessageDate = remember(olderMessage?.id, olderMessage?.createdAt) {
-                                olderMessage?.let { parseMessageLocalDate(it.createdAt) }
-                            }
-                            val showDateSeparator = olderMessage == null ||
-                                currentMessageDate != olderMessageDate
 
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 if (showDateSeparator) {
-                                    ChatDateSeparator(date = currentDateLabel)
+                                    ChatDateSeparator(date = dateLabel)
                                 }
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(top = groupTopSpacing),
-                                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
-                                ) {
-                                    if (mine) {
-                                        // The tail occupies 8dp on the right. Keep following
-                                        // bubbles aligned with the first bubble's body edge.
+                                when (entry) {
+                                    is ChatTimelineEntry.MessageEntry -> {
+                                        val message = entry.message
+                                        val mine = message.senderId == session.userId
+                                        val olderMessage = olderEntry as? ChatTimelineEntry.MessageEntry
+                                        val showTail = olderMessage == null ||
+                                            olderMessage.message.senderId != message.senderId
+                                        val groupTopSpacing = if (showTail) 8.dp else 3.dp
+                                        val currentMessageTime = remember(message.id, message.createdAt) {
+                                            formatMessageTimestamp(message.createdAt)
+                                        }
+
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(if (showTail) Modifier else Modifier.padding(end = 8.dp)),
-                                            horizontalArrangement = Arrangement.End
+                                            modifier = Modifier.fillMaxWidth().padding(top = groupTopSpacing),
+                                            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                                         ) {
-                                            OutgoingMessageBubble(
-                                                message = message.body,
-                                                timestamp = currentMessageTime,
-                                                showTail = showTail,
-                                                deliveryStatus = message.deliveryStatus
+                                            if (mine) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth()
+                                                        .then(if (showTail) Modifier else Modifier.padding(end = 8.dp)),
+                                                    horizontalArrangement = Arrangement.End
+                                                ) {
+                                                    OutgoingMessageBubble(
+                                                        message = message.body,
+                                                        timestamp = currentMessageTime,
+                                                        showTail = showTail,
+                                                        deliveryStatus = message.deliveryStatus
+                                                    )
+                                                }
+                                            } else {
+                                                IncomingMessageBubble(
+                                                    message = message.body,
+                                                    timestamp = currentMessageTime,
+                                                    showTail = showTail,
+                                                    modifier = if (showTail) Modifier else Modifier.offset(x = 8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    is ChatTimelineEntry.CallEntry -> {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 3.dp),
+                                            horizontalArrangement = if (entry.record.callerId == session.userId)
+                                                Arrangement.End else Arrangement.Start
+                                        ) {
+                                            com.teddy.bpositive.ui.screens.messaging.chat.AudioCallHistoryBubble(
+                                                record = entry.record,
+                                                currentUserId = session.userId.orEmpty()
                                             )
                                         }
-                                    } else {
-                                        IncomingMessageBubble(
-                                            message = message.body,
-                                            timestamp = currentMessageTime,
-                                            showTail = showTail,
-                                            modifier = if (showTail) Modifier
-                                                else Modifier.offset(x = 8.dp)
-                                        )
                                     }
                                 }
                             }
