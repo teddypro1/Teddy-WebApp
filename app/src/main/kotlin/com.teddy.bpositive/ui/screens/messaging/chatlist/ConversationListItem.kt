@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CallMade
+import androidx.compose.material.icons.filled.CallMissed
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -188,7 +192,14 @@ fun ConversationListItem(
                         maxLines = 1
                     )
                 }
-                if (messageStatus != null) {
+                val isCallPreview = messagePreview == "__TEDDY_VOICE_CALL__" || messagePreview == "__TEDDY_MISSED_VOICE_CALL__"
+                if (isCallPreview) {
+                    val missedCall = messagePreview == "__TEDDY_MISSED_VOICE_CALL__"
+                    Icon(imageVector = if (missedCall) Icons.Filled.CallMissed else Icons.Filled.CallMade,
+                        contentDescription = null,
+                        tint = if (missedCall) Color(0xFFE05252) else ConversationSecondaryText,
+                        modifier = Modifier.padding(end = 4.dp).size(16.dp))
+                } else if (messageStatus != null) {
                     MessageStatusIndicator(
                         status = messageStatus,
                         readColor = ConversationReadBlue,
@@ -206,7 +217,7 @@ fun ConversationListItem(
                 }
 
                 Text(
-                    text = messagePreview,
+                    text = when (messagePreview) { "__TEDDY_VOICE_CALL__" -> "Voice call"; "__TEDDY_MISSED_VOICE_CALL__" -> "Missed voice call"; else -> messagePreview },
                     modifier = Modifier.weight(1f),
                     color = ConversationSecondaryText,
                     fontSize = 13.5.sp,
@@ -295,8 +306,9 @@ fun ConversationList(
         }
 
         items(conversations, key = { it.conversationId }) { conversation ->
+            val isCallPreview = conversation.lastMessageBody == "__TEDDY_VOICE_CALL__" || conversation.lastMessageBody == "__TEDDY_MISSED_VOICE_CALL__"
             val hasLastMessage = !conversation.lastMessageBody.isNullOrBlank()
-            val isOutgoing = currentUserId != null &&
+            val isOutgoing = !isCallPreview && currentUserId != null &&
                 conversation.lastMessageSenderId == currentUserId && hasLastMessage
             ConversationListItem(
                 name = conversation.displayName,
