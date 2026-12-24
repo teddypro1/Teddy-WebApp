@@ -37,8 +37,7 @@ class AudioCallController(
         val muted: Boolean = false,
         val speaker: Boolean = false,
         val message: String = "",
-        val elapsedSeconds: Long = 0L,
-        val ringingSecondsRemaining: Int = 45
+        val elapsedSeconds: Long = 0L
     )
 
     fun interface Listener {
@@ -59,32 +58,27 @@ class AudioCallController(
     private var closed = false
     private var ringDeadlineElapsedMs: Long? = null
     private var connectedAtElapsedMs: Long? = null
+    private val ringTimeout = Runnable {
+        if (closed || snapshot.status != AudioCallStatus.RINGING) return@Runnable
+        val id = callId
+        if (snapshot.direction == AudioCallDirection.INCOMING && id != null) {
+            signaling.respond(id, "timeout")
+        }
+        finishRemote(
+            AudioCallEvent.TimedOut,
+            if (snapshot.direction == AudioCallDirection.OUTGOING) "No answer" else "Missed call"
+        )
+    }
+
     private val callTicker = object : Runnable {
         override fun run() {
             if (closed || !uiState.visible) return
-            when (snapshot.status) {
-                AudioCallStatus.RINGING -> {
-                    val remaining = (((ringDeadlineElapsedMs ?: SystemClock.elapsedRealtime()) -
-                        SystemClock.elapsedRealtime() + 999L) / 1000L).toInt().coerceAtLeast(0)
-                    publish(ringingSecondsRemaining = remaining)
-                    if (remaining == 0) {
-                        val id = callId
-                        if (snapshot.direction == AudioCallDirection.INCOMING && id != null) {
-                            signaling.respond(id, "timeout")
-                        }
-                        finishRemote(AudioCallEvent.TimedOut,
-                            if (snapshot.direction == AudioCallDirection.OUTGOING) "No answer" else "Missed call")
-                        return
-                    }
-                }
-                AudioCallStatus.CONNECTED, AudioCallStatus.RECONNECTING -> {
-                    val connectedAt = connectedAtElapsedMs
-                    if (connectedAt != null) {
-                        publish(elapsedSeconds = ((SystemClock.elapsedRealtime() - connectedAt) / 1000L).coerceAtLeast(0L))
-                    }
-                }
-                else -> return
-            }
+            if (snapshot.status != AudioCallStatus.CONNECTED &&
+                snapshot.status != AudioCallStatus.RECONNECTING
+            ) return
+            val connectedAt = connectedAtElapsedMs ?: return
+            publish(elapsedSeconds = ((SystemClock.elapsedRealtime() - connectedAt) / 1_000L)
+                .coerceAtLeast(0L))
             main.postDelayed(this, 1_000L)
         }
     }
@@ -98,8 +92,8 @@ class AudioCallController(
         if (closed || uiState.visible) return
         ringDeadlineElapsedMs = SystemClock.elapsedRealtime() + 45_000L
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.OutgoingStarted),
-            visible = true, message = "Calling…", ringingSecondsRemaining = 45)
-        startCallTicker()
+            visible = true, message = "Calling…")
+        scheduleRingTimeout(45_000L)
         signaling.createCall(conversationId) { result ->
             result.onSuccess { id ->
                 if (closed || snapshot.status != AudioCallStatus.RINGING) {
@@ -108,11 +102,9 @@ class AudioCallController(
                 }
                 callId = id
                 signaling.subscribe(id)
-                createMediaEngine {
-                    // Give the callee's incoming-call subscription a short opportunity to
-                    // attach before publishing the first durable offer signal.
-                    main.postDelayed({ if (!closed && callId == id) createAndPublishOffer() }, 900L)
-                }
+                // The receiver reconciles durable signals after joining, so the offer
+                // can be published immediately without an artificial ringing delay.
+                createMediaEngine { if (!closed && callId == id) createAndPublishOffer() }
             }.onFailure { fail(it.message ?: "Could not start the call.") }
         }
     }
@@ -120,11 +112,20 @@ class AudioCallController(
     fun acceptIncomingCall() {
         val id = callId ?: return
         if (snapshot.direction != AudioCallDirection.INCOMING || closed) return
+        // Start preparing ICE + the peer connection while the accept RPC is in flight.
+        // The user has explicitly accepted, so microphone initialization is now permitted.
+        createMediaEngine {
+            if (snapshot.status == AudioCallStatus.CONNECTING) {
+                pendingOffer?.let(::applyOfferAndAnswer)
+            }
+        }
         signaling.respond(id, "accept") { result ->
             result.onSuccess {
+                if (closed || snapshot.status != AudioCallStatus.RINGING) return@onSuccess
+                main.removeCallbacks(ringTimeout)
                 publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
                     visible = true, message = "Connecting…")
-                createMediaEngine { pendingOffer?.let(::applyOfferAndAnswer) }
+                if (engine != null) pendingOffer?.let(::applyOfferAndAnswer)
             }.onFailure { fail(it.message ?: "Could not accept the call.") }
         }
     }
@@ -151,6 +152,7 @@ class AudioCallController(
             signaling.respond(id, action) { }
         }
         main.removeCallbacks(callTicker)
+        main.removeCallbacks(ringTimeout)
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Ended),
             visible = false, message = "Call ended")
         releaseMedia()
@@ -185,9 +187,8 @@ class AudioCallController(
             }.getOrDefault(45_000L).coerceIn(0L, 45_000L)
             ringDeadlineElapsedMs = SystemClock.elapsedRealtime() + remainingMs
             snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.IncomingReceived)
-            publish(snapshot = snapshot, visible = true, message = "Incoming audio call",
-                ringingSecondsRemaining = ((remainingMs + 999L) / 1_000L).toInt())
-            startCallTicker()
+            publish(snapshot = snapshot, visible = true, message = "Incoming audio call")
+            scheduleRingTimeout(remainingMs)
             signaling.subscribe(call.id)
             return
         }
@@ -368,6 +369,7 @@ class AudioCallController(
 
     private fun markConnected() {
         if (connectedAtElapsedMs == null) connectedAtElapsedMs = SystemClock.elapsedRealtime()
+        main.removeCallbacks(ringTimeout)
         main.removeCallbacks(callTicker)
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Connected),
             visible = true, message = "Connected",
@@ -380,8 +382,14 @@ class AudioCallController(
         main.postDelayed(callTicker, 1_000L)
     }
 
+    private fun scheduleRingTimeout(delayMs: Long) {
+        main.removeCallbacks(ringTimeout)
+        main.postDelayed(ringTimeout, delayMs.coerceAtLeast(0L))
+    }
+
     private fun finishRemote(event: AudioCallEvent, message: String) {
         main.removeCallbacks(callTicker)
+        main.removeCallbacks(ringTimeout)
         publish(snapshot = AudioCallStateMachine.transition(snapshot, event), visible = false, message = message)
         releaseMedia()
         callId = null
@@ -391,6 +399,7 @@ class AudioCallController(
 
     private fun fail(message: String) {
         main.removeCallbacks(callTicker)
+        main.removeCallbacks(ringTimeout)
         callId?.let { signaling.respond(it, "fail") }
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Failed),
             visible = true, message = message)
@@ -413,12 +422,11 @@ class AudioCallController(
         muted: Boolean = uiState.muted,
         speaker: Boolean = uiState.speaker,
         message: String = uiState.message,
-        elapsedSeconds: Long = uiState.elapsedSeconds,
-        ringingSecondsRemaining: Int = uiState.ringingSecondsRemaining
+        elapsedSeconds: Long = uiState.elapsedSeconds
     ) {
         this.snapshot = snapshot
         val next = UiState(visible, snapshot.direction, snapshot.status, muted, speaker, message,
-            elapsedSeconds, ringingSecondsRemaining)
+            elapsedSeconds)
         uiState = next
         main.post { if (!closed) listener.onStateChanged(next) }
     }
@@ -437,6 +445,7 @@ class AudioCallController(
         }
         closed = true
         main.removeCallbacks(callTicker)
+        main.removeCallbacks(ringTimeout)
         releaseMedia()
         signaling.close()
     }
