@@ -51,7 +51,9 @@ class ChatBounceOverscroll : OverscrollEffect {
         val remaining = Offset(delta.x, delta.y - used)
         val scrolled = performScroll(remaining)
         val leftover = remaining.y - scrolled.y
-        if (leftover > 0.5f || leftover < -0.5f) offsetY += leftover * DRAG_RESISTANCE
+        if (leftover > 0.5f || leftover < -0.5f) {
+            offsetY = (offsetY + leftover * DRAG_RESISTANCE).coerceIn(-MAX_OFFSET_PX, MAX_OFFSET_PX)
+        }
         return Offset(scrolled.x, used + scrolled.y + leftover)
     }
 
@@ -92,5 +94,6 @@ class ChatBounceOverscroll : OverscrollEffect {
     private companion object {
         const val DRAG_RESISTANCE = 0.35f
         const val FLING_RESISTANCE = 0.15f
+        const val MAX_OFFSET_PX = 80f * 3f // capped visual displacement; 80dp at common density
     }
 }
