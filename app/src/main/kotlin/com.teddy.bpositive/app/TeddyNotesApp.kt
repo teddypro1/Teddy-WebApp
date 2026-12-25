@@ -297,7 +297,23 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 activeSession = session
             }
         )
-        if (showUpdateDialog && updateMetadata != null) {
+        if (globalCallUiState.visible && globalCallUiState.callId != null &&
+        globalAudioCallController != null && callProfile != null
+    ) {
+        com.teddy.bpositive.ui.screens.messaging.chat.AudioCallOverlay(
+            displayName = callProfile.fullName,
+            avatarUrl = callProfile.avatarUrl,
+            state = globalCallUiState,
+            onAccept = { requestGlobalCallMicrophonePermission(accept = true) },
+            onReject = { globalAudioCallController.rejectIncomingCall() },
+            onMinimize = { globalAudioCallController.minimizeCallInterface() },
+            onToggleMute = { globalAudioCallController.toggleMute() },
+            onToggleSpeaker = { globalAudioCallController.toggleSpeaker() },
+            onEnd = { globalAudioCallController.endCall() }
+        )
+    }
+
+    if (showUpdateDialog && updateMetadata != null) {
             UpdatePromptDialog(
                 metadata = updateMetadata!!,
                 mandatory = isMandatoryUpdate,
@@ -801,6 +817,84 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var isCreatingConversation by remember { mutableStateOf(false) }
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeChatProfile by remember { mutableStateOf<UserSearchApi.PublicProfile?>(null) }
+
+    // The call session is owned by the app shell, not by the chat destination.
+    // Keep the last call target while navigating so the WebRTC engine and signaling
+    // subscription survive chat-route disposal.
+    var retainedCallConversationId by remember(userId) { mutableStateOf<String?>(null) }
+    var retainedCallProfile by remember(userId) { mutableStateOf<UserSearchApi.PublicProfile?>(null) }
+    var globalCallUiState by remember(userId) {
+        mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
+    }
+    val globalCallIsActive = globalCallUiState.callId != null && globalCallUiState.status in setOf(
+        com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING,
+        com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTING,
+        com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTED,
+        com.teddy.bpositive.messaging.domain.AudioCallStatus.RECONNECTING
+    )
+    val callConversationId = if (showChatScreen && !globalCallIsActive) {
+        activeConversationId
+    } else retainedCallConversationId ?: activeConversationId
+    val callProfile = if (showChatScreen && !globalCallIsActive) {
+        activeChatProfile
+    } else retainedCallProfile ?: activeChatProfile
+
+    SideEffect {
+        if (showChatScreen && !globalCallIsActive &&
+            !activeConversationId.isNullOrBlank() && activeChatProfile != null &&
+            (retainedCallConversationId != activeConversationId ||
+                retainedCallProfile?.id != activeChatProfile?.id)
+        ) {
+            retainedCallConversationId = activeConversationId
+            retainedCallProfile = activeChatProfile
+        }
+    }
+
+    val globalAudioCallController = remember(userId, callConversationId, callProfile?.id) {
+        val session = activeSession
+        if (session != null && !callConversationId.isNullOrBlank() && callProfile != null) {
+            com.teddy.bpositive.messaging.media.AudioCallController(
+                context = context,
+                session = session,
+                conversationId = callConversationId,
+                otherUserId = callProfile.id
+            ) { state -> globalCallUiState = state }
+        } else null
+    }
+    DisposableEffect(globalAudioCallController) {
+        globalAudioCallController?.startListening()
+        onDispose { globalAudioCallController?.close() }
+    }
+
+    var acceptGlobalCallAfterPermission by remember(userId) { mutableStateOf(false) }
+    val globalCallMicrophonePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val controller = globalAudioCallController
+            if (controller != null) {
+                if (acceptGlobalCallAfterPermission) controller.acceptIncomingCall()
+                else controller.startOutgoingCall()
+            }
+        } else {
+            acceptGlobalCallAfterPermission = false
+            globalCallUiState = globalCallUiState.copy(
+                message = "Microphone permission is required for audio calls."
+            )
+        }
+    }
+    fun requestGlobalCallMicrophonePermission(accept: Boolean) {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.RECORD_AUDIO
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            if (accept) globalAudioCallController?.acceptIncomingCall()
+            else globalAudioCallController?.startOutgoingCall()
+        } else {
+            acceptGlobalCallAfterPermission = accept
+            globalCallMicrophonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
     var activeMessageId by rememberSaveable { mutableStateOf<String?>(null) }
     var messagingReadRefreshToken by rememberSaveable { mutableStateOf(0) }
 
@@ -1546,6 +1640,20 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             containerColor = if (selectedTab == "Messages") Color.White
                 else MaterialTheme.colorScheme.background,
             bottomBar = {
+                Column {
+                    if (globalCallIsActive && !globalCallUiState.visible &&
+                        globalAudioCallController != null && callProfile != null
+                    ) {
+                        com.teddy.bpositive.ui.screens.messaging.chat.AudioCallMiniBar(
+                            displayName = callProfile.fullName,
+                            state = globalCallUiState,
+                            onExpand = { globalAudioCallController.showActiveCallInterface() },
+                            onToggleMute = { globalAudioCallController.toggleMute() },
+                            onEnd = { globalAudioCallController.endCall() },
+                            onAccept = { requestGlobalCallMicrophonePermission(accept = true) },
+                            onReject = { globalAudioCallController.rejectIncomingCall() }
+                        )
+                    }
                 if (openedNoteId == null && !(selectedTab == "Messages" && (showChatScreen || showMessageSearchScreen)) && !(selectedTab == "Messages" && showUserSearch)) {
                     if (selectedTab == "Messages" && !showUserSearch) {
                         Box(
@@ -1593,6 +1701,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                             }
                         )
                     }
+                }
                 }
             },
             topBar = {
@@ -1679,7 +1788,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             } else if (selectedTab == "Messages" && showChatScreen && activeChatProfile != null) {
                 val chatSession = activeSession
                 val chatConversationId = activeConversationId
-                if (chatSession != null && !chatConversationId.isNullOrBlank()) {
+                if (chatSession != null && !chatConversationId.isNullOrBlank() && globalAudioCallController != null) {
                     MessagingChatScreen(
                         context = context,
                         contentPadding = padding,
@@ -1692,6 +1801,9 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         targetMessageId = activeMessageId,
                         onMessagesMarkedRead = { messagingReadRefreshToken++ },
                         verifiedAdminUserId = verifiedAdminAccountId,
+                        audioCallController = globalAudioCallController,
+                        callUiState = globalCallUiState,
+                        onCallUiStateChanged = { globalCallUiState = it },
                         onBack = { returnToChatList() }
                     )
                 } else {
