@@ -849,6 +849,33 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         globalAudioCallController?.startListening()
         onDispose { globalAudioCallController?.close() }
     }
+    // Keep an account-wide Realtime inbox active even when the user is outside
+    // Messages or has never opened the caller's conversation on this device.
+    val incomingAudioCallInbox = remember(activeSession?.userId, activeSession?.accessToken) {
+        activeSession?.let { session ->
+            com.teddy.bpositive.data.AudioCallSignalingRepository(
+                session,
+                object : com.teddy.bpositive.data.AudioCallSignalingRepository.Listener {
+                    override fun onCallChanged(call: com.teddy.bpositive.data.AudioCallSignalingRepository.Call) {
+                        if (call.calleeId == session.userId && call.status == "ringing") {
+                            hostActivity?.showIncomingAudioCall(call.id, call.conversationId)
+                        }
+                    }
+                    override fun onSignal(signal: com.teddy.bpositive.data.AudioCallSignalingRepository.Signal) = Unit
+                    override fun onSubscriptionState(connected: Boolean, message: String?) {
+                        if (!connected && message != null) {
+                            android.util.Log.w("TeddyAudioCall", "Incoming-call inbox reconnecting: $message")
+                        }
+                    }
+                }
+            )
+        }
+    }
+    DisposableEffect(incomingAudioCallInbox, userId) {
+        incomingAudioCallInbox?.subscribeIncomingCalls(userId)
+        onDispose { incomingAudioCallInbox?.close() }
+    }
+
 
     var acceptGlobalCallAfterPermission by remember(userId) { mutableStateOf(false) }
     val globalCallMicrophonePermissionLauncher = rememberLauncherForActivityResult(
