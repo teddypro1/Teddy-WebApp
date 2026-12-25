@@ -49,7 +49,7 @@ object AudioCallHistoryRepository {
         client.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
                 Log.w("TeddyAudioCall", "Call history request failed.", e)
-                callback(emptyList())
+                callback(cached(session.userId, conversationId).orEmpty())
             }
 
             override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
@@ -60,7 +60,7 @@ object AudioCallHistoryRepository {
                         return
                     }
                     val rows = runCatching { JSONArray(it.body?.string().orEmpty()) }.getOrNull()
-                        ?: run { callback(emptyList()); return }
+                        ?: run { callback(cached(session.userId, conversationId).orEmpty()); return }
                     val records = (0 until rows.length()).mapNotNull { index ->
                         val row = rows.optJSONObject(index) ?: return@mapNotNull null
                         // Active calls belong in the full-screen call UI, not the historical timeline.
