@@ -948,7 +948,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 avatarUrl = conversation.avatarUrl
             )
             activeMessageId = null
-            hostActivity?.clearPendingAudioCallNotification(route)
         }
 
         val cached = MessagingHomeRepository.cachedConversations(context, currentSession.userId)
@@ -967,6 +966,27 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             }
         }
     }
+    var handledAudioCallNotificationAction by remember(userId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingAudioCallNotification?.callId, callConversationId, globalAudioCallController) {
+        val route = pendingAudioCallNotification ?: return@LaunchedEffect
+        if (route.conversationId == callConversationId && globalAudioCallController != null) {
+            globalAudioCallController.loadIncomingCall(route.callId)
+        }
+    }
+    LaunchedEffect(pendingAudioCallNotification?.callId, globalCallUiState.callId, globalAudioCallController) {
+        val route = pendingAudioCallNotification ?: return@LaunchedEffect
+        if (route.callId != globalCallUiState.callId || globalAudioCallController == null ||
+            handledAudioCallNotificationAction == route.callId
+        ) return@LaunchedEffect
+        handledAudioCallNotificationAction = route.callId
+        when (route.action) {
+            MainActivity.ACTION_ACCEPT_AUDIO_CALL -> requestGlobalCallMicrophonePermission(accept = true)
+            MainActivity.ACTION_DECLINE_AUDIO_CALL -> globalAudioCallController.rejectIncomingCall()
+            else -> globalAudioCallController.showActiveCallInterface()
+        }
+        hostActivity?.clearPendingAudioCallNotification(route)
+    }
+
     var showVaultScreen by rememberSaveable { mutableStateOf(false) }
     var pendingVaultNoteAction by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
     LaunchedEffect(hasVerifiedAdminAccess) {
