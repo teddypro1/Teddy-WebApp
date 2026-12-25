@@ -1,10 +1,6 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -32,36 +28,18 @@ fun IncomingMessageBubble(
     val messageColor = androidx.compose.ui.graphics.Color(0xFF182638)
     val timestampColor = androidx.compose.ui.graphics.Color(0xFF71859B)
 
-    BoxWithConstraints(modifier = modifier) {
-        val widthFraction = when {
-            maxWidth < 600.dp -> 0.92f
-            maxWidth < 840.dp -> 0.76f
-            maxWidth < 1200.dp -> 0.63f
-            else -> 0.55f
-        }
-        val responsiveMaxWidth = maxWidth * widthFraction
-
-        Box(
-            modifier = Modifier
-                .widthIn(max = responsiveMaxWidth)
-                .background(
-                    color = bubbleColor,
-                    shape = IncomingMessageBubbleShape(tailWidth = tailWidth, hasTail = showTail)
-                )
-                .padding(
-                    start = 9.dp + if (showTail) tailWidth else 0.dp,
-                    top = 7.dp,
-                    end = 9.dp,
-                    bottom = 7.dp
-                )
-        ) {
-            MessageWithTimestamp(
-                message = message,
-                timestamp = timestamp,
-                messageColor = messageColor,
-                timestampColor = timestampColor
-            )
-        }
+    ChatBubbleContainer(
+        isOutgoing = false,
+        modifier = modifier,
+        showTail = showTail,
+        tailWidth = tailWidth
+    ) {
+        MessageWithTimestamp(
+            message = message,
+            timestamp = timestamp,
+            messageColor = messageColor,
+            timestampColor = timestampColor
+        )
     }
 }
 

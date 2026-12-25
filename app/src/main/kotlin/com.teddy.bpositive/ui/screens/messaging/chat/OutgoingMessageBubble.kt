@@ -6,18 +6,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -78,76 +74,23 @@ fun OutgoingMessageBubble(
     val timestampColor = Color(0xFFB3B3B3)
     val tickColor = statusTickColor
 
-    BoxWithConstraints(modifier = modifier) {
-        val fraction = when {
-            maxWidth < 600.dp -> 0.92f
-            maxWidth < 840.dp -> 0.76f
-            maxWidth < 1200.dp -> 0.63f
-            else -> 0.55f
-        }
-
-        // The first message in a group has a 4dp top-right corner and a
-        // separately drawn tail. Following messages use 18dp on every corner.
-        Box(
-            modifier = Modifier
-                .widthIn(max = maxWidth * fraction)
-                .padding(end = if (showTail) tailWidth else 0.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .background(
-                        bubbleColor,
-                        RoundedCornerShape(
-                            topStart = cornerRadius,
-                            topEnd = if (showTail) 4.dp else cornerRadius,
-                            bottomStart = cornerRadius,
-                            bottomEnd = cornerRadius
-                        )
-                    )
-                    .padding(
-                        start = 9.dp,
-                        top = 7.dp,
-                        end = 9.dp,
-                        bottom = 7.dp
-                    )
-            ) {
-                OutgoingMessageWithTimestamp(
-                    message = message,
-                    timestamp = timestamp,
-                    messageColor = textColor,
-                    timestampColor = timestampColor,
-                    tickColor = tickColor,
-                    showStatusTicks = showStatusTicks,
-                    deliveryStatus = deliveryStatus
-                )
-            }
-
-            if (showTail) {
-                Canvas(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        // Overlap the 4dp rounded corner so the tail's flat top
-                        // continues the bubble's top edge without a visible step.
-                        .offset(x = tailWidth)
-                        .size(width = tailWidth + 4.dp, height = tailHeight)
-                ) {
-                    val path = Path().apply {
-                        moveTo(0f, 0f)
-                        lineTo(size.width, 0f)
-                        cubicTo(
-                            size.width * 0.72f,
-                            size.height * 0.25f,
-                            size.width * 0.30f,
-                            size.height * 0.60f,
-                            0f,
-                            size.height
-                        )
-                        close()
-                    }
-                    drawPath(path = path, color = bubbleColor)
-                }
-            }
-        }
+    ChatBubbleContainer(
+        isOutgoing = true,
+        modifier = modifier,
+        showTail = showTail,
+        tailWidth = tailWidth,
+        tailHeight = tailHeight,
+        cornerRadius = cornerRadius
+    ) {
+        OutgoingMessageWithTimestamp(
+            message = message,
+            timestamp = timestamp,
+            messageColor = textColor,
+            timestampColor = timestampColor,
+            tickColor = tickColor,
+            showStatusTicks = showStatusTicks,
+            deliveryStatus = deliveryStatus
+        )
     }
 }
 

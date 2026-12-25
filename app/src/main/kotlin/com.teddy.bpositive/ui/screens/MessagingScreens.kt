@@ -532,8 +532,6 @@ fun MessagingChatScreen(
         mutableStateOf(false)
     }
     var hasCompletedInitialCallHistoryLoad by remember(session.userId, conversationId) {
-        // Do not publish a partial first timeline. The initial message and call-history
-        // snapshots must both be ready before either bubble type is shown.
         mutableStateOf(false)
     }
     var callUiState by remember(session.userId, conversationId) {
@@ -556,9 +554,9 @@ fun MessagingChatScreen(
     }
     // Consume toolbar/back-button and Android predictive/gesture back at the chat route.
     androidx.activity.compose.BackHandler { onBack() }
-    // Load call history alongside the initial message request. The first timeline
-    // is not revealed until both sources have completed, so call rows cannot appear
-    // after the message list has already anchored its initial scroll position.
+    // Call history and messages load independently into the same sorted timeline.
+    // Cached or first-arriving rows can render immediately; an empty timeline keeps
+    // its loading state only until both initial sources have been checked.
     fun refreshCallHistory() {
         com.teddy.bpositive.data.AudioCallHistoryRepository.load(session, conversationId) { records ->
             callHistory = records
@@ -959,11 +957,9 @@ fun MessagingChatScreen(
     }
 
     androidx.compose.runtime.LaunchedEffect(
-        timelineEntries, hasCompletedInitialMessageLoad, hasCompletedInitialCallHistoryLoad,
-        targetMessageId, shouldAutoScrollToBottom
+        timelineEntries, targetMessageId, shouldAutoScrollToBottom
     ) {
-        if (!hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad ||
-            timelineEntries.isEmpty()) return@LaunchedEffect
+        if (timelineEntries.isEmpty()) return@LaunchedEffect
 
         androidx.compose.runtime.snapshotFlow { listState.layoutInfo.totalItemsCount }
             .first { it >= timelineEntries.size }
@@ -1019,10 +1015,11 @@ fun MessagingChatScreen(
                 onVoiceCall = { showCallConfirmation = true }
             )
 
-            // Messages and call-history rows are two data sources for one visual timeline.
-            // Keep the first batch atomic: never paint normal bubbles first and append
-            // ringing/call bubbles a moment later when the second request completes.
-            val isInitialLoadPending = !hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad
+            // Both entry types share one LazyColumn and one bubble shell. Show the
+            // first available local/network rows immediately; wait only when the
+            // timeline is empty and both initial sources are still unresolved.
+            val isInitialLoadPending = timelineEntries.isEmpty() &&
+                (!hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad)
             if (isInitialLoadPending) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -1053,13 +1050,7 @@ fun MessagingChatScreen(
                                     is ChatTimelineEntry.CallEntry -> "call-${entry.record.id}"
                                 }
                             },
-                            contentType = { _, entry ->
-                                when (entry) {
-                                    is ChatTimelineEntry.MessageEntry ->
-                                        if (entry.message.senderId == session.userId) "outgoing-message" else "incoming-message"
-                                    is ChatTimelineEntry.CallEntry -> "audio-call-bubble"
-                                }
-                            }
+                            contentType = { _, _ -> "chat-bubble" }
                         ) { index, entry ->
                             val olderEntry = timelineEntries.getOrNull(index + 1)
                             val currentDate = remember(entry.createdAt) {

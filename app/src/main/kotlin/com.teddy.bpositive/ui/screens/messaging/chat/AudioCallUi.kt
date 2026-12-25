@@ -1,11 +1,8 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -33,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -339,84 +334,26 @@ fun AudioCallHistoryBubble(
     val iconTint = if (missed) Color(0xFFE05252) else if (outgoing) Color.White else Color(0xFF52677C)
     val iconBackground = if (outgoing) Color(0xFF242424) else Color(0xFFD7E5F3)
 
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val fraction = when {
-            maxWidth < 600.dp -> 0.92f
-            maxWidth < 840.dp -> 0.76f
-            maxWidth < 1200.dp -> 0.63f
-            else -> 0.55f
-        }
-        val adaptiveMaxWidth = maxWidth * fraction
-
-        if (outgoing) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = adaptiveMaxWidth)
-                        .padding(end = 8.dp)
-                        .clickable(onClick = onClick)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .background(
-                                background,
-                                RoundedCornerShape(
-                                    topStart = 18.dp, topEnd = 4.dp,
-                                    bottomStart = 18.dp, bottomEnd = 18.dp
-                                )
-                            )
-                            .padding(start = 9.dp, top = 7.dp, end = 9.dp, bottom = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CallHistoryIcon(missed, iconTint, iconBackground)
-                        CallHistoryTextWithTimestamp(
-                            detail = detail,
-                            timestamp = timestamp,
-                            titleColor = primary,
-                            detailColor = if (missed) Color(0xFFFF8B8B) else secondary,
-                            timestampColor = secondary
-                        )
-                    }
-                    Canvas(
-                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp)
-                            .size(width = 12.dp, height = 13.dp)
-                    ) {
-                        val path = Path().apply {
-                            moveTo(0f, 0f)
-                            lineTo(size.width, 0f)
-                            cubicTo(size.width * 0.72f, size.height * 0.25f,
-                                size.width * 0.30f, size.height * 0.60f, 0f, size.height)
-                            close()
-                        }
-                        drawPath(path = path, color = background)
-                    }
-                }
-            }
-        } else {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                Row(
-                    modifier = Modifier
-                        .widthIn(max = adaptiveMaxWidth)
-                        .background(
-                            background,
-                            IncomingMessageBubbleShape(tailWidth = 8.dp, tailHeight = 13.dp, hasTail = true)
-                        )
-                        .clickable(onClick = onClick)
-                        .padding(start = 17.dp, top = 7.dp, end = 9.dp, bottom = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CallHistoryIcon(missed, iconTint, iconBackground)
-                    CallHistoryTextWithTimestamp(
-                        detail = detail,
-                        timestamp = timestamp,
-                        titleColor = primary,
-                        detailColor = if (missed) Color(0xFFE05252) else secondary,
-                        timestampColor = secondary
-                    )
-                }
-            }
+    ChatBubbleContainer(
+        isOutgoing = outgoing,
+        modifier = Modifier.fillMaxWidth(),
+        showTail = true,
+        onClick = onClick
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CallHistoryIcon(missed, iconTint, iconBackground)
+            CallHistoryTextWithTimestamp(
+                detail = detail,
+                timestamp = timestamp,
+                titleColor = primary,
+                detailColor = if (missed) {
+                    if (outgoing) Color(0xFFFF8B8B) else Color(0xFFE05252)
+                } else secondary,
+                timestampColor = secondary
+            )
         }
     }
 }
