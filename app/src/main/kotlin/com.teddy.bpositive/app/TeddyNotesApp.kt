@@ -297,23 +297,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 activeSession = session
             }
         )
-        if (globalCallUiState.visible && globalCallUiState.callId != null &&
-        globalAudioCallController != null && callProfile != null
-    ) {
-        com.teddy.bpositive.ui.screens.messaging.chat.AudioCallOverlay(
-            displayName = callProfile.fullName,
-            avatarUrl = callProfile.avatarUrl,
-            state = globalCallUiState,
-            onAccept = { requestGlobalCallMicrophonePermission(accept = true) },
-            onReject = { globalAudioCallController.rejectIncomingCall() },
-            onMinimize = { globalAudioCallController.minimizeCallInterface() },
-            onToggleMute = { globalAudioCallController.toggleMute() },
-            onToggleSpeaker = { globalAudioCallController.toggleSpeaker() },
-            onEnd = { globalAudioCallController.endCall() }
-        )
-    }
-
-    if (showUpdateDialog && updateMetadata != null) {
+        if (showUpdateDialog && updateMetadata != null) {
             UpdatePromptDialog(
                 metadata = updateMetadata!!,
                 mandatory = isMandatoryUpdate,
@@ -2319,6 +2303,22 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             isVerified = verifiedUpdateApk?.exists() == true,
             onLater = { dismissOptionalUpdateForToday() },
             onDownload = { openUpdateDownload() }
+        )
+    }
+
+    if (globalCallUiState.visible && globalCallUiState.callId != null &&
+        globalAudioCallController != null && callProfile != null
+    ) {
+        com.teddy.bpositive.ui.screens.messaging.chat.AudioCallOverlay(
+            displayName = callProfile.fullName,
+            avatarUrl = callProfile.avatarUrl,
+            state = globalCallUiState,
+            onAccept = { requestGlobalCallMicrophonePermission(accept = true) },
+            onReject = { globalAudioCallController.rejectIncomingCall() },
+            onMinimize = { globalAudioCallController.minimizeCallInterface() },
+            onToggleMute = { globalAudioCallController.toggleMute() },
+            onToggleSpeaker = { globalAudioCallController.toggleSpeaker() },
+            onEnd = { globalAudioCallController.endCall() }
         )
     }
 
