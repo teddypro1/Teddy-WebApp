@@ -116,7 +116,7 @@ object AudioCallNotificationManager {
         when (status) {
             "RINGING" -> incomingCallIds.add(callId)
             "CONNECTING", "CONNECTED", "RECONNECTING" -> {
-                incomingCallIds.add(callId)
+                incomingCallIds.remove(callId)
                 val bitmap = avatarCache[callId]
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 ensureChannel(context)
