@@ -242,10 +242,12 @@ object MessagingHomeRepository {
         conversationLoadGeneration[userId] = (conversationLoadGeneration[userId] ?: 0L) + 1L
         state.value = next
         if (persist) {
-            runCatching {
-                MessagingLocalStore.saveConversations(context.applicationContext, userId, next)
-            }.onFailure {
-                Log.w("TeddyMessagingCache", "Could not persist message preview; keeping the in-memory list.", it)
+            conversationCacheExecutor.execute {
+                runCatching {
+                    MessagingLocalStore.saveConversations(context.applicationContext, userId, next)
+                }.onFailure {
+                    Log.w("TeddyMessagingCache", "Could not persist message preview; keeping the in-memory list.", it)
+                }
             }
         }
     }
@@ -283,8 +285,10 @@ object MessagingHomeRepository {
         }
         conversationLoadGeneration[userId] = (conversationLoadGeneration[userId] ?: 0L) + 1L
         state.value = next
-        runCatching { MessagingLocalStore.saveConversations(context.applicationContext, userId, next) }
-            .onFailure { Log.w("TeddyMessagingCache", "Could not persist audio-call preview.", it) }
+        conversationCacheExecutor.execute {
+            runCatching { MessagingLocalStore.saveConversations(context.applicationContext, userId, next) }
+                .onFailure { Log.w("TeddyMessagingCache", "Could not persist audio-call preview.", it) }
+        }
     }
 
     fun applyRealtimeMessagePreview(context: Context, userId: String?, record: JSONObject) {
