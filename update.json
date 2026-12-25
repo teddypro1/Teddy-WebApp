@@ -1,17 +1,9 @@
 {
   "enabled": true,
-  "latestVersionName": "1.0.3",
-  "latestVersionCode": 4,
+  "latestVersionName": "1.0.4",
+  "latestVersionCode": 5,
   "minimumSupportedVersionCode": 1,
-  "downloadUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.3/TeddyWebAppCloudBuild-release.apk",
-  "sha256": "ad900185c17b0fd3d80e0659b0a9031f904f59d7db374b740d66a0c7a76201db",
-  "releaseNotes": "Teddy-WebApp v1.0.3 improves chat push notification delivery reliability with persistent delivery acknowledgement queuing and retry, strict recipient validation, improved message delivery/read synchronization, and general messaging stability improvements.",
-  "nextRelease": {
-    "versionName": "1.0.4",
-    "versionCode": 5,
-    "releaseUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/tag/v1.0.4",
-    "downloadUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.4/TeddyWebAppCloudBuild-release.apk",
-    "sha256": null,
-    "releaseNotes": "Introduces one-to-one audio calling with call history and improves chat timeline rendering, shared message/call bubble layout, and messaging reliability."
-  }
+  "downloadUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.4/TeddyWebAppCloudBuild-release.apk",
+  "sha256": "b776a3d2e7cc2abc8755f96c78477a1867a42119de85cd1d872562b2ebc0c4bd",
+  "releaseNotes": "Teddy WebApp v1.0.4 introduces one-to-one audio calling with call history and improves chat timeline rendering, shared message/call bubble layout, and messaging reliability."
 }
