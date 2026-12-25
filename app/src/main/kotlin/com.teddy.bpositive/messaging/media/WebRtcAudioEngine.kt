@@ -19,6 +19,7 @@ import livekit.org.webrtc.SdpObserver
 import livekit.org.webrtc.SessionDescription
 import livekit.org.webrtc.audio.JavaAudioDeviceModule
 import java.util.concurrent.atomic.AtomicBoolean
+import android.util.Log
 
 /**
  * Audio-only WebRTC media engine. Call signaling and ICE credential retrieval are
@@ -44,6 +45,7 @@ class WebRtcAudioEngine(
     private val observer = object : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+            Log.i(TAG, "ICE connection state: $state")
             when (state) {
                 PeerConnection.IceConnectionState.CONNECTED,
                 PeerConnection.IceConnectionState.COMPLETED ->
@@ -58,8 +60,13 @@ class WebRtcAudioEngine(
             }
         }
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
-        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = Unit
-        override fun onIceCandidate(candidate: IceCandidate) = listener.onLocalIceCandidate(candidate)
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
+            Log.i(TAG, "ICE gathering state: $state")
+        }
+        override fun onIceCandidate(candidate: IceCandidate) {
+            Log.d(TAG, "Local ICE candidate gathered: ${candidate.sdp.substringAfter(" typ ", "unknown").substringBefore(' ')}")
+            listener.onLocalIceCandidate(candidate)
+        }
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
         override fun onAddStream(stream: livekit.org.webrtc.MediaStream) = Unit
         override fun onRemoveStream(stream: livekit.org.webrtc.MediaStream) = Unit
@@ -220,6 +227,7 @@ class WebRtcAudioEngine(
     }
 
     companion object {
+        private const val TAG = "TeddyWebRtc"
         private val INIT_LOCK = Any()
         @Volatile private var factoryInitialized = false
     }
