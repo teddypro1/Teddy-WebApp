@@ -851,6 +851,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     }
     // Keep an account-wide Realtime inbox active even when the user is outside
     // Messages or has never opened the caller's conversation on this device.
+    // FCM remains the background/process-death delivery fallback.
     val incomingAudioCallInbox = remember(activeSession?.userId, activeSession?.accessToken) {
         activeSession?.let { session ->
             com.teddy.bpositive.data.AudioCallSignalingRepository(
