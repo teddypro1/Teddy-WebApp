@@ -175,6 +175,13 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
             if (!MessagingNotificationState.shouldDisplayAudioCallNotification(conversationId)) return
+            fun callActionIntent(action: String) = Intent(this, AudioCallNotificationActionReceiver::class.java).apply {
+                putExtra(MainActivity.EXTRA_NOTIFICATION_TYPE, "audio_call")
+                putExtra(MainActivity.EXTRA_AUDIO_CALL_ID, callId)
+                putExtra(MainActivity.EXTRA_AUDIO_CALL_CONVERSATION_ID, conversationId)
+                putExtra(MainActivity.EXTRA_AUDIO_CALL_ACTION, action)
+                putExtra("recipient_id", recipientId)
+            }
             val openCall = PendingIntent.getActivity(
                 this,
                 callId.hashCode(),
@@ -186,6 +193,12 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val acceptCall = PendingIntent.getBroadcast(this, callId.hashCode() xor 0x4143,
+                callActionIntent(MainActivity.ACTION_ACCEPT_AUDIO_CALL),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val declineCall = PendingIntent.getBroadcast(this, callId.hashCode() xor 0x4443,
+                callActionIntent(MainActivity.ACTION_DECLINE_AUDIO_CALL),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channelId = "audio_calls"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -201,8 +214,17 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 .setContentText("Tap to open Teddy and answer")
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setAutoCancel(true)
+                .setAutoCancel(false)
+                .setOngoing(true)
+                .setTimeoutAfter(45_000L)
                 .setContentIntent(openCall)
+                .addAction(0, "Decline", declineCall)
+                .addAction(0, "Accept", acceptCall)
+                .apply {
+                    val canUseFullScreen = Build.VERSION.SDK_INT < 34 ||
+                        runCatching { manager.canUseFullScreenIntent() }.getOrDefault(false)
+                    if (canUseFullScreen) setFullScreenIntent(openCall, true)
+                }
                 .build()
             manager.notify(callId.hashCode(), notification)
             return
