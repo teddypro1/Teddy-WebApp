@@ -72,13 +72,32 @@ class WebRtcAudioEngine(
         override fun onRemoveStream(stream: livekit.org.webrtc.MediaStream) = Unit
         override fun onDataChannel(channel: livekit.org.webrtc.DataChannel) = Unit
         override fun onRenegotiationNeeded() = Unit
-        override fun onAddTrack(receiver: RtpReceiver, streams: Array<out livekit.org.webrtc.MediaStream>) = Unit
-        override fun onTrack(transceiver: RtpTransceiver) = Unit
+        override fun onAddTrack(receiver: RtpReceiver, streams: Array<out livekit.org.webrtc.MediaStream>) {
+            activateRemoteAudioTrack(receiver.track())
+        }
+        override fun onTrack(transceiver: RtpTransceiver) {
+            activateRemoteAudioTrack(transceiver.receiver.track())
+        }
         override fun onConnectionChange(state: PeerConnection.PeerConnectionState) =
             listener.onConnectionStateChanged(state)
         override fun onStandardizedIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
         override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) = Unit
         override fun onRemoveTrack(receiver: RtpReceiver) = Unit
+    }
+
+    /**
+     * Unified Plan delivers remote media through RtpTransceiver.onTrack.
+     * Explicitly enable the received audio track and log its arrival so a
+     * negotiated-but-silent call cannot pass unnoticed.
+     */
+    private fun activateRemoteAudioTrack(track: livekit.org.webrtc.MediaStreamTrack?) {
+        val audioTrack = track as? AudioTrack
+        if (audioTrack == null) {
+            Log.w(TAG, "Remote WebRTC track arrived but was not an audio track: ${track?.kind()}")
+            return
+        }
+        audioTrack.setEnabled(true)
+        Log.i(TAG, "Remote audio track enabled: id=${audioTrack.id()}, state=${audioTrack.state()}")
     }
 
     private val audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
