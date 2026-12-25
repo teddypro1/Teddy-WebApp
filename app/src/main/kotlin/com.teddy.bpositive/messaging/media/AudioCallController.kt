@@ -323,7 +323,7 @@ class AudioCallController(
                         signal.payload.getString("candidate")
                     )
                 }.getOrNull() ?: return
-                if (remoteDescriptionReady) engine?.addRemoteIceCandidate(candidate)
+                if (remoteDescriptionReady) addRemoteCandidateWithRetry(candidate)
                 else synchronized(pendingCandidates) { pendingCandidates.add(candidate) }
             }
             else -> Unit
@@ -343,6 +343,7 @@ class AudioCallController(
             iceServerFetchInFlight = false
             if (!closed) {
                 prefetchedIceServers = result.getOrNull()
+                result.exceptionOrNull()?.let { Log.e(TAG, "Could not load TURN relay credentials.", it) }
                 val callbacks = synchronized(pendingMediaReadyCallbacks) {
                     pendingMediaReadyCallbacks.toList().also { pendingMediaReadyCallbacks.clear() }
                 }
@@ -362,6 +363,11 @@ class AudioCallController(
         }
         signaling.fetchIceServers { result ->
             if (closed || engine != null) return@fetchIceServers
+            result.exceptionOrNull()?.let {
+                Log.e(TAG, "Could not load TURN relay credentials.", it)
+                fail("Could not load secure call relay. Check your internet connection and try again.")
+                return@fetchIceServers
+            }
             initializeMediaEngine(result.getOrNull().orEmpty(), onReady)
         }
     }
@@ -369,9 +375,19 @@ class AudioCallController(
     private fun initializeMediaEngine(serverValues: List<JSONObject>, onReady: () -> Unit) {
         if (closed || engine != null) return
         val configuredServers = serverValues.mapNotNull(::parseIceServer)
-        val iceServers = configuredServers.ifEmpty {
-            listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+        val hasTurnRelay = serverValues.any { value ->
+            val raw = value.opt("urls")
+            when (raw) {
+                is org.json.JSONArray -> (0 until raw.length()).any { raw.optString(it).startsWith("turn:", true) || raw.optString(it).startsWith("turns:", true) }
+                is String -> raw.startsWith("turn:", true) || raw.startsWith("turns:", true)
+                else -> false
+            }
         }
+        if (configuredServers.isEmpty() || !hasTurnRelay) {
+            fail("Secure TURN relay is unavailable. Please check the call relay configuration and try again.")
+            return
+        }
+        val iceServers = configuredServers
         try {
             engine = WebRtcAudioEngine(appContext, iceServers, object : WebRtcAudioEngine.Listener {
                 override fun onLocalIceCandidate(candidate: IceCandidate) {
@@ -484,7 +500,20 @@ class AudioCallController(
         val queued = synchronized(pendingCandidates) {
             pendingCandidates.toList().also { pendingCandidates.clear() }
         }
-        queued.forEach { candidate -> runCatching { engine?.addRemoteIceCandidate(candidate) } }
+        queued.forEach(::addRemoteCandidateWithRetry)
+    }
+
+    /** Retry briefly instead of silently dropping candidates rejected during ICE setup. */
+    private fun addRemoteCandidateWithRetry(candidate: IceCandidate, attempt: Int = 0) {
+        if (closed) return
+        val accepted = runCatching { engine?.addRemoteIceCandidate(candidate) == true }
+            .onFailure { Log.w(TAG, "Could not add remote ICE candidate.", it) }
+            .getOrDefault(false)
+        if (!accepted && attempt < 5) {
+            main.postDelayed({ addRemoteCandidateWithRetry(candidate, attempt + 1) }, 250L)
+        } else if (!accepted) {
+            Log.w(TAG, "Remote ICE candidate rejected after ${attempt + 1} attempts (mid=${candidate.sdpMid}, line=${candidate.sdpMLineIndex}).")
+        }
     }
 
     private fun markConnected() {
