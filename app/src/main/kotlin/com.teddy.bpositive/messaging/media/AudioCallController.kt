@@ -94,6 +94,18 @@ class AudioCallController(
         signaling.subscribeIncomingCalls(session.userId)
     }
 
+    fun loadIncomingCall(callId: String) {
+        if (closed || callId.isBlank()) return
+        signaling.fetchCall(callId) { result ->
+            result.onSuccess { call ->
+                if (call != null && call.id == callId && call.conversationId == conversationId &&
+                    call.calleeId == session.userId && call.callerId == otherUserId &&
+                    call.status == "ringing"
+                ) onCallChanged(call)
+            }.onFailure { Log.w(TAG, "Could not restore incoming call from notification.", it) }
+        }
+    }
+
     fun minimizeCallInterface() {
         if (closed || callId == null) return
         if (snapshot.status in setOf(
