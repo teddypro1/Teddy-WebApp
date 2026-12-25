@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -582,6 +583,16 @@ fun MessagingChatScreen(
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val chatOverscroll = remember { com.teddy.bpositive.ui.screens.messaging.chat.ChatBounceOverscroll() }
+    // Once the user has dragged the cached list, the first network load must not move it.
+    var hasUserDragged by remember(listState, conversationId) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(listState, conversationId) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is androidx.compose.foundation.interaction.DragInteraction.Start) {
+                hasUserDragged = true
+            }
+        }
+    }
     // Prevent rapid repeated taps from launching competing long-distance scroll animations.
     val jumpToLatestMutex = remember(listState) { kotlinx.coroutines.sync.Mutex() }
     // Reuse the reverse-order view between recompositions instead of creating it in the list DSL.
@@ -867,10 +878,14 @@ fun MessagingChatScreen(
             ChatTimelineEntry.MessageEntry(message, index)
         } + callHistory.map { record ->
             ChatTimelineEntry.CallEntry(record)
-        }).sortedWith(
-            compareByDescending<ChatTimelineEntry> { timelineEpochMillis(it.createdAt) }
-                .thenBy { if (it is ChatTimelineEntry.CallEntry) 0 else 1 }
-        )
+        })
+            // Parse each timestamp once instead of on every comparison.
+            .map { entry -> entry to timelineEpochMillis(entry.createdAt) }
+            .sortedWith(
+                compareByDescending<Pair<ChatTimelineEntry, Long>> { it.second }
+                    .thenBy { if (it.first is ChatTimelineEntry.CallEntry) 0 else 1 }
+            )
+            .map { it.first }
     }
 
     // Wait for the merged message + call timeline to be measured before anchoring.
@@ -900,7 +915,7 @@ fun MessagingChatScreen(
                 shouldAutoScrollToBottom = false
             }
             !hasInitialScroll -> {
-                listState.scrollToItem(0)
+                if (!hasUserDragged) listState.scrollToItem(0)
                 hasInitialScroll = true
                 shouldAutoScrollToBottom = false
             }
@@ -915,6 +930,7 @@ fun MessagingChatScreen(
         modifier = Modifier.fillMaxSize()
             .background(Color.White)
             .padding(contentPadding)
+            .consumeWindowInsets(contentPadding)
             .imePadding(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
@@ -928,7 +944,9 @@ fun MessagingChatScreen(
                 onVoiceCall = { showCallConfirmation = true }
             )
 
-            if (!hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad) {
+            // Cached messages are shown at once; a notification target still waits for the full load.
+            val isInitialLoadPending = !hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad
+            if (isInitialLoadPending && (messages.isEmpty() || !targetMessageId.isNullOrBlank())) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -947,6 +965,7 @@ fun MessagingChatScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         state = listState,
                         reverseLayout = true,
+                        overscrollEffect = chatOverscroll,
                         verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         itemsIndexed(
@@ -1156,15 +1175,14 @@ fun MessagingChatScreen(
                                 .distinctBy { it.clientMessageId ?: it.id }
                                 .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
                             shouldAutoScrollToBottom = true
+                            messageText = ""
                             com.teddy.bpositive.data.MessagingRepository.cacheMessages(
                                 context, session.userId, conversationId, messages
                             )
                         }
                     ) { result ->
-                        val wasSending = isSending
                         isSending = false
                         if (result.success) {
-                            if (wasSending) messageText = ""
                             status = if (result.pending) "" else result.message
                             if (!result.pending) refreshMessages()
                         } else {
@@ -1176,6 +1194,8 @@ fun MessagingChatScreen(
                                 )
                             }
                             status = result.message
+                            // Give the text back if it could not be saved.
+                            if (messageText.isBlank()) messageText = body
                         }
                     }
                 }
@@ -1269,7 +1289,6 @@ private fun MessagingComposeBar(
                     onValueChange = onTextChange,
                     modifier = Modifier.weight(1f).heightIn(min = 28.dp, max = 88.dp)
                         .padding(horizontal = 2.dp, vertical = 4.dp),
-                    enabled = !isSending,
                     maxLines = 4,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = Color(0xFF111B21),
