@@ -1011,14 +1011,15 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     LaunchedEffect(pendingAudioCallNotification?.callId, pendingAudioCallNotification?.action, callConversationId, globalAudioCallController) {
         val route = pendingAudioCallNotification ?: return@LaunchedEffect
         val controller = globalAudioCallController ?: return@LaunchedEffect
-        if (route.conversationId != callConversationId || handledAudioCallNotificationAction == route.callId) {
+        val actionKey = "${route.callId}:${route.action.orEmpty()}"
+        if (route.conversationId != callConversationId || handledAudioCallNotificationAction == actionKey) {
             return@LaunchedEffect
         }
         // Fetch and validate the server call before executing the notification action.
         // This avoids racing Compose route creation against the asynchronous call restore.
         controller.loadIncomingCall(route.callId) { loaded ->
-            if (!loaded || handledAudioCallNotificationAction == route.callId) return@loadIncomingCall
-            handledAudioCallNotificationAction = route.callId
+            if (!loaded || handledAudioCallNotificationAction == actionKey) return@loadIncomingCall
+            handledAudioCallNotificationAction = actionKey
             when (route.action) {
                 MainActivity.ACTION_ACCEPT_AUDIO_CALL -> requestGlobalCallMicrophonePermission(accept = true)
                 MainActivity.ACTION_DECLINE_AUDIO_CALL -> controller.rejectIncomingCall()
