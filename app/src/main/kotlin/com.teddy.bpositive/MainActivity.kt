@@ -53,7 +53,11 @@ class MainActivity : ComponentActivity() {
         return AudioCallNotificationRoute(callId, conversationId, action)
     }
     fun clearPendingAudioCallNotification(route: AudioCallNotificationRoute) {
-        if (pendingAudioCallNotification == route) pendingAudioCallNotification = null
+        if (pendingAudioCallNotification == route) {
+            (getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager)
+                .cancel(route.callId.hashCode())
+            pendingAudioCallNotification = null
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
