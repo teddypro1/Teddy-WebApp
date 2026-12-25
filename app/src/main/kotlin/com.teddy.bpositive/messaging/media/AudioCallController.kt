@@ -67,6 +67,9 @@ class AudioCallController(
     private var closed = false
     private var ringDeadlineElapsedMs: Long? = null
     private var connectedAtElapsedMs: Long? = null
+    private val connectionTimeout = Runnable {
+        if (!closed && snapshot.status == AudioCallStatus.CONNECTING) fail("Could not establish the audio connection. Please try again.")
+    }
     private val ringTimeout = Runnable {
         if (closed || snapshot.status != AudioCallStatus.RINGING) return@Runnable
         val id = callId
@@ -199,6 +202,7 @@ class AudioCallController(
                 main.removeCallbacks(ringTimeout)
                 publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
                     visible = true, message = "Connecting…")
+                scheduleConnectionTimeout()
                 if (engine != null) pendingOffer?.let(::applyOfferAndAnswer)
             }.onFailure {
                 acceptRequestInFlight = false
@@ -230,10 +234,12 @@ class AudioCallController(
         }
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
+        main.removeCallbacks(connectionTimeout)
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Ended),
             visible = false, message = "Call ended")
         releaseMedia()
         callId = null
+        session.userId?.let(signaling::subscribeIncomingCalls)
         ringDeadlineElapsedMs = null
         connectedAtElapsedMs = null
     }
@@ -278,6 +284,13 @@ class AudioCallController(
             "missed" -> finishRemote(AudioCallEvent.TimedOut, "Missed call")
             "ended" -> finishRemote(AudioCallEvent.Ended, "Call ended")
             "failed" -> finishRemote(AudioCallEvent.Failed, "Call failed")
+            "connecting" -> {
+                if (snapshot.status == AudioCallStatus.RINGING) {
+                    publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
+                        visible = true, message = "Connecting…")
+                    scheduleConnectionTimeout()
+                }
+            }
             "connected" -> {
                 if (snapshot.status == AudioCallStatus.CONNECTING ||
                     snapshot.status == AudioCallStatus.RECONNECTING) {
@@ -306,6 +319,7 @@ class AudioCallController(
                         visible = true,
                         message = "Connecting…"
                     )
+                    scheduleConnectionTimeout()
                     flushLocalCandidates()
                     engine?.applyAnswer(sdp) { result ->
                     result.onSuccess {
@@ -536,12 +550,19 @@ class AudioCallController(
         main.postDelayed(ringTimeout, delayMs.coerceAtLeast(0L))
     }
 
+    private fun scheduleConnectionTimeout() {
+        main.removeCallbacks(connectionTimeout)
+        main.postDelayed(connectionTimeout, CONNECTION_TIMEOUT_MS)
+    }
+
     private fun finishRemote(event: AudioCallEvent, message: String) {
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
+        main.removeCallbacks(connectionTimeout)
         publish(snapshot = AudioCallStateMachine.transition(snapshot, event), visible = false, message = message)
         releaseMedia()
         callId = null
+        session.userId?.let(signaling::subscribeIncomingCalls)
         ringDeadlineElapsedMs = null
         connectedAtElapsedMs = null
     }
@@ -549,10 +570,13 @@ class AudioCallController(
     private fun fail(message: String) {
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
+        main.removeCallbacks(connectionTimeout)
         callId?.let { signaling.respond(it, "fail") }
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Failed),
             visible = true, message = message)
         releaseMedia()
+        callId = null
+        session.userId?.let(signaling::subscribeIncomingCalls)
     }
 
     private fun releaseMedia() {
@@ -601,9 +625,13 @@ class AudioCallController(
         closed = true
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
+        main.removeCallbacks(connectionTimeout)
         runCatching { releaseMedia() }
         runCatching { signaling.close() }
     }
 
-    companion object { private const val TAG = "TeddyAudioCall" }
+    companion object {
+        private const val TAG = "TeddyAudioCall"
+        private const val CONNECTION_TIMEOUT_MS = 35_000L
+    }
 }
