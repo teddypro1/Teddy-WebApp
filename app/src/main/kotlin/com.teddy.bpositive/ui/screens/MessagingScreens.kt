@@ -172,6 +172,16 @@ fun MessagingHomeScreen(
         if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
         else cached.map { it.copy(isOnline = false) }
     }
+
+    // Warm the newest chat histories while the user is still on the Chat List.
+    // The preloader deduplicates work and keeps network concurrency bounded.
+    androidx.compose.runtime.LaunchedEffect(session.userId, conversations) {
+        com.teddy.bpositive.data.ConversationMessagePreloader.preload(
+            context = context,
+            session = session,
+            conversations = conversations
+        )
+    }
     var isLoadingConversations by remember(session.userId) {
         mutableStateOf(sharedConversationState == null)
     }
