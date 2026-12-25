@@ -502,14 +502,17 @@ fun MessagingChatScreen(
     verifiedAdminUserId: String? = null
 ) {
     var messageText by remember { mutableStateOf("") }
+    val cachedCallHistory = remember(session.userId, conversationId) {
+        com.teddy.bpositive.data.AudioCallHistoryRepository.cached(session.userId, conversationId)
+    }
     var callHistory by remember(session.userId, conversationId) {
-        mutableStateOf<List<com.teddy.bpositive.ui.screens.messaging.chat.AudioCallHistoryRecord>>(emptyList())
+        mutableStateOf(cachedCallHistory.orEmpty())
     }
     var hasCompletedInitialMessageLoad by remember(session.userId, conversationId) {
         mutableStateOf(false)
     }
     var hasCompletedInitialCallHistoryLoad by remember(session.userId, conversationId) {
-        mutableStateOf(false)
+        mutableStateOf(cachedCallHistory != null)
     }
     var callUiState by remember(session.userId, conversationId) {
         mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
@@ -534,9 +537,7 @@ fun MessagingChatScreen(
     // Load call history alongside the initial message request. The first timeline
     // is not revealed until both sources have completed, so call rows cannot appear
     // after the message list has already anchored its initial scroll position.
-    androidx.compose.runtime.LaunchedEffect(
-        session.userId, conversationId, callUiState.status, callUiState.visible
-    ) {
+    fun refreshCallHistory() {
         com.teddy.bpositive.data.AudioCallHistoryRepository.load(session, conversationId) { records ->
             callHistory = records
             hasCompletedInitialCallHistoryLoad = true
@@ -547,6 +548,27 @@ fun MessagingChatScreen(
                     status = latestCall.effectiveStatus(), createdAt = latestCall.createdAt
                 )
             }
+        }
+    }
+
+    // Fetch once on entry. Call state transitions must not continuously restart
+    // the history request while ringing/connecting/connected state is changing.
+    androidx.compose.runtime.LaunchedEffect(session.userId, conversationId) {
+        refreshCallHistory()
+    }
+
+    // Refresh history only after a call reaches a terminal state.
+    androidx.compose.runtime.LaunchedEffect(callUiState.callId, callUiState.status) {
+        val terminal = callUiState.status in setOf(
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.ENDED,
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.CANCELLED,
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.REJECTED,
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.MISSED,
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.FAILED
+        )
+        if (callUiState.callId != null && terminal) {
+            kotlinx.coroutines.delay(350L)
+            refreshCallHistory()
         }
     }
     var acceptAfterMicrophonePermission by remember(session.userId, conversationId) { mutableStateOf(false) }
