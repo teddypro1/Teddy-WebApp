@@ -532,10 +532,10 @@ fun MessagingChatScreen(
         mutableStateOf(cachedCallHistory.orEmpty())
     }
     var hasCompletedInitialMessageLoad by remember(session.userId, conversationId) {
-        mutableStateOf(false)
+        mutableStateOf(initialMemoryMessages != null)
     }
     var hasCompletedInitialCallHistoryLoad by remember(session.userId, conversationId) {
-        mutableStateOf(false)
+        mutableStateOf(cachedCallHistory != null)
     }
     var showCallConfirmation by remember(session.userId, conversationId) {
         mutableStateOf(false)
@@ -1026,11 +1026,10 @@ fun MessagingChatScreen(
                 }
             )
 
-            // Both entry types share one LazyColumn and one bubble shell. Show the
-            // first available local/network rows immediately; wait only when the
-            // timeline is empty and both initial sources are still unresolved.
-            val isInitialLoadPending = timelineEntries.isEmpty() &&
-                (!hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad)
+            // Keep the first timeline frame atomic: message and call-history bubbles
+            // enter the same list after both initial sources have resolved.
+            val isInitialLoadPending =
+                !hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad
             if (isInitialLoadPending) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
