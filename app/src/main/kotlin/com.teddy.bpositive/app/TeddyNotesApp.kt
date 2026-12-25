@@ -841,8 +841,21 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 context = context,
                 session = session,
                 conversationId = callConversationId,
-                otherUserId = callProfile.id
-            ) { state -> globalCallUiState = state }
+                otherUserId = callProfile.id,
+                displayName = callProfile.fullName,
+                avatarUrl = callProfile.avatarUrl
+            ) { state ->
+                globalCallUiState = state
+                com.teddy.bpositive.messaging.media.AudioCallNotificationManager.onCallStateChanged(
+                    context = context,
+                    callId = state.callId,
+                    conversationId = callConversationId.orEmpty(),
+                    displayName = callProfile?.fullName ?: "Audio call",
+                    avatarUrl = callProfile?.avatarUrl,
+                    status = state.status.name,
+                    elapsedSeconds = state.elapsedSeconds
+                )
+            }
         } else null
     }
     DisposableEffect(globalAudioCallController) {
@@ -995,24 +1008,30 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         }
     }
     var handledAudioCallNotificationAction by remember(userId) { mutableStateOf<String?>(null) }
+    var handledAudioCallNotificationAction by remember(userId) { mutableStateOf<String?>(null) }
     LaunchedEffect(pendingAudioCallNotification?.callId, callConversationId, globalAudioCallController) {
         val route = pendingAudioCallNotification ?: return@LaunchedEffect
-        if (route.conversationId == callConversationId && globalAudioCallController != null) {
-            globalAudioCallController.loadIncomingCall(route.callId)
+        val controller = globalAudioCallController ?: return@LaunchedEffect
+        if (route.conversationId != callConversationId || handledAudioCallNotificationAction == route.callId) {
+            return@LaunchedEffect
         }
-    }
-    LaunchedEffect(pendingAudioCallNotification?.callId, globalCallUiState.callId, globalAudioCallController) {
-        val route = pendingAudioCallNotification ?: return@LaunchedEffect
-        if (route.callId != globalCallUiState.callId || globalAudioCallController == null ||
-            handledAudioCallNotificationAction == route.callId
-        ) return@LaunchedEffect
-        handledAudioCallNotificationAction = route.callId
-        when (route.action) {
-            MainActivity.ACTION_ACCEPT_AUDIO_CALL -> requestGlobalCallMicrophonePermission(accept = true)
-            MainActivity.ACTION_DECLINE_AUDIO_CALL -> globalAudioCallController.rejectIncomingCall()
-            else -> globalAudioCallController.showActiveCallInterface()
+        // Fetch and validate the server call before executing the notification action.
+        // This avoids racing Compose route creation against the asynchronous call restore.
+        controller.loadIncomingCall(route.callId) { loaded ->
+            if (!loaded || handledAudioCallNotificationAction == route.callId) return@loadIncomingCall
+            handledAudioCallNotificationAction = route.callId
+            when (route.action) {
+                MainActivity.ACTION_ACCEPT_AUDIO_CALL -> requestGlobalCallMicrophonePermission(accept = true)
+                MainActivity.ACTION_DECLINE_AUDIO_CALL -> controller.rejectIncomingCall()
+                else -> controller.showActiveCallInterface()
+            }
+            // Keep the same notification alive after Answer so it can become the
+            // ongoing-call notification with a live chronometer.
+            hostActivity?.clearPendingAudioCallNotification(
+                route,
+                cancelNotification = route.action != MainActivity.ACTION_ACCEPT_AUDIO_CALL
+            )
         }
-        hostActivity?.clearPendingAudioCallNotification(route)
     }
 
     var showVaultScreen by rememberSaveable { mutableStateOf(false) }

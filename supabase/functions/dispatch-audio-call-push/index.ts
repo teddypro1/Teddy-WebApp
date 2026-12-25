@@ -141,7 +141,7 @@ Deno.serve(async (req: Request) => {
     const [deviceResult, callerResult] = await Promise.all([
       admin.from("device_tokens").select("id,user_id,fcm_token")
         .eq("platform", "android").eq("user_id", call.callee_id),
-      admin.from("profiles").select("full_name,username").eq("id", call.caller_id).maybeSingle(),
+      admin.from("profiles").select("full_name,username,avatar_url").eq("id", call.caller_id).maybeSingle(),
     ]);
     if (deviceResult.error) throw new Error("device lookup: " + deviceResult.error.message);
     const targets: Device[] = deviceResult.data ?? [];
@@ -159,6 +159,7 @@ Deno.serve(async (req: Request) => {
       conversation_id: call.conversation_id,
       caller_id: call.caller_id,
       caller_name: callerName,
+      caller_avatar_url: typeof caller?.avatar_url === "string" ? caller.avatar_url : "",
     };
     const results = await Promise.all(targets.map((device) =>
       sendDevice(JSON.parse(firebaseRaw).project_id, firebaseRaw, device, payload, remaining, admin)

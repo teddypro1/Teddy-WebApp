@@ -175,58 +175,13 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
             if (!MessagingNotificationState.shouldDisplayAudioCallNotification(conversationId)) return
-            fun callActionIntent(action: String) = Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(MainActivity.EXTRA_NOTIFICATION_TYPE, "audio_call")
-                putExtra(MainActivity.EXTRA_AUDIO_CALL_ID, callId)
-                putExtra(MainActivity.EXTRA_AUDIO_CALL_CONVERSATION_ID, conversationId)
-                putExtra(MainActivity.EXTRA_AUDIO_CALL_ACTION, action)
-            }
-            val openCall = PendingIntent.getActivity(
-                this,
-                callId.hashCode(),
-                Intent(this, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    putExtra(MainActivity.EXTRA_NOTIFICATION_TYPE, "audio_call")
-                    putExtra(MainActivity.EXTRA_AUDIO_CALL_ID, callId)
-                    putExtra(MainActivity.EXTRA_AUDIO_CALL_CONVERSATION_ID, conversationId)
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            AudioCallNotificationManager.showIncoming(
+                context = this,
+                callId = callId,
+                conversationId = conversationId,
+                callerName = message.data["caller_name"]?.takeIf { it.isNotBlank() } ?: "Incoming audio call",
+                callerAvatarUrl = message.data["caller_avatar_url"]
             )
-            val acceptCall = PendingIntent.getActivity(this, callId.hashCode() xor 0x4143,
-                callActionIntent(MainActivity.ACTION_ACCEPT_AUDIO_CALL),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val declineCall = PendingIntent.getActivity(this, callId.hashCode() xor 0x4443,
-                callActionIntent(MainActivity.ACTION_DECLINE_AUDIO_CALL),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channelId = "audio_calls"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                manager.createNotificationChannel(
-                    android.app.NotificationChannel(
-                        channelId, "Audio calls", NotificationManager.IMPORTANCE_HIGH
-                    ).apply { description = "Incoming one-to-one audio calls" }
-                )
-            }
-            val notification = NotificationCompat.Builder(this, channelId)
-                .setSmallIcon(R.drawable.ic_stat_teddy)
-                .setContentTitle(message.data["caller_name"]?.takeIf { it.isNotBlank() } ?: "Incoming audio call")
-                .setContentText("Tap to open Teddy and answer")
-                .setCategory(NotificationCompat.CATEGORY_CALL)
-                .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setAutoCancel(false)
-                .setOngoing(true)
-                .setTimeoutAfter(45_000L)
-                .setContentIntent(openCall)
-                .addAction(0, "Decline", declineCall)
-                .addAction(0, "Accept", acceptCall)
-                .apply {
-                    val canUseFullScreen = Build.VERSION.SDK_INT < 34 ||
-                        runCatching { manager.canUseFullScreenIntent() }.getOrDefault(false)
-                    if (canUseFullScreen) setFullScreenIntent(openCall, true)
-                }
-                .build()
-            manager.notify(callId.hashCode(), notification)
             return
         }
 

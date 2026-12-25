@@ -27,6 +27,8 @@ class AudioCallController(
     private val session: SupabaseSessionManager.Session,
     private val conversationId: String,
     private val otherUserId: String,
+    private val displayName: String = "Audio call",
+    private val avatarUrl: String? = null,
     private val listener: Listener
 ) : AutoCloseable, AudioCallSignalingRepository.Listener {
 
@@ -94,15 +96,25 @@ class AudioCallController(
         signaling.subscribeIncomingCalls(session.userId)
     }
 
-    fun loadIncomingCall(callId: String) {
-        if (closed || callId.isBlank()) return
+    fun loadIncomingCall(callId: String, callback: (Boolean) -> Unit = {}) {
+        if (closed || callId.isBlank()) { callback(false); return }
         signaling.fetchCall(callId) { result ->
-            result.onSuccess { call ->
-                if (call != null && call.id == callId && call.conversationId == conversationId &&
-                    call.calleeId == session.userId && call.callerId == otherUserId &&
-                    call.status == "ringing"
-                ) onCallChanged(call)
-            }.onFailure { Log.w(TAG, "Could not restore incoming call from notification.", it) }
+            val call = result.getOrNull()
+            val valid = call != null && call.id == callId &&
+                call.conversationId == conversationId &&
+                call.calleeId == session.userId && call.callerId == otherUserId &&
+                call.status == "ringing"
+            main.post {
+                if (closed || !valid) {
+                    result.exceptionOrNull()?.let {
+                        Log.w(TAG, "Could not restore incoming call from notification.", it)
+                    }
+                    callback(false)
+                    return@post
+                }
+                onCallChanged(requireNotNull(call))
+                callback(true)
+            }
         }
     }
 
@@ -381,6 +393,9 @@ class AudioCallController(
             val serviceIntent = Intent(appContext, AudioCallForegroundService::class.java)
                 .putExtra(AudioCallForegroundService.EXTRA_CALL_ID, callId)
                 .putExtra(AudioCallForegroundService.EXTRA_CONVERSATION_ID, conversationId)
+                .putExtra(AudioCallForegroundService.EXTRA_DISPLAY_NAME, displayName)
+                .putExtra(AudioCallForegroundService.EXTRA_AVATAR_URL, avatarUrl)
+
             appContext.startForegroundService(serviceIntent)
             if (configuredServers.isEmpty()) {
                 publish(message = "TURN is not configured; this call may not connect on restrictive networks.")
