@@ -67,10 +67,16 @@ fun ChatBubbleContainer(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = if (isOutgoing) Alignment.CenterEnd else Alignment.CenterStart
         ) {
-            Box(modifier = Modifier.widthIn(max = containerMaxWidth * widthFraction)) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = containerMaxWidth * widthFraction)
+                    // Keep the tail in the same measured gutter as the original
+                    // outgoing bubble: the bubble body ends before this gutter,
+                    // while the tail overlaps the body by exactly 4.dp.
+                    .then(if (isOutgoing && showTail) Modifier.padding(end = tailWidth) else Modifier)
+            ) {
                 Box(
                     modifier = Modifier
-                        .then(if (isOutgoing && showTail) Modifier.padding(end = tailWidth) else Modifier)
                         .background(bubbleColor, shape)
                         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                         .padding(
