@@ -64,6 +64,7 @@ class AudioCallSignalingRepository(
     private val seenSignalIds = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var activeCallId: String? = null
     @Volatile private var incomingUserId: String? = null
+    @Volatile private var signalFetchInFlight = false
     private var reconnectDelayMs = 1_000L
     private var heartbeatRef = 0
     private var requestRef = 0
@@ -139,9 +140,14 @@ class AudioCallSignalingRepository(
         activeCallId = callId
         incomingUserId = null
         seenSignalIds.clear()
+        signalFetchInFlight = false
         stopped = false
+        handler.removeCallbacks(signalReconcile)
         socket?.close(1000, "Replacing audio call subscription")
         connect()
+        // Realtime is the fast path; periodically reconcile durable signals as a
+        // fallback so a missed INSERT (especially the SDP answer) cannot stall ICE.
+        handler.postDelayed(signalReconcile, SIGNAL_RECONCILE_INTERVAL_MS)
     }
 
     /** Listen for new incoming calls while the chat screen/app is active. */
@@ -149,6 +155,8 @@ class AudioCallSignalingRepository(
         require(userId.isNotBlank())
         activeCallId = null
         incomingUserId = userId
+        handler.removeCallbacks(signalReconcile)
+        signalFetchInFlight = false
         stopped = false
         socket?.close(1000, "Replacing audio call subscription")
         connect()
@@ -159,6 +167,8 @@ class AudioCallSignalingRepository(
         activeCallId = null
         incomingUserId = null
         handler.removeCallbacks(heartbeat)
+        handler.removeCallbacks(signalReconcile)
+        signalFetchInFlight = false
         socket?.close(1000, "Audio call finished")
         socket = null
         seenSignalIds.clear()
@@ -389,6 +399,8 @@ class AudioCallSignalingRepository(
     }
     /** Reconcile durable signals published before this socket finished joining. */
     private fun fetchExistingSignals(callId: String) {
+        if (stopped || activeCallId != callId || signalFetchInFlight) return
+        signalFetchInFlight = true
         val active = currentSession
         val url = "${SupabaseConfig.BASE_URL}/rest/v1/audio_call_signals?select=id,call_id,sender_id,signal_type,payload&call_id=eq.$callId&order=created_at.asc"
         val request = Request.Builder().url(url)
@@ -397,10 +409,12 @@ class AudioCallSignalingRepository(
             .get().build()
         client.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                signalFetchInFlight = false
                 Log.w(TAG, "Could not reconcile existing audio-call signals.", e)
             }
             override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
                 response.use {
+                    signalFetchInFlight = false
                     if (!it.isSuccessful || stopped || activeCallId != callId) return
                     val rows = runCatching { JSONArray(it.body?.string().orEmpty()) }.getOrNull() ?: return
                     for (index in 0 until rows.length()) {
@@ -424,6 +438,15 @@ class AudioCallSignalingRepository(
         val delay = reconnectDelayMs
         reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(15_000L)
         handler.postDelayed({ if (!stopped && socket == null) connect() }, delay)
+    }
+
+    private val signalReconcile = object : Runnable {
+        override fun run() {
+            val callId = activeCallId ?: return
+            if (stopped) return
+            fetchExistingSignals(callId)
+            handler.postDelayed(this, SIGNAL_RECONCILE_INTERVAL_MS)
+        }
     }
 
     private val heartbeat = object : Runnable {
@@ -474,5 +497,6 @@ class AudioCallSignalingRepository(
 
     companion object {
         private const val TAG = "TeddyAudioCall"
+        private const val SIGNAL_RECONCILE_INTERVAL_MS = 2_000L
     }
 }
