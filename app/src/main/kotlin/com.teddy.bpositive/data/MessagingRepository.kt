@@ -394,6 +394,7 @@ object MessagingRepository {
         context: Context,
         session: SupabaseSessionManager.Session,
         conversationId: String,
+        pageLimit: Int = 100,
         onResult: (Result) -> Unit
     ) {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
@@ -451,7 +452,7 @@ object MessagingRepository {
             }
         }) { active ->
             // Fetch the newest page first; the transport preserves the existing query contract.
-            val messagesRequest = MessagingSupabaseTransport.messagePage(active, conversationId)
+            val messagesRequest = MessagingSupabaseTransport.messagePage(active, conversationId, limit = pageLimit.coerceIn(1, 100))
             MessagingSupabaseTransport.execute(messagesRequest).use { messageResponse ->
                 val messageBody = messageResponse.body?.string().orEmpty()
                 if (!messageResponse.isSuccessful) {
@@ -524,7 +525,7 @@ object MessagingRepository {
                                         success = true,
                                         messages = rows,
                                         message = if (rows.isEmpty()) "No messages yet. Send the first message." else "",
-                                        hasMoreMessages = messageArray.length() == 100,
+                                        hasMoreMessages = messageArray.length() == pageLimit.coerceIn(1, 100),
                                         olderCursor = rows.firstOrNull(),
                                         historyPageLoaded = true
                                     )
