@@ -1,6 +1,7 @@
 package com.teddy.bpositive.ui.screens.messaging.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -175,6 +176,65 @@ fun AudioCallOverlay(
                     }
                     Spacer(Modifier.height(28.dp))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun AudioCallMiniBar(
+    displayName: String,
+    state: AudioCallController.UiState,
+    onExpand: () -> Unit,
+    onToggleMute: () -> Unit,
+    onEnd: () -> Unit,
+    onAccept: () -> Unit,
+    onReject: () -> Unit
+) {
+    val incomingRinging = state.direction == AudioCallDirection.INCOMING &&
+        state.status == AudioCallStatus.RINGING
+    val status = when {
+        incomingRinging -> "Incoming call"
+        state.status == AudioCallStatus.RINGING -> "Calling…"
+        state.status == AudioCallStatus.CONNECTING -> "Connecting…"
+        state.status == AudioCallStatus.RECONNECTING -> "Reconnecting…"
+        state.status == AudioCallStatus.CONNECTED -> String.format(
+            Locale.US, "%02d:%02d", state.elapsedSeconds / 60, state.elapsedSeconds % 60
+        )
+        else -> state.message.ifBlank { "Audio call" }
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            .clickable(onClick = onExpand),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFFE8F5ED),
+        shadowElevation = 3.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(38.dp).clip(CircleShape)
+                    .background(Color(0xFF1A9B65)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Call, contentDescription = null, tint = Color.White)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(displayName, color = Color(0xFF173D2D), fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(status, color = Color(0xFF39765A), fontSize = 11.sp, maxLines = 1)
+            }
+            if (incomingRinging) {
+                TextButton(onClick = onReject) { Text("Decline", color = Color(0xFFD34B4B)) }
+                TextButton(onClick = onAccept) { Text("Answer", color = Color(0xFF168653)) }
+            } else {
+                TextButton(onClick = onToggleMute) {
+                    Text(if (state.muted) "Unmute" else "Mute", color = Color(0xFF245B42))
+                }
+                TextButton(onClick = onEnd) { Text("End", color = Color(0xFFD34B4B)) }
             }
         }
     }

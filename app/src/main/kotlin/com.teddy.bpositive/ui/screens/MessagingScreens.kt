@@ -553,7 +553,21 @@ fun MessagingChatScreen(
         onDispose { audioCallController.close() }
     }
     // Consume toolbar/back-button and Android predictive/gesture back at the chat route.
-    androidx.activity.compose.BackHandler { onBack() }
+    androidx.activity.compose.BackHandler {
+        val callIsActive = callUiState.callId != null && callUiState.status in setOf(
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING,
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTING,
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTED,
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.RECONNECTING
+        )
+        if (callIsActive && callUiState.visible) {
+            // Back from the full-screen call UI minimizes it; it must not dispose
+            // the chat route or invoke AudioCallController.close().
+            audioCallController.minimizeCallInterface()
+        } else {
+            onBack()
+        }
+    }
     // Call history and messages load independently into the same sorted timeline.
     // Cached or first-arriving rows can render immediately; an empty timeline keeps
     // its loading state only until both initial sources have been checked.
@@ -1012,7 +1026,16 @@ fun MessagingChatScreen(
                 isVerified = otherUserId == verifiedAdminUserId,
                 statusText = if (isOtherTyping) "Typing…" else presenceStatus,
                 onBack = onBack,
-                onVoiceCall = { showCallConfirmation = true }
+                onVoiceCall = {
+                    val callIsActive = callUiState.callId != null && callUiState.status in setOf(
+                        com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING,
+                        com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTING,
+                        com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTED,
+                        com.teddy.bpositive.messaging.domain.AudioCallStatus.RECONNECTING
+                    )
+                    if (callIsActive) audioCallController.showActiveCallInterface()
+                    else showCallConfirmation = true
+                }
             )
 
             // Both entry types share one LazyColumn and one bubble shell. Show the
@@ -1208,6 +1231,24 @@ fun MessagingChatScreen(
                 Text(status, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
+        }
+
+        val callIsActiveForMiniBar = callUiState.callId != null && callUiState.status in setOf(
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING,
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTING,
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTED,
+            com.teddy.bpositive.messaging.domain.AudioCallStatus.RECONNECTING
+        )
+        if (callIsActiveForMiniBar && !callUiState.visible) {
+            com.teddy.bpositive.ui.screens.messaging.chat.AudioCallMiniBar(
+                displayName = displayName,
+                state = callUiState,
+                onExpand = { audioCallController.showActiveCallInterface() },
+                onToggleMute = { audioCallController.toggleMute() },
+                onEnd = { audioCallController.endCall() },
+                onAccept = { audioCallController.acceptIncomingCall() },
+                onReject = { audioCallController.rejectIncomingCall() }
+            )
         }
 
         MessagingComposeBar(

@@ -76,7 +76,9 @@ class AudioCallController(
 
     private val callTicker = object : Runnable {
         override fun run() {
-            if (closed || !uiState.visible) return
+            // The call clock belongs to the call session, not the full-screen UI.
+            // Keep it running while the call interface is minimized.
+            if (closed) return
             if (snapshot.status != AudioCallStatus.CONNECTED &&
                 snapshot.status != AudioCallStatus.RECONNECTING
             ) return
@@ -119,7 +121,19 @@ class AudioCallController(
     }
 
     fun startOutgoingCall() {
-        if (closed || uiState.visible) return
+        if (closed) return
+        // Never create a second server call while this conversation already owns
+        // a ringing, connecting, connected, or reconnecting call.
+        if (snapshot.status in setOf(
+                AudioCallStatus.RINGING,
+                AudioCallStatus.CONNECTING,
+                AudioCallStatus.CONNECTED,
+                AudioCallStatus.RECONNECTING
+            )
+        ) {
+            if (callId != null) showActiveCallInterface()
+            return
+        }
         ringDeadlineElapsedMs = SystemClock.elapsedRealtime() + 45_000L
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.OutgoingStarted),
             visible = true, message = "Calling…")
