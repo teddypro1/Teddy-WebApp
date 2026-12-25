@@ -109,6 +109,31 @@ class AudioCallSignalingRepository(
         }
     }
 
+    /** Fetch a specific call after notification launch; Realtime only delivers future changes. */
+    fun fetchCall(callId: String, callback: (Result<Call?>) -> Unit) {
+        if (callId.isBlank()) { callback(Result.success(null)); return }
+        val active = currentSession
+        val url = "${SupabaseConfig.BASE_URL}/rest/v1/audio_calls" +
+            "?select=id,conversation_id,caller_id,callee_id,status,expires_at&id=eq.$callId&limit=1"
+        val request = Request.Builder().url(url)
+            .addHeader("apikey", SupabaseConfig.API_KEY)
+            .addHeader("Authorization", "Bearer ${active.accessToken}")
+            .get().build()
+        client.newCall(request).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) { callback(Result.failure(e)) }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                response.use {
+                    if (!it.isSuccessful) {
+                        callback(Result.failure(IllegalStateException("Could not load incoming call (HTTP ${it.code}).")))
+                        return
+                    }
+                    val rows = runCatching { JSONArray(it.body?.string().orEmpty()) }.getOrNull()
+                    callback(Result.success(rows?.optJSONObject(0)?.let(::parseCall)))
+                }
+            }
+        })
+    }
+
     fun subscribe(callId: String) {
         require(callId.isNotBlank())
         activeCallId = callId
