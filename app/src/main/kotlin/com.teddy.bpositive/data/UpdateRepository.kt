@@ -13,10 +13,13 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 object UpdateRepository {
     private const val UPDATE_URL =
         "https://raw.githubusercontent.com/teddypro1/Teddy-WebApp/main/update.json"
+
+    private val checkSequence = AtomicLong(0L)
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -49,12 +52,19 @@ object UpdateRepository {
 
     fun check(context: Context, callback: (CheckResult) -> Unit) {
         val appContext = context.applicationContext
+        // A newer manual/startup check supersedes any older in-flight result.
+        val requestSequence = checkSequence.incrementAndGet()
         Thread {
             val installed = getInstalledVersion(appContext)
             val result = try {
+                // Raw GitHub is served through a CDN. A unique query parameter plus
+                // explicit no-store directives prevents an intermediary from returning
+                // a previously cached update.json during a manual check.
+                val cacheBuster = System.currentTimeMillis().toString()
                 val request = Request.Builder()
-                    .url(UPDATE_URL)
-                    .header("Cache-Control", "no-cache")
+                    .url("$UPDATE_URL?_=$cacheBuster")
+                    .header("Cache-Control", "no-cache, no-store, max-age=0")
+                    .header("Pragma", "no-cache")
                     .get()
                     .build()
                 client.newCall(request).execute().use { response ->
@@ -100,7 +110,11 @@ object UpdateRepository {
                     error.message ?: "Could not check for updates. The app can be used normally."
                 )
             }
-            Handler(Looper.getMainLooper()).post { callback(result) }
+            Handler(Looper.getMainLooper()).post {
+                // Do not let a slower, older startup response overwrite a newer
+                // manual Check for Updates result.
+                if (requestSequence == checkSequence.get()) callback(result)
+            }
         }.start()
     }
 
