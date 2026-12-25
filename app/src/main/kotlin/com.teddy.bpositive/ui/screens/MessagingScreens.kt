@@ -287,7 +287,10 @@ fun MessagingHomeScreen(
             selectedFilter = selectedSearchFilter,
             onFilterChange = { selectedSearchFilter = it },
             onBack = { setSearchScreenOpen(false) },
-            onConversationClick = onConversationClick
+            onConversationClick = { conversation ->
+                android.util.Log.i("TeddyMessagingTiming", "chat_row_tap source=search conversation_id=${conversation.conversationId}")
+                onConversationClick(conversation)
+            }
         )
     } else {
         Column(
@@ -326,7 +329,10 @@ fun MessagingHomeScreen(
                         com.teddy.bpositive.data.MessagingOnboardingApi.dismissAdminContactSuggestion(session)
                     },
                     onStartFirstChat = onFindPeople,
-                    onConversationClick = onConversationClick
+                    onConversationClick = { conversation ->
+                        android.util.Log.i("TeddyMessagingTiming", "chat_row_tap source=list conversation_id=${conversation.conversationId}")
+                        onConversationClick(conversation)
+                    }
                 )
                 ChatListFloatingActions(
                     modifier = Modifier.fillMaxSize(),
@@ -501,6 +507,20 @@ fun MessagingChatScreen(
     onMessagesMarkedRead: () -> Unit = {},
     verifiedAdminUserId: String? = null
 ) {
+    val chatOpenStartedAt = remember(session.userId, conversationId) {
+        android.os.SystemClock.elapsedRealtime()
+    }
+    val initialMemoryMessages = remember(session.userId, conversationId) {
+        com.teddy.bpositive.data.MessagingRepository
+            .inMemoryCachedMessages(session.userId, conversationId).also { cached ->
+                android.util.Log.i(
+                    "TeddyMessagingTiming",
+                    "chat_route_enter memory_cache_hit=${cached != null} rows=${cached?.size ?: 0}"
+                )
+            }
+    }
+    var hasLoggedFirstTimeline by remember(session.userId, conversationId) { mutableStateOf(false) }
+    var hasLoggedInitialScroll by remember(session.userId, conversationId) { mutableStateOf(false) }
     var messageText by remember { mutableStateOf("") }
     val cachedCallHistory = remember(session.userId, conversationId) {
         com.teddy.bpositive.data.AudioCallHistoryRepository.cached(session.userId, conversationId)
@@ -512,7 +532,9 @@ fun MessagingChatScreen(
         mutableStateOf(false)
     }
     var hasCompletedInitialCallHistoryLoad by remember(session.userId, conversationId) {
-        mutableStateOf(cachedCallHistory != null)
+        // A cached call timeline is included immediately; remote call history must not
+        // block first message paint or the initial bottom anchor.
+        mutableStateOf(true)
     }
     var callUiState by remember(session.userId, conversationId) {
         mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
@@ -554,6 +576,7 @@ fun MessagingChatScreen(
     // Fetch once on entry. Call state transitions must not continuously restart
     // the history request while ringing/connecting/connected state is changing.
     androidx.compose.runtime.LaunchedEffect(session.userId, conversationId) {
+        hasCompletedInitialCallHistoryLoad = true
         refreshCallHistory()
     }
 
@@ -587,16 +610,10 @@ fun MessagingChatScreen(
             }
         }
     var messages by remember(session.userId, conversationId) {
-        mutableStateOf(
-            com.teddy.bpositive.data.MessagingRepository
-                .inMemoryCachedMessages(session.userId, conversationId).orEmpty()
-        )
+        mutableStateOf(initialMemoryMessages.orEmpty())
     }
     var isLoading by remember(session.userId, conversationId) {
-        mutableStateOf(
-            com.teddy.bpositive.data.MessagingRepository
-                .inMemoryCachedMessages(session.userId, conversationId) == null
-        )
+        mutableStateOf(initialMemoryMessages == null)
     }
     var isSending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -658,6 +675,15 @@ fun MessagingChatScreen(
     androidx.compose.runtime.DisposableEffect(conversationId) {
         com.teddy.bpositive.data.MessagingNotificationState.setActiveConversation(conversationId)
         onDispose { com.teddy.bpositive.data.MessagingNotificationState.clearActiveConversation(conversationId) }
+    }
+
+    androidx.compose.runtime.DisposableEffect(session.userId, conversationId) {
+        com.teddy.bpositive.data.ConversationMessagePreloader
+            .setActiveConversation(session.userId, conversationId)
+        onDispose {
+            com.teddy.bpositive.data.ConversationMessagePreloader
+                .clearActiveConversation(session.userId, conversationId)
+        }
     }
 
     androidx.compose.runtime.DisposableEffect(session.userId, conversationId) {
@@ -922,6 +948,16 @@ fun MessagingChatScreen(
 
     // Wait for the merged message + call timeline to be measured before anchoring.
     // This prevents a late call bubble from being left below the latest text message.
+    androidx.compose.runtime.LaunchedEffect(timelineEntries.size) {
+        if (!hasLoggedFirstTimeline && timelineEntries.isNotEmpty()) {
+            hasLoggedFirstTimeline = true
+            android.util.Log.i(
+                "TeddyMessagingTiming",
+                "chat_first_timeline_ms=${android.os.SystemClock.elapsedRealtime() - chatOpenStartedAt} entries=${timelineEntries.size} messages=${messages.size} calls=${callHistory.size}"
+            )
+        }
+    }
+
     androidx.compose.runtime.LaunchedEffect(
         timelineEntries, hasCompletedInitialMessageLoad, hasCompletedInitialCallHistoryLoad,
         targetMessageId, shouldAutoScrollToBottom
@@ -955,6 +991,13 @@ fun MessagingChatScreen(
                 listState.animateScrollToItem(0)
                 shouldAutoScrollToBottom = false
             }
+        }
+        if (!hasLoggedInitialScroll) {
+            hasLoggedInitialScroll = true
+            android.util.Log.i(
+                "TeddyMessagingTiming",
+                "chat_initial_scroll_ms=${android.os.SystemClock.elapsedRealtime() - chatOpenStartedAt} entries=${timelineEntries.size}"
+            )
         }
     }
 

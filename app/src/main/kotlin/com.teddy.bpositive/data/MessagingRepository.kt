@@ -30,6 +30,16 @@ object MessagingRepository {
     private val messagePersistenceExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "TeddyMessageCache").apply { isDaemon = true }
     }
+    // Cold chat opens get a dedicated read lane; background warming cannot queue ahead of them.
+    private val messageCacheReadExecutor = Executors.newFixedThreadPool(2) { task ->
+        Thread(task, "TeddyMessageCacheRead").apply { isDaemon = true }
+    }
+    private val messagePreloadExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "TeddyMessagePreload").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
+    }
     // Durable enqueue has its own lane so pending-outbox scans cannot delay a new send.
     private val messageEnqueueExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "TeddyMessageEnqueue").apply { isDaemon = true }
@@ -81,6 +91,8 @@ object MessagingRepository {
     // A receipt may beat the sender's message ACK/cache reconciliation. Keep a
     // bounded in-memory handoff so the later server ID can consume that receipt.
     private val pendingRealtimeReceipts = linkedMapOf<String, JSONObject>()
+    private val messageLoadLock = Any()
+    private val inFlightMessageLoads = mutableMapOf<String, MutableList<(Result) -> Unit>>()
 
     @Synchronized
     fun inMemoryCachedMessages(userId: String?, conversationId: String): List<Message>? {
@@ -287,7 +299,6 @@ object MessagingRepository {
         return true
     }
 
-    @Synchronized
     fun cachedMessages(
         context: Context,
         userId: String?,
@@ -295,11 +306,16 @@ object MessagingRepository {
     ): List<Message>? {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return null
         val cacheKey = "$userId|$conversationId"
-        val cached = messageCache[cacheKey] ?: runCatching {
-            MessagingLocalStore.loadMessages(context, userId, conversationId)
+        synchronized(this) { messageCache[cacheKey] }?.let { return it }
+
+        val diskSnapshot = runCatching {
+            MessagingLocalStore.loadMessages(context.applicationContext, userId, conversationId)
         }.getOrNull()
+        val cached = synchronized(this) {
+            // A Realtime/send update may have arrived while SQLite was being read.
+            messageCache[cacheKey] ?: diskSnapshot?.also { messageCache[cacheKey] = it }
+        }
         if (cached != null) {
-            messageCache[cacheKey] = cached
             cached.lastOrNull()?.let { publishConversationPreview(context, userId, it) }
         }
         return cached
@@ -315,7 +331,30 @@ object MessagingRepository {
             mainHandler.post { onResult(null) }
             return
         }
-        messagePersistenceExecutor.execute {
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        val memoryHit = inMemoryCachedMessages(userId, conversationId) != null
+        messageCacheReadExecutor.execute {
+            val cached = cachedMessages(context.applicationContext, userId, conversationId)
+            android.util.Log.i(
+                "TeddyMessagingTiming",
+                "chat_cache_read_ms=${android.os.SystemClock.elapsedRealtime() - startedAt} source=${if (memoryHit) "memory" else "encrypted_sqlite"} rows=${cached?.size ?: 0}"
+            )
+            mainHandler.post { onResult(cached) }
+        }
+    }
+
+    /** Low-priority local-only cache warming; never performs network or receipt requests. */
+    fun preloadCachedMessagesAsync(
+        context: Context,
+        userId: String,
+        conversationId: String,
+        onResult: (List<Message>?) -> Unit
+    ) {
+        messagePreloadExecutor.execute {
+            if (ConversationMessagePreloader.hasActiveConversation()) {
+                mainHandler.post { onResult(null) }
+                return@execute
+            }
             val cached = cachedMessages(context.applicationContext, userId, conversationId)
             mainHandler.post { onResult(cached) }
         }
@@ -397,6 +436,34 @@ object MessagingRepository {
         pageLimit: Int = 100,
         onResult: (Result) -> Unit
     ) {
+        val loadKey = "${session.userId.orEmpty()}|$conversationId"
+        val shouldStart = synchronized(messageLoadLock) {
+            val callbacks = inFlightMessageLoads[loadKey]
+            if (callbacks != null) {
+                callbacks.add(onResult)
+                false
+            } else {
+                inFlightMessageLoads[loadKey] = mutableListOf(onResult)
+                true
+            }
+        }
+        if (!shouldStart) return
+
+        loadMessagesInternal(context, session, conversationId, pageLimit) { result ->
+            val callbacks = synchronized(messageLoadLock) {
+                inFlightMessageLoads.remove(loadKey).orEmpty()
+            }
+            callbacks.forEach { callback -> runCatching { callback(result) } }
+        }
+    }
+
+    private fun loadMessagesInternal(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        pageLimit: Int,
+        onResult: (Result) -> Unit
+    ) {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
             val memoryCached = inMemoryCachedMessages(session.userId, conversationId)
             if (memoryCached != null) {
@@ -430,10 +497,50 @@ object MessagingRepository {
                             MessagingLocalStore.pendingMessages(context.applicationContext, userId, conversationId)
                         }.getOrDefault(emptyList())
                     }.orEmpty()
-                    val merged = mergeMessages(cached + result.messages + pending)
+                    val cachedByKey = cached.associateBy { it.clientMessageId?.takeIf(String::isNotBlank) ?: it.id }
+                    val reconciledServerMessages = result.messages.map { serverMessage ->
+                        val key = serverMessage.clientMessageId?.takeIf(String::isNotBlank) ?: serverMessage.id
+                        val previous = cachedByKey[key]
+                        if (previous == null) {
+                            serverMessage
+                        } else {
+                            val accepted = MessageDeliveryStateMachine.transition(
+                                current = MessageDeliverySnapshot(
+                                    status = previous.deliveryStatus,
+                                    recipientCount = previous.recipientCount,
+                                    deliveredCount = previous.deliveredCount,
+                                    readCount = previous.readCount
+                                ),
+                                event = MessageDeliveryEvent.ServerAccepted
+                            )
+                            val receiptMerged = MessageDeliveryStateMachine.transition(
+                                current = accepted,
+                                event = MessageDeliveryEvent.ReceiptsObserved(
+                                    recipientCount = maxOf(accepted.recipientCount, serverMessage.recipientCount),
+                                    deliveredCount = maxOf(accepted.deliveredCount, serverMessage.deliveredCount),
+                                    readCount = maxOf(accepted.readCount, serverMessage.readCount)
+                                )
+                            )
+                            serverMessage.copy(
+                                recipientCount = receiptMerged.recipientCount,
+                                deliveredCount = receiptMerged.deliveredCount,
+                                readCount = receiptMerged.readCount,
+                                deliveryStatus = receiptMerged.status
+                            )
+                        }
+                    }
+                    // Server rows replace matching pending rows, while the state machine
+                    // carries forward any earlier delivered/read receipt knowledge.
+                    val merged = mergeMessages(cached + pending + reconciledServerMessages)
                     mainHandler.post {
                         cacheMessages(context, session.userId, conversationId, merged)
                         onResult(result.copy(messages = merged))
+                        val serverIds = result.messages.mapNotNull { message ->
+                            message.id.takeUnless { it.isBlank() || it.startsWith("local:") }
+                        }.toSet()
+                        if (serverIds.isNotEmpty()) {
+                            refreshMessageReceipts(context, session, conversationId, serverIds)
+                        }
                     }
                 }
             } else {
@@ -451,8 +558,9 @@ object MessagingRepository {
                 }
             }
         }) { active ->
-            // Fetch the newest page first; the transport preserves the existing query contract.
-            val messagesRequest = MessagingSupabaseTransport.messagePage(active, conversationId, limit = pageLimit.coerceIn(1, 100))
+            val messagesRequest = MessagingSupabaseTransport.messagePage(
+                active, conversationId, limit = pageLimit.coerceIn(1, 100)
+            )
             MessagingSupabaseTransport.execute(messagesRequest).use { messageResponse ->
                 val messageBody = messageResponse.body?.string().orEmpty()
                 if (!messageResponse.isSuccessful) {
@@ -460,81 +568,37 @@ object MessagingRepository {
                     Result(false, message = detail.ifBlank {
                         "Could not load messages. HTTP ${messageResponse.code}"
                     })
-                } else {
-                    try {
-                        val messageArray = JSONArray(messageBody)
-                        if (messageArray.length() == 0) {
-                            Result(
-                                true,
-                                emptyList(),
-                                "No messages yet. Send the first message.",
-                                historyPageLoaded = true
-                            )
-                        } else {
-                            val messageIds = (0 until messageArray.length()).map { index ->
-                                messageArray.getJSONObject(index).optString("id")
-                            }.filter { it.isNotBlank() }.distinct()
-                            val receiptsRequest = MessagingSupabaseTransport.messagePageReceipts(
-                                active, conversationId, messageIds
-                            )
-                            MessagingSupabaseTransport.execute(receiptsRequest).use { receiptResponse ->
-                                val receiptBody = receiptResponse.body?.string().orEmpty()
-                                if (!receiptResponse.isSuccessful) {
-                                    val detail = try { JSONObject(receiptBody).optString("message") } catch (_: Exception) { "" }
-                                    Result(false, message = detail.ifBlank {
-                                        "Could not load message delivery status. HTTP ${receiptResponse.code}"
-                                    })
-                                } else {
-                                    val receiptArray = JSONArray(receiptBody)
-                                    val receiptsByMessage = mutableMapOf<String, MutableList<JSONObject>>()
-                                    for (index in 0 until receiptArray.length()) {
-                                        val receipt = receiptArray.getJSONObject(index)
-                                        val messageId = receipt.optString("message_id")
-                                        if (messageId.isNotBlank()) {
-                                            receiptsByMessage.getOrPut(messageId) { mutableListOf() }.add(receipt)
-                                        }
-                                    }
-
-                                    val rows = (0 until messageArray.length()).map { index ->
-                                        val item = messageArray.getJSONObject(index)
-                                        val messageId = item.getString("id")
-                                        val receipts = receiptsByMessage[messageId].orEmpty()
-                                        val recipientCount = receipts.size
-                                        val deliveredCount = receipts.count { it.hasReceiptTimestamp("delivered_at") }
-                                        val readCount = receipts.count { it.hasReceiptTimestamp("read_at") }
-                                        Message(
-                                            id = messageId,
-                                            conversationId = item.getString("conversation_id"),
-                                            senderId = item.getString("sender_id"),
-                                            body = item.optString("body"),
-                                            createdAt = item.optString("created_at"),
-                                            recipientCount = recipientCount,
-                                            deliveredCount = deliveredCount,
-                                            readCount = readCount,
-                                            clientMessageId = item.optString("client_message_id")
-                                                .takeIf { it.isNotBlank() && it != "null" },
-                                            deliveryStatus = deliveryStatus(
-                                                recipientCount,
-                                                deliveredCount,
-                                                readCount
-                                            )
-                                        )
-                                    }.filter { it.body.isNotBlank() }
-                                        .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
-                                    Result(
-                                        success = true,
-                                        messages = rows,
-                                        message = if (rows.isEmpty()) "No messages yet. Send the first message." else "",
-                                        hasMoreMessages = messageArray.length() == pageLimit.coerceIn(1, 100),
-                                        olderCursor = rows.firstOrNull(),
-                                        historyPageLoaded = true
-                                    )
-                                }
-                            }
-                        }
-                    } catch (error: Exception) {
-                        Result(false, message = "Could not parse message history: ${error.message ?: "Unknown error"}")
-                    }
+                } else try {
+                    val messageArray = JSONArray(messageBody)
+                    val rows = (0 until messageArray.length()).map { index ->
+                        val item = messageArray.getJSONObject(index)
+                        val senderId = item.getString("sender_id")
+                        val isOutgoing = senderId == active.userId
+                        Message(
+                            id = item.getString("id"),
+                            conversationId = item.getString("conversation_id"),
+                            senderId = senderId,
+                            body = item.optString("body"),
+                            createdAt = item.optString("created_at"),
+                            // A lightweight SENT baseline is enough to render the message.
+                            // Authoritative receipt counts arrive in the independent sync below.
+                            recipientCount = if (isOutgoing) 1 else 0,
+                            clientMessageId = item.optString("client_message_id")
+                                .takeIf { it.isNotBlank() && it != "null" },
+                            deliveryStatus = MessageDeliveryStatus.SENT
+                        )
+                    }.filter { it.body.isNotBlank() }
+                        .sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
+                    Result(
+                        success = true,
+                        messages = rows,
+                        message = if (rows.isEmpty()) "No messages yet. Send the first message." else "",
+                        hasMoreMessages = messageArray.length() == pageLimit.coerceIn(1, 100),
+                        olderCursor = rows.firstOrNull(),
+                        historyPageLoaded = true
+                    )
+                } catch (error: Exception) {
+                    Result(false, message = "Could not parse message history: ${error.message ?: "Unknown error"}")
                 }
             }
         }

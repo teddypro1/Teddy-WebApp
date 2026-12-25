@@ -159,7 +159,6 @@ object MessagingLocalStore {
         }
     }
 
-    @Synchronized
     fun loadMessages(
         context: Context,
         userId: String,
@@ -173,9 +172,19 @@ object MessagingLocalStore {
             SELECT client_message_id, encrypted_payload
             FROM messaging_messages
             WHERE user_id = ? AND conversation_id = ?
+              AND (
+                client_message_id IN (
+                    SELECT client_message_id
+                    FROM messaging_messages
+                    WHERE user_id = ? AND conversation_id = ?
+                    ORDER BY created_at DESC, client_message_id DESC
+                    LIMIT 30
+                )
+                OR sync_state = 'PENDING'
+              )
             ORDER BY created_at ASC, client_message_id ASC
             """.trimIndent(),
-            arrayOf(userId, conversationId)
+            arrayOf(userId, conversationId, userId, conversationId)
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val clientMessageId = cursor.getString(0)

@@ -8,9 +8,10 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
- * Warms the encrypted message cache for the most recently active conversations
- * while the Chat List is visible. MessagingRepository remains the authority for
- * message persistence, receipts, pagination and realtime state.
+ * Low-priority local-only warm-up for recent conversations.
+ *
+ * It never starts network history/call-history requests. Active chat cache reads use
+ * a separate higher-priority executor in MessagingRepository.
  */
 object ConversationMessagePreloader {
     private const val TAG = "TeddyChatPreloader"
@@ -20,11 +21,34 @@ object ConversationMessagePreloader {
 
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
     private val lastAttemptAt = ConcurrentHashMap<String, Long>()
+
+    @Volatile
+    private var activeConversationKey: String? = null
+
     private val executor = ThreadPoolExecutor(
-        2, 2, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(12),
-        { task -> Thread(task, "TeddyChatPreload").apply { isDaemon = true } },
+        1, 1, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(12),
+        { task ->
+            Thread(task, "TeddyChatPreload").apply {
+                isDaemon = true
+                priority = Thread.MIN_PRIORITY
+            }
+        },
         ThreadPoolExecutor.AbortPolicy()
     )
+
+    fun setActiveConversation(userId: String?, conversationId: String?) {
+        activeConversationKey = if (userId.isNullOrBlank() || conversationId.isNullOrBlank()) {
+            null
+        } else "$userId|$conversationId"
+    }
+
+    fun hasActiveConversation(): Boolean = activeConversationKey != null
+
+    fun clearActiveConversation(userId: String?, conversationId: String?) {
+        val key = if (userId.isNullOrBlank() || conversationId.isNullOrBlank()) null
+            else "$userId|$conversationId"
+        if (activeConversationKey == key) activeConversationKey = null
+    }
 
     fun preload(
         context: Context,
@@ -32,13 +56,13 @@ object ConversationMessagePreloader {
         conversations: List<MessagingHomeRepository.ConversationSummary>
     ) {
         val userId = session.userId?.takeIf { it.isNotBlank() } ?: return
-        if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) return
 
         conversations.asSequence()
             .filter { it.conversationId.isNotBlank() && !it.lastMessageAt.isNullOrBlank() }
             .take(PRELOAD_CONVERSATION_COUNT)
             .forEach { conversation ->
-                val key = userId + "|" + conversation.conversationId
+                val key = "$userId|${conversation.conversationId}"
+                if (activeConversationKey == key) return@forEach
                 val now = android.os.SystemClock.elapsedRealtime()
                 val previousAttempt = lastAttemptAt[key] ?: 0L
                 if (now - previousAttempt < RETRY_WINDOW_MS || !inFlight.add(key)) return@forEach
@@ -46,54 +70,25 @@ object ConversationMessagePreloader {
 
                 runCatching {
                     executor.execute {
-                        try {
-                            val cached = MessagingRepository.cachedMessages(
-                                context.applicationContext, userId, conversation.conversationId
-                            )
-                            val cacheAlreadyWarm = cached != null && cached.size >= PAGE_SIZE &&
-                                cached.lastOrNull()?.createdAt == conversation.lastMessageAt
-                            fun preloadCallHistoryAndFinish() {
-                                AudioCallHistoryRepository.load(session, conversation.conversationId) { records ->
-                                    records.firstOrNull()?.let { latestCall ->
-                                        MessagingHomeRepository.applyAudioCallPreview(
-                                            context = context.applicationContext,
-                                            userId = userId,
-                                            conversationId = conversation.conversationId,
-                                            callerId = latestCall.callerId,
-                                            calleeId = latestCall.calleeId,
-                                            status = latestCall.effectiveStatus(),
-                                            createdAt = latestCall.createdAt
-                                        )
-                                    }
-                                    inFlight.remove(key)
-                                }
-                            }
-
-                            if (cacheAlreadyWarm) {
-                                preloadCallHistoryAndFinish()
-                            } else {
-                                MessagingRepository.loadMessages(
-                                    context = context.applicationContext,
-                                    session = session,
-                                    conversationId = conversation.conversationId,
-                                    pageLimit = PAGE_SIZE
-                                ) { result ->
-                                    if (!result.success) Log.d(
-                                        TAG, "Preload deferred for conversation " +
-                                            conversation.conversationId + ": " + result.message
-                                    )
-                                    preloadCallHistoryAndFinish()
-                                }
-                            }
-                        } catch (error: Exception) {
+                        if (activeConversationKey == key) {
                             inFlight.remove(key)
-                            Log.w(TAG, "Could not preload conversation " + conversation.conversationId, error)
+                            return@execute
+                        }
+                        MessagingRepository.preloadCachedMessagesAsync(
+                            context.applicationContext, userId, conversation.conversationId
+                        ) { cached ->
+                            val warm = cached != null && cached.size >= PAGE_SIZE &&
+                                cached.lastOrNull()?.createdAt == conversation.lastMessageAt
+                            if (!warm) {
+                                Log.d(TAG, "Local cache warmed for conversation ${conversation.conversationId}: ${cached?.size ?: 0} rows")
+                            }
+                            inFlight.remove(key)
                         }
                     }
                 }.onFailure { error ->
                     inFlight.remove(key)
                     lastAttemptAt.remove(key)
-                    Log.w(TAG, "Preload queue rejected conversation " + conversation.conversationId, error)
+                    Log.w(TAG, "Preload queue rejected conversation ${conversation.conversationId}", error)
                 }
             }
 
