@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 /**
  * One stable notification per call. Incoming and ongoing states intentionally share
@@ -31,6 +32,9 @@ object AudioCallNotificationManager {
     private const val TAG = "TeddyAudioCallNotification"
     private const val CHANNEL_ID = "audio_calls"
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
+    private val avatarExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "TeddyCallAvatar").apply { isDaemon = true }
+    }
 
     fun notificationId(callId: String): Int = (callId.hashCode() and 0x7fffffff).coerceAtLeast(1)
 
@@ -79,12 +83,23 @@ object AudioCallNotificationManager {
         when (status) {
             "RINGING" -> Unit
             "CONNECTING", "CONNECTED", "RECONNECTING" -> {
-                val bitmap = avatarCache[callId] ?: loadAvatar(avatarUrl)?.also { avatarCache[callId] = it }
+                val bitmap = avatarCache[callId]
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 ensureChannel(context)
                 manager.notify(notificationId(callId), buildOngoingNotification(
                     context, callId, conversationId, displayName, avatarUrl, status, elapsedSeconds, bitmap
                 ))
+                if (bitmap == null && !avatarUrl.isNullOrBlank()) {
+                    avatarExecutor.execute {
+                        val loaded = loadAvatar(avatarUrl)
+                        if (loaded != null) {
+                            avatarCache[callId] = loaded
+                            manager.notify(notificationId(callId), buildOngoingNotification(
+                                context, callId, conversationId, displayName, avatarUrl, status, elapsedSeconds, loaded
+                            ))
+                        }
+                    }
+                }
             }
             else -> cancel(context, callId)
         }
@@ -93,7 +108,7 @@ object AudioCallNotificationManager {
     fun buildOngoingNotification(context: Context, callId: String, conversationId: String,
                                  displayName: String, avatarUrl: String?, status: String,
                                  elapsedSeconds: Long): Notification {
-        val avatar = avatarCache[callId] ?: loadAvatar(avatarUrl)?.also { avatarCache[callId] = it }
+        val avatar = avatarCache[callId]
         return buildOngoingNotification(context, callId, conversationId, displayName,
             avatarUrl, status, elapsedSeconds, avatar)
     }
@@ -228,6 +243,7 @@ class AudioCallNotificationActionReceiver : BroadcastReceiver() {
         val callId = intent.getStringExtra(EXTRA_CALL_ID).orEmpty()
         val session = SupabaseSessionManager.load(context) ?: return
         if (callId.isBlank()) return
+        val pendingResult = goAsync()
         val repository = AudioCallSignalingRepository(session, object : AudioCallSignalingRepository.Listener {
             override fun onCallChanged(call: AudioCallSignalingRepository.Call) = Unit
             override fun onSignal(signal: AudioCallSignalingRepository.Signal) = Unit
@@ -239,6 +255,7 @@ class AudioCallNotificationActionReceiver : BroadcastReceiver() {
                 context.stopService(Intent(context, AudioCallForegroundService::class.java))
             }.onFailure { Log.w("TeddyAudioCall", "Notification hang-up failed.", it) }
             repository.close()
+            pendingResult.finish()
         }
     }
 

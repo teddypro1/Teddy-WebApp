@@ -65,8 +65,7 @@ class MainActivity : ComponentActivity() {
     ) {
         if (pendingAudioCallNotification == route) {
             if (cancelNotification) {
-                (getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager)
-                    .cancel(route.callId.hashCode())
+                com.teddy.bpositive.data.AudioCallNotificationManager.cancel(this, route.callId)
             }
             pendingAudioCallNotification = null
         }

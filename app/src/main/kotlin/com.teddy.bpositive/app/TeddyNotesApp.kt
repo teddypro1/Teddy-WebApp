@@ -1008,7 +1008,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         }
     }
     var handledAudioCallNotificationAction by remember(userId) { mutableStateOf<String?>(null) }
-    var handledAudioCallNotificationAction by remember(userId) { mutableStateOf<String?>(null) }
     LaunchedEffect(pendingAudioCallNotification?.callId, callConversationId, globalAudioCallController) {
         val route = pendingAudioCallNotification ?: return@LaunchedEffect
         val controller = globalAudioCallController ?: return@LaunchedEffect
