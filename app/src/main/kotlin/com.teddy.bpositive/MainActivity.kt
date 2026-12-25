@@ -52,6 +52,13 @@ class MainActivity : ComponentActivity() {
             ?.takeIf { it == ACTION_ACCEPT_AUDIO_CALL || it == ACTION_DECLINE_AUDIO_CALL }
         return AudioCallNotificationRoute(callId, conversationId, action)
     }
+    fun showIncomingAudioCall(callId: String, conversationId: String) {
+        if (callId.isBlank() || conversationId.isBlank()) return
+        val current = pendingAudioCallNotification
+        if (current?.callId == callId) return
+        pendingAudioCallNotification = AudioCallNotificationRoute(callId, conversationId)
+    }
+
     fun clearPendingAudioCallNotification(route: AudioCallNotificationRoute) {
         if (pendingAudioCallNotification == route) {
             (getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager)
