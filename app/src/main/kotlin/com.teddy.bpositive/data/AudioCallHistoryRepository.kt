@@ -47,12 +47,12 @@ object AudioCallHistoryRepository {
             deliver(callback, emptyList())
             return
         }
-        val url = "\${SupabaseConfig.BASE_URL}/rest/v1/audio_calls" +
+        val url = "${SupabaseConfig.BASE_URL}/rest/v1/audio_calls" +
             "?select=id,caller_id,callee_id,status,created_at,accepted_at,ended_at,expires_at" +
             "&conversation_id=eq.$conversationId&order=created_at.desc&limit=12"
         val request = Request.Builder().url(url)
             .addHeader("apikey", SupabaseConfig.API_KEY)
-            .addHeader("Authorization", "Bearer \${session.accessToken}")
+            .addHeader("Authorization", "Bearer ${session.accessToken}")
             .get().build()
         client.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
@@ -63,7 +63,7 @@ object AudioCallHistoryRepository {
             override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
                 response.use {
                     if (!it.isSuccessful) {
-                        Log.w("TeddyAudioCall", "Call history returned HTTP \${it.code}.")
+                        Log.w("TeddyAudioCall", "Call history returned HTTP ${it.code}.")
                         deliver(callback, cached(session.userId, conversationId).orEmpty())
                         return
                     }
