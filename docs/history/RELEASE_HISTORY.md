@@ -209,3 +209,11 @@ Verification notes:
 ## 2026-12-23 — Audio-only WebRTC package-size refinement
 - Replaced the full WebRTC AAR with the prefixed stripped variant for the audio-only scope. This avoids bundling unused software video codecs; Kotlin imports use the `livekit.org.webrtc` namespace.
 - The selected artifact is pinned to `io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09`; Cloud Debug Build verifies Maven resolution and compilation.
+
+
+## 2026-12-25 — v1.0.4 Production Release preparation
+
+- Prepared VersionName `1.0.4`, VersionCode `5`, application ID `com.teddy.bpositive`; synchronized in `app/module.toml` and `cloud-build/build.gradle.kts`.
+- Staged the next release's GitHub Release page and APK asset URLs in the additive `nextRelease` section of root `update.json`. The active v1.0.3 metadata remains unchanged so existing users are not offered an APK before it exists.
+- The v1.0.4 APK SHA-256 is intentionally unset until the exact Production Release APK has been built and inspected. After the user uploads that APK to the v1.0.4 GitHub Release, promote the staged metadata into the active fields and set the verified APK SHA-256. Never reuse the v1.0.3 checksum.
+- Release workflow: `.github/workflows/android-cloud-release-build.yml`; dispatch manually, download `TeddyWebAppCloudBuild-release.apk` from the workflow artifact, then publish it as the matching v1.0.4 Release asset. No GitHub Release was created or published by this preparation.
