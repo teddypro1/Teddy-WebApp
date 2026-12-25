@@ -20,7 +20,8 @@ data class ChatNotificationRoute(
 
 data class AudioCallNotificationRoute(
     val callId: String,
-    val conversationId: String
+    val conversationId: String,
+    val action: String? = null
 )
 
 class MainActivity : ComponentActivity() {
@@ -47,7 +48,9 @@ class MainActivity : ComponentActivity() {
         val callId = intent.getStringExtra(EXTRA_AUDIO_CALL_ID).orEmpty()
         val conversationId = intent.getStringExtra(EXTRA_AUDIO_CALL_CONVERSATION_ID).orEmpty()
         if (callId.isBlank() || conversationId.isBlank()) return null
-        return AudioCallNotificationRoute(callId, conversationId)
+        val action = intent.getStringExtra(EXTRA_AUDIO_CALL_ACTION)
+            ?.takeIf { it == ACTION_ACCEPT_AUDIO_CALL || it == ACTION_DECLINE_AUDIO_CALL }
+        return AudioCallNotificationRoute(callId, conversationId, action)
     }
     fun clearPendingAudioCallNotification(route: AudioCallNotificationRoute) {
         if (pendingAudioCallNotification == route) pendingAudioCallNotification = null
@@ -122,5 +125,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_MESSAGE_ID = "teddy_message_id"
         const val EXTRA_AUDIO_CALL_ID = "audio_call_id"
         const val EXTRA_AUDIO_CALL_CONVERSATION_ID = "audio_call_conversation_id"
+        const val EXTRA_AUDIO_CALL_ACTION = "audio_call_action"
+        const val ACTION_ACCEPT_AUDIO_CALL = "accept_audio_call"
+        const val ACTION_DECLINE_AUDIO_CALL = "decline_audio_call"
     }
 }
