@@ -532,9 +532,9 @@ fun MessagingChatScreen(
         mutableStateOf(false)
     }
     var hasCompletedInitialCallHistoryLoad by remember(session.userId, conversationId) {
-        // A cached call timeline is included immediately; remote call history must not
-        // block first message paint or the initial bottom anchor.
-        mutableStateOf(true)
+        // Do not publish a partial first timeline. The initial message and call-history
+        // snapshots must both be ready before either bubble type is shown.
+        mutableStateOf(false)
     }
     var callUiState by remember(session.userId, conversationId) {
         mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
@@ -573,10 +573,10 @@ fun MessagingChatScreen(
         }
     }
 
-    // Fetch once on entry. Call state transitions must not continuously restart
-    // the history request while ringing/connecting/connected state is changing.
+    // Fetch once on entry. Keep the initial timeline hidden until this callback
+    // and the initial message-history callback have both populated their snapshots.
+    // Call state transitions must not continuously restart this initial barrier.
     androidx.compose.runtime.LaunchedEffect(session.userId, conversationId) {
-        hasCompletedInitialCallHistoryLoad = true
         refreshCallHistory()
     }
 
@@ -1019,9 +1019,11 @@ fun MessagingChatScreen(
                 onVoiceCall = { showCallConfirmation = true }
             )
 
-            // Cached messages are shown at once; a notification target still waits for the full load.
+            // Messages and call-history rows are two data sources for one visual timeline.
+            // Keep the first batch atomic: never paint normal bubbles first and append
+            // ringing/call bubbles a moment later when the second request completes.
             val isInitialLoadPending = !hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad
-            if (isInitialLoadPending && (messages.isEmpty() || !targetMessageId.isNullOrBlank())) {
+            if (isInitialLoadPending) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
