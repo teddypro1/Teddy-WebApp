@@ -12,6 +12,19 @@ import java.util.concurrent.TimeUnit
  * This is deliberately separate from the message repository and message schema.
  */
 object AudioCallHistoryRepository {
+    private val historyCache = java.util.concurrent.ConcurrentHashMap<String, List<AudioCallHistoryRecord>>()
+
+    fun cached(userId: String?, conversationId: String): List<AudioCallHistoryRecord>? {
+        if (userId.isNullOrBlank() || conversationId.isBlank()) return null
+        return historyCache["$userId|$conversationId"]
+    }
+
+    private fun publishCache(userId: String?, conversationId: String, records: List<AudioCallHistoryRecord>) {
+        if (!userId.isNullOrBlank() && conversationId.isNotBlank()) {
+            historyCache["$userId|$conversationId"] = records
+        }
+    }
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
@@ -43,7 +56,7 @@ object AudioCallHistoryRepository {
                 response.use {
                     if (!it.isSuccessful) {
                         Log.w("TeddyAudioCall", "Call history returned HTTP ${it.code}.")
-                        callback(emptyList())
+                        callback(cached(session.userId, conversationId).orEmpty())
                         return
                     }
                     val rows = runCatching { JSONArray(it.body?.string().orEmpty()) }.getOrNull()
@@ -68,6 +81,7 @@ object AudioCallHistoryRepository {
                             )
                         }.getOrNull()
                     }
+                    publishCache(session.userId, conversationId, records)
                     callback(records)
                 }
             }
