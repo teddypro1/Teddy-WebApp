@@ -212,7 +212,7 @@ class AudioCallSignalingRepository(
             "/realtime/v1/websocket?apikey=$apiKey&vsn=1.0.0"
         socket = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
-                if (stopped || activeCallId != callId) {
+                if (stopped || activeCallId != callId || incomingUserId != incomingUser) {
                     webSocket.close(1000, "No active call")
                     return
                 }
@@ -252,7 +252,11 @@ class AudioCallSignalingRepository(
                             val record = data.optJSONObject("record") ?: return
                             when (record.optString("table").ifBlank { data.optString("table") }) {
                                 "audio_calls" -> parseCall(record)?.let { call ->
-                                    handler.post { if (!stopped && activeCallId == callId) listener.onCallChanged(call) }
+                                    handler.post {
+                                        if (!stopped && activeCallId == callId && incomingUserId == incomingUser) {
+                                            listener.onCallChanged(call)
+                                        }
+                                    }
                                 }
                                 "audio_call_signals" -> parseSignal(record)?.let { signal ->
                                     if (callId != null && signal.callId == callId &&

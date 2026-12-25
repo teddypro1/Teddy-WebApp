@@ -58,6 +58,9 @@ class AudioCallController(
     private val pendingCandidates = mutableListOf<IceCandidate>()
     private val pendingLocalCandidates = mutableListOf<IceCandidate>()
     private var pendingOffer: String? = null
+    @Volatile private var acceptRequestInFlight = false
+    @Volatile private var offerProcessing = false
+    @Volatile private var offerApplied = false
     @Volatile private var prefetchedIceServers: List<JSONObject>? = null
     @Volatile private var iceServerFetchInFlight = false
     private val pendingMediaReadyCallbacks = mutableListOf<() -> Unit>()
@@ -180,7 +183,8 @@ class AudioCallController(
 
     fun acceptIncomingCall() {
         val id = callId ?: return
-        if (snapshot.direction != AudioCallDirection.INCOMING || closed) return
+        if (snapshot.direction != AudioCallDirection.INCOMING || closed || acceptRequestInFlight) return
+        acceptRequestInFlight = true
         // Start preparing ICE + the peer connection while the accept RPC is in flight.
         // The user has explicitly accepted, so microphone initialization is now permitted.
         createMediaEngine {
@@ -190,12 +194,16 @@ class AudioCallController(
         }
         signaling.respond(id, "accept") { result ->
             result.onSuccess {
+                acceptRequestInFlight = false
                 if (closed || snapshot.status != AudioCallStatus.RINGING) return@onSuccess
                 main.removeCallbacks(ringTimeout)
                 publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
                     visible = true, message = "Connecting…")
                 if (engine != null) pendingOffer?.let(::applyOfferAndAnswer)
-            }.onFailure { fail(it.message ?: "Could not accept the call.") }
+            }.onFailure {
+                acceptRequestInFlight = false
+                fail(it.message ?: "Could not accept the call.")
+            }
         }
     }
 
@@ -435,14 +443,24 @@ class AudioCallController(
     private fun applyOfferAndAnswer(sdp: String) {
         val id = callId ?: return
         val media = engine ?: return
+        if (offerProcessing || offerApplied) return
+        offerProcessing = true
         media.acceptOfferAndCreateAnswer(sdp) { result ->
             result.onSuccess { answer ->
+                offerProcessing = false
+                offerApplied = true
                 remoteDescriptionReady = true
+                // Candidates gathered while the incoming call was still ringing were
+                // held locally; publish them as soon as the accepted SDP is installed.
+                flushLocalCandidates()
                 flushCandidates()
                 signaling.publishSignal(id, "answer", JSONObject().put("sdp", answer)) { published ->
                     published.onFailure { fail(it.message ?: "Could not send the call answer.") }
                 }
-            }.onFailure { fail(it.message ?: "Could not process the incoming call.") }
+            }.onFailure {
+                offerProcessing = false
+                fail(it.message ?: "Could not process the incoming call.")
+            }
         }
     }
 
@@ -514,6 +532,9 @@ class AudioCallController(
         appContext.stopService(Intent(appContext, AudioCallForegroundService::class.java))
         remoteDescriptionReady = false
         pendingOffer = null
+        acceptRequestInFlight = false
+        offerProcessing = false
+        offerApplied = false
         synchronized(pendingCandidates) { pendingCandidates.clear() }
         synchronized(pendingLocalCandidates) { pendingLocalCandidates.clear() }
         synchronized(pendingMediaReadyCallbacks) { pendingMediaReadyCallbacks.clear() }

@@ -103,6 +103,7 @@ object AudioCallStateMachine {
                 else -> current
             }
             AudioCallStatus.RECONNECTING -> when (event) {
+                AudioCallEvent.Connected -> current.copy(status = AudioCallStatus.CONNECTED)
                 AudioCallEvent.NetworkRestored -> current.copy(status = AudioCallStatus.CONNECTING)
                 AudioCallEvent.Ended -> current.copy(status = AudioCallStatus.ENDED)
                 AudioCallEvent.Failed -> current.copy(status = AudioCallStatus.FAILED)

@@ -76,6 +76,16 @@ class AudioCallStateMachineTest {
     }
 
     @Test
+    fun reconnectingCallReturnsToConnectedWhenMediaReconnects() {
+        val connected = AudioCallSnapshot(AudioCallStatus.CONNECTED, AudioCallDirection.OUTGOING)
+        val reconnecting = AudioCallStateMachine.transition(connected, AudioCallEvent.NetworkLost)
+        val restored = AudioCallStateMachine.transition(reconnecting, AudioCallEvent.Connected)
+
+        assertEquals(AudioCallStatus.RECONNECTING, reconnecting.status)
+        assertEquals(AudioCallStatus.CONNECTED, restored.status)
+    }
+
+    @Test
     fun timeoutAndFailureAreTerminal() {
         val ringing = AudioCallStateMachine.transition(
             AudioCallSnapshot(), AudioCallEvent.IncomingReceived
