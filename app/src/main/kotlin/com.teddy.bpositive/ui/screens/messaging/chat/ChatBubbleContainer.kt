@@ -40,6 +40,7 @@ fun ChatBubbleContainer(
     val bubbleColor = if (isOutgoing) Color(0xFF333333) else Color(0xFFEAF3FF)
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val containerMaxWidth = maxWidth
         val widthFraction = when {
             maxWidth < 600.dp -> 0.92f
             maxWidth < 840.dp -> 0.76f
@@ -66,7 +67,7 @@ fun ChatBubbleContainer(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = if (isOutgoing) Alignment.CenterEnd else Alignment.CenterStart
         ) {
-            Box(modifier = Modifier.widthIn(max = maxWidth * widthFraction)) {
+            Box(modifier = Modifier.widthIn(max = containerMaxWidth * widthFraction)) {
                 Box(
                     modifier = Modifier
                         .then(if (isOutgoing && showTail) Modifier.padding(end = tailWidth) else Modifier)
