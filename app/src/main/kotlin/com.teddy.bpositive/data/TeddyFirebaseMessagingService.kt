@@ -175,12 +175,12 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
             if (!MessagingNotificationState.shouldDisplayAudioCallNotification(conversationId)) return
-            fun callActionIntent(action: String) = Intent(this, AudioCallNotificationActionReceiver::class.java).apply {
+            fun callActionIntent(action: String) = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra(MainActivity.EXTRA_NOTIFICATION_TYPE, "audio_call")
                 putExtra(MainActivity.EXTRA_AUDIO_CALL_ID, callId)
                 putExtra(MainActivity.EXTRA_AUDIO_CALL_CONVERSATION_ID, conversationId)
                 putExtra(MainActivity.EXTRA_AUDIO_CALL_ACTION, action)
-                putExtra("recipient_id", recipientId)
             }
             val openCall = PendingIntent.getActivity(
                 this,
@@ -193,10 +193,10 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val acceptCall = PendingIntent.getBroadcast(this, callId.hashCode() xor 0x4143,
+            val acceptCall = PendingIntent.getActivity(this, callId.hashCode() xor 0x4143,
                 callActionIntent(MainActivity.ACTION_ACCEPT_AUDIO_CALL),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val declineCall = PendingIntent.getBroadcast(this, callId.hashCode() xor 0x4443,
+            val declineCall = PendingIntent.getActivity(this, callId.hashCode() xor 0x4443,
                 callActionIntent(MainActivity.ACTION_DECLINE_AUDIO_CALL),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
