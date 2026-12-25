@@ -52,7 +52,26 @@ object ConversationMessagePreloader {
                             )
                             val cacheAlreadyWarm = cached != null && cached.size >= PAGE_SIZE &&
                                 cached.lastOrNull()?.createdAt == conversation.lastMessageAt
-                            if (!cacheAlreadyWarm) {
+                            fun preloadCallHistoryAndFinish() {
+                                AudioCallHistoryRepository.load(session, conversation.conversationId) { records ->
+                                    records.firstOrNull()?.let { latestCall ->
+                                        MessagingHomeRepository.applyAudioCallPreview(
+                                            context = context.applicationContext,
+                                            userId = userId,
+                                            conversationId = conversation.conversationId,
+                                            callerId = latestCall.callerId,
+                                            calleeId = latestCall.calleeId,
+                                            status = latestCall.effectiveStatus(),
+                                            createdAt = latestCall.createdAt
+                                        )
+                                    }
+                                    inFlight.remove(key)
+                                }
+                            }
+
+                            if (cacheAlreadyWarm) {
+                                preloadCallHistoryAndFinish()
+                            } else {
                                 MessagingRepository.loadMessages(
                                     context = context.applicationContext,
                                     session = session,
@@ -63,12 +82,12 @@ object ConversationMessagePreloader {
                                         TAG, "Preload deferred for conversation " +
                                             conversation.conversationId + ": " + result.message
                                     )
+                                    preloadCallHistoryAndFinish()
                                 }
                             }
                         } catch (error: Exception) {
-                            Log.w(TAG, "Could not preload conversation " + conversation.conversationId, error)
-                        } finally {
                             inFlight.remove(key)
+                            Log.w(TAG, "Could not preload conversation " + conversation.conversationId, error)
                         }
                     }
                 }.onFailure { error ->
