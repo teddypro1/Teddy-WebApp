@@ -803,13 +803,27 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeChatProfile by remember { mutableStateOf<UserSearchApi.PublicProfile?>(null) }
 
-    // The call session is owned by the app shell, not by the chat destination.
-    // Keep the last call target while navigating so the WebRTC engine and signaling
-    // subscription survive chat-route disposal.
-    var retainedCallConversationId by remember(userId) { mutableStateOf<String?>(null) }
-    var retainedCallProfile by remember(userId) { mutableStateOf<UserSearchApi.PublicProfile?>(null) }
+    // Restore an in-process call target after Activity recreation. The controller itself
+    // is retained by AudioCallControllerRegistry, not by a Compose remember scope.
+    val retainedTarget = remember(userId) {
+        com.teddy.bpositive.messaging.media.AudioCallControllerRegistry.targetFor(userId)
+    }
+    var retainedCallConversationId by remember(userId) {
+        mutableStateOf(retainedTarget?.conversationId)
+    }
+    var retainedCallProfile by remember(userId) {
+        mutableStateOf(retainedTarget?.let {
+            UserSearchApi.PublicProfile(
+                id = it.otherUserId, fullName = it.displayName, username = "", bio = "",
+                avatarUrl = it.avatarUrl
+            )
+        })
+    }
     var globalCallUiState by remember(userId) {
-        mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
+        mutableStateOf(
+            com.teddy.bpositive.messaging.media.AudioCallControllerRegistry.stateFor(userId)
+                ?: com.teddy.bpositive.messaging.media.AudioCallController.UiState()
+        )
     }
     val globalCallIsActive = globalCallUiState.callId != null && globalCallUiState.status in setOf(
         com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING,
@@ -838,7 +852,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     val globalAudioCallController = remember(userId, callConversationId, callProfile?.id) {
         val session = activeSession
         if (session != null && !callConversationId.isNullOrBlank() && callProfile != null) {
-            com.teddy.bpositive.messaging.media.AudioCallController(
+            com.teddy.bpositive.messaging.media.AudioCallControllerRegistry.obtain(
                 context = context,
                 session = session,
                 conversationId = callConversationId,
@@ -850,9 +864,9 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 AudioCallNotificationManager.onCallStateChanged(
                     context = context,
                     callId = state.callId,
-                    conversationId = callConversationId.orEmpty(),
-                    displayName = callProfile?.fullName ?: "Audio call",
-                    avatarUrl = callProfile?.avatarUrl,
+                    conversationId = callConversationId,
+                    displayName = callProfile.fullName,
+                    avatarUrl = callProfile.avatarUrl,
                     status = state.status.name,
                     elapsedSeconds = state.elapsedSeconds
                 )
@@ -861,7 +875,16 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     }
     DisposableEffect(globalAudioCallController) {
         globalAudioCallController?.startListening()
-        onDispose { globalAudioCallController?.close() }
+        onDispose {
+            globalAudioCallController?.let(
+                com.teddy.bpositive.messaging.media.AudioCallControllerRegistry::detach
+            )
+        }
+    }
+    LaunchedEffect(isCheckingSession, activeSession?.userId) {
+        if (!isCheckingSession && activeSession == null) {
+            com.teddy.bpositive.messaging.media.AudioCallControllerRegistry.clearAll()
+        }
     }
     // Keep an account-wide Realtime inbox active even when the user is outside
     // Messages or has never opened the caller's conversation on this device.
