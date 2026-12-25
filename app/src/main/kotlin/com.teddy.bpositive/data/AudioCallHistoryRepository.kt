@@ -1,5 +1,7 @@
 package com.teddy.bpositive.data
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.teddy.bpositive.ui.screens.messaging.chat.AudioCallHistoryRecord
 import okhttp3.OkHttpClient
@@ -13,6 +15,7 @@ import java.util.concurrent.TimeUnit
  */
 object AudioCallHistoryRepository {
     private val historyCache = java.util.concurrent.ConcurrentHashMap<String, List<AudioCallHistoryRecord>>()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun cached(userId: String?, conversationId: String): List<AudioCallHistoryRecord>? {
         if (userId.isNullOrBlank() || conversationId.isBlank()) return null
@@ -23,6 +26,11 @@ object AudioCallHistoryRepository {
         if (!userId.isNullOrBlank() && conversationId.isNotBlank()) {
             historyCache["$userId|$conversationId"] = records
         }
+    }
+
+    private fun deliver(callback: (List<AudioCallHistoryRecord>) -> Unit, records: List<AudioCallHistoryRecord>) {
+        if (Looper.myLooper() == Looper.getMainLooper()) callback(records)
+        else mainHandler.post { callback(records) }
     }
 
     private val client = OkHttpClient.Builder()
@@ -36,34 +44,36 @@ object AudioCallHistoryRepository {
         callback: (List<AudioCallHistoryRecord>) -> Unit
     ) {
         if (session.userId.isNullOrBlank() || conversationId.isBlank()) {
-            callback(emptyList())
+            deliver(callback, emptyList())
             return
         }
-        val url = "${SupabaseConfig.BASE_URL}/rest/v1/audio_calls" +
+        val url = "\${SupabaseConfig.BASE_URL}/rest/v1/audio_calls" +
             "?select=id,caller_id,callee_id,status,created_at,accepted_at,ended_at,expires_at" +
             "&conversation_id=eq.$conversationId&order=created_at.desc&limit=12"
         val request = Request.Builder().url(url)
             .addHeader("apikey", SupabaseConfig.API_KEY)
-            .addHeader("Authorization", "Bearer ${session.accessToken}")
+            .addHeader("Authorization", "Bearer \${session.accessToken}")
             .get().build()
         client.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
                 Log.w("TeddyAudioCall", "Call history request failed.", e)
-                callback(cached(session.userId, conversationId).orEmpty())
+                deliver(callback, cached(session.userId, conversationId).orEmpty())
             }
 
             override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
                 response.use {
                     if (!it.isSuccessful) {
-                        Log.w("TeddyAudioCall", "Call history returned HTTP ${it.code}.")
-                        callback(cached(session.userId, conversationId).orEmpty())
+                        Log.w("TeddyAudioCall", "Call history returned HTTP \${it.code}.")
+                        deliver(callback, cached(session.userId, conversationId).orEmpty())
                         return
                     }
                     val rows = runCatching { JSONArray(it.body?.string().orEmpty()) }.getOrNull()
-                        ?: run { callback(cached(session.userId, conversationId).orEmpty()); return }
+                        ?: run {
+                            deliver(callback, cached(session.userId, conversationId).orEmpty())
+                            return
+                        }
                     val records = (0 until rows.length()).mapNotNull { index ->
                         val row = rows.optJSONObject(index) ?: return@mapNotNull null
-                        // Active calls belong in the full-screen call UI, not the historical timeline.
                         val status = row.optString("status")
                         if (status in setOf("ringing", "connecting", "connected", "reconnecting")) {
                             return@mapNotNull null
@@ -82,7 +92,7 @@ object AudioCallHistoryRepository {
                         }.getOrNull()
                     }
                     publishCache(session.userId, conversationId, records)
-                    callback(records)
+                    deliver(callback, records)
                 }
             }
         })
