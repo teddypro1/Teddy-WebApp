@@ -39,20 +39,52 @@ object AudioCallNotificationManager {
 
     fun notificationId(callId: String): Int = (callId.hashCode() and 0x7fffffff).coerceAtLeast(1)
 
+    private val incomingCallIds = ConcurrentHashMap.newKeySet<String>()
+
     fun showIncoming(context: Context, callId: String, conversationId: String,
                      callerName: String, callerAvatarUrl: String?) {
         if (callId.isBlank() || conversationId.isBlank()) return
         val app = context.applicationContext
         ensureChannel(app)
-        val avatar = loadAvatar(callerAvatarUrl)
-        if (avatar != null) avatarCache[callId] = avatar
+        incomingCallIds.add(callId)
+        val avatar = avatarCache[callId]
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(notificationId(callId), buildIncomingNotification(
+            app, callId, conversationId, callerName, avatar
+        ))
+
+        // Never perform image network I/O inside FirebaseMessagingService.onMessageReceived.
+        if (avatar == null && !callerAvatarUrl.isNullOrBlank() && avatarLoadsInFlight.add(callId)) {
+            avatarExecutor.execute {
+                try {
+                    val loaded = loadAvatar(callerAvatarUrl)
+                    if (loaded != null && incomingCallIds.contains(callId)) {
+                        avatarCache[callId] = loaded
+                        manager.notify(notificationId(callId), buildIncomingNotification(
+                            app, callId, conversationId, callerName, loaded
+                        ))
+                    }
+                } finally {
+                    avatarLoadsInFlight.remove(callId)
+                }
+            }
+        }
+    }
+
+    private fun buildIncomingNotification(
+        context: Context,
+        callId: String,
+        conversationId: String,
+        callerName: String,
+        avatar: Bitmap?
+    ): Notification {
         val person = person(callerName, avatar)
-        val openIntent = activityPendingIntent(app, callId, conversationId, null, 0x4f50)
-        val answerIntent = activityPendingIntent(app, callId, conversationId,
+        val openIntent = activityPendingIntent(context, callId, conversationId, null, 0x4f50)
+        val answerIntent = activityPendingIntent(context, callId, conversationId,
             MainActivity.ACTION_ACCEPT_AUDIO_CALL, 0x4143)
-        val declineIntent = activityPendingIntent(app, callId, conversationId,
+        val declineIntent = activityPendingIntent(context, callId, conversationId,
             MainActivity.ACTION_DECLINE_AUDIO_CALL, 0x4443)
-        val builder = NotificationCompat.Builder(app, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_teddy)
             .setContentTitle(callerName)
             .setContentText("Incoming audio call")
@@ -71,19 +103,20 @@ object AudioCallNotificationManager {
         } else {
             builder.addAction(0, "Decline", declineIntent).addAction(0, "Answer", answerIntent)
         }
-        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val canUseFullScreen = Build.VERSION.SDK_INT < 34 ||
             runCatching { manager.canUseFullScreenIntent() }.getOrDefault(false)
         if (canUseFullScreen) builder.setFullScreenIntent(openIntent, true)
-        manager.notify(notificationId(callId), builder.build())
+        return builder.build()
     }
 
     fun onCallStateChanged(context: Context, callId: String?, conversationId: String,
                            displayName: String, avatarUrl: String?, status: String, elapsedSeconds: Long) {
         if (callId.isNullOrBlank()) return
         when (status) {
-            "RINGING" -> Unit
+            "RINGING" -> incomingCallIds.add(callId)
             "CONNECTING", "CONNECTED", "RECONNECTING" -> {
+                incomingCallIds.add(callId)
                 val bitmap = avatarCache[callId]
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 ensureChannel(context)
@@ -170,6 +203,7 @@ object AudioCallNotificationManager {
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .cancel(notificationId(callId))
         avatarCache.remove(callId)
+        incomingCallIds.remove(callId)
         avatarLoadsInFlight.remove(callId)
     }
 
