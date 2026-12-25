@@ -29,9 +29,6 @@
         <receiver
             android:name=".data.MessagingNotificationReplyReceiver"
             android:exported="false" />
-        <receiver
-            android:name=".data.AudioCallNotificationActionReceiver"
-            android:exported="false" />
         <service
             android:name=".messaging.media.AudioCallForegroundService"
             android:exported="false"
