@@ -29,7 +29,7 @@ class AudioCallController(
     private val otherUserId: String,
     private val displayName: String = "Audio call",
     private val avatarUrl: String? = null,
-    private val listener: Listener
+    listener: Listener
 ) : AutoCloseable, AudioCallSignalingRepository.Listener {
 
     data class UiState(
@@ -49,6 +49,7 @@ class AudioCallController(
 
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
+    @Volatile private var listener: Listener? = listener
     private val signaling = AudioCallSignalingRepository(session, this)
     @Volatile private var snapshot = AudioCallSnapshot()
     @Volatile private var uiState = UiState()
@@ -98,9 +99,33 @@ class AudioCallController(
     }
 
     fun startListening() {
-        if (closed || session.userId.isNullOrBlank()) return
+        if (closed || session.userId.isNullOrBlank() || callId != null) return
         signaling.subscribeIncomingCalls(session.userId)
     }
+
+    internal fun attachListener(value: Listener) {
+        listener = value
+        main.post { if (!closed) value.onStateChanged(uiState) }
+    }
+
+    internal fun detachListener() {
+        listener = null
+    }
+
+    internal fun belongsTo(userId: String): Boolean = session.userId == userId
+
+    internal fun matchesTarget(conversationId: String, otherUserId: String): Boolean =
+        this.conversationId == conversationId && this.otherUserId == otherUserId
+
+    internal fun hasActiveCall(): Boolean = callId != null && snapshot.status in setOf(
+        AudioCallStatus.RINGING, AudioCallStatus.CONNECTING,
+        AudioCallStatus.CONNECTED, AudioCallStatus.RECONNECTING
+    )
+
+    internal fun currentUiState(): UiState = uiState
+
+    internal fun currentTarget(): AudioCallControllerRegistry.CallTarget =
+        AudioCallControllerRegistry.CallTarget(conversationId, otherUserId, displayName, avatarUrl)
 
     fun loadIncomingCall(callId: String, callback: (Boolean) -> Unit = {}) {
         if (closed || callId.isBlank()) { callback(false); return }
@@ -176,6 +201,10 @@ class AudioCallController(
                 }
                 callId = id
                 publish(visible = true)
+                if (!startCallForegroundService()) {
+                    fail("Could not start the foreground audio call service.")
+                    return@onSuccess
+                }
                 signaling.subscribe(id)
                 // The receiver reconciles durable signals after joining, so the offer
                 // can be published immediately without an artificial ringing delay.
@@ -188,6 +217,11 @@ class AudioCallController(
         val id = callId ?: return
         if (snapshot.direction != AudioCallDirection.INCOMING || closed || acceptRequestInFlight) return
         acceptRequestInFlight = true
+        if (!startCallForegroundService()) {
+            acceptRequestInFlight = false
+            fail("Could not start the foreground audio call service.")
+            return
+        }
         // Start preparing ICE + the peer connection while the accept RPC is in flight.
         // The user has explicitly accepted, so microphone initialization is now permitted.
         createMediaEngine {
@@ -428,13 +462,6 @@ class AudioCallController(
                     }
                 }
             })
-            val serviceIntent = Intent(appContext, AudioCallForegroundService::class.java)
-                .putExtra(AudioCallForegroundService.EXTRA_CALL_ID, callId)
-                .putExtra(AudioCallForegroundService.EXTRA_CONVERSATION_ID, conversationId)
-                .putExtra(AudioCallForegroundService.EXTRA_DISPLAY_NAME, displayName)
-                .putExtra(AudioCallForegroundService.EXTRA_AVATAR_URL, avatarUrl)
-
-            appContext.startForegroundService(serviceIntent)
             if (configuredServers.isEmpty()) {
                 publish(message = "TURN is not configured; this call may not connect on restrictive networks.")
             }
@@ -443,6 +470,18 @@ class AudioCallController(
             fail(error.message ?: "Could not start the microphone.")
         }
     }
+
+    private fun startCallForegroundService(): Boolean = runCatching {
+        val id = callId ?: return false
+        val serviceIntent = Intent(appContext, AudioCallForegroundService::class.java)
+            .putExtra(AudioCallForegroundService.EXTRA_CALL_ID, id)
+            .putExtra(AudioCallForegroundService.EXTRA_CONVERSATION_ID, conversationId)
+            .putExtra(AudioCallForegroundService.EXTRA_DISPLAY_NAME, displayName)
+            .putExtra(AudioCallForegroundService.EXTRA_AVATAR_URL, avatarUrl)
+        appContext.startForegroundService(serviceIntent)
+        true
+    }.onFailure { Log.e(TAG, "Could not promote the active call to foreground.", it) }
+        .getOrDefault(false)
 
     private fun parseIceServer(value: JSONObject): PeerConnection.IceServer? = runCatching {
         val rawUrls = value.opt("urls")
@@ -607,7 +646,7 @@ class AudioCallController(
         val next = UiState(visible, snapshot.direction, snapshot.status, muted, speaker, message,
             elapsedSeconds, callId)
         uiState = next
-        main.post { if (!closed) listener.onStateChanged(next) }
+        main.post { if (!closed) listener?.onStateChanged(next) }
     }
 
     override fun close() {
@@ -633,5 +672,77 @@ class AudioCallController(
     companion object {
         private const val TAG = "TeddyAudioCall"
         private const val CONNECTION_TIMEOUT_MS = 35_000L
+    }
+}
+
+
+/**
+ * Process-scoped owner for the active call controller. Compose destinations and Activity
+ * recreation may detach their UI observer, but must never close a live WebRTC session.
+ * The foreground call service keeps the process important while this owner retains it.
+ */
+object AudioCallControllerRegistry {
+    data class CallTarget(
+        val conversationId: String,
+        val otherUserId: String,
+        val displayName: String,
+        val avatarUrl: String?
+    )
+
+    @Volatile private var ownerUserId: String? = null
+    @Volatile private var controller: AudioCallController? = null
+
+    @Synchronized
+    fun obtain(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        conversationId: String,
+        otherUserId: String,
+        displayName: String,
+        avatarUrl: String?,
+        listener: AudioCallController.Listener
+    ): AudioCallController {
+        val current = controller
+        if (current != null && current.belongsTo(session.userId.orEmpty()) &&
+            (current.hasActiveCall() || current.matchesTarget(conversationId, otherUserId))
+        ) {
+            current.attachListener(listener)
+            return current
+        }
+        current?.close()
+        val next = AudioCallController(
+            context = context,
+            session = session,
+            conversationId = conversationId,
+            otherUserId = otherUserId,
+            displayName = displayName,
+            avatarUrl = avatarUrl,
+            listener = listener
+        )
+        ownerUserId = session.userId
+        controller = next
+        return next
+    }
+
+    fun targetFor(userId: String): CallTarget? {
+        val current = controller ?: return null
+        return if (ownerUserId == userId && current.hasActiveCall()) current.currentTarget() else null
+    }
+
+    fun stateFor(userId: String): AudioCallController.UiState? {
+        val current = controller ?: return null
+        return if (ownerUserId == userId) current.currentUiState() else null
+    }
+
+    @Synchronized
+    fun detach(value: AudioCallController) {
+        if (controller === value) value.detachListener()
+    }
+
+    @Synchronized
+    fun clearAll() {
+        controller?.close()
+        controller = null
+        ownerUserId = null
     }
 }
