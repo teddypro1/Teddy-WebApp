@@ -847,7 +847,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 avatarUrl = callProfile.avatarUrl
             ) { state ->
                 globalCallUiState = state
-                com.teddy.bpositive.messaging.media.AudioCallNotificationManager.onCallStateChanged(
+                AudioCallNotificationManager.onCallStateChanged(
                     context = context,
                     callId = state.callId,
                     conversationId = callConversationId.orEmpty(),
