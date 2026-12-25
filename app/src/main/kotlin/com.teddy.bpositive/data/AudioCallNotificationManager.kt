@@ -32,6 +32,7 @@ object AudioCallNotificationManager {
     private const val TAG = "TeddyAudioCallNotification"
     private const val CHANNEL_ID = "audio_calls"
     private val avatarCache = ConcurrentHashMap<String, Bitmap>()
+    private val avatarLoadsInFlight = ConcurrentHashMap.newKeySet<String>()
     private val avatarExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "TeddyCallAvatar").apply { isDaemon = true }
     }
@@ -89,14 +90,18 @@ object AudioCallNotificationManager {
                 manager.notify(notificationId(callId), buildOngoingNotification(
                     context, callId, conversationId, displayName, avatarUrl, status, elapsedSeconds, bitmap
                 ))
-                if (bitmap == null && !avatarUrl.isNullOrBlank()) {
+                if (bitmap == null && !avatarUrl.isNullOrBlank() && avatarLoadsInFlight.add(callId)) {
                     avatarExecutor.execute {
-                        val loaded = loadAvatar(avatarUrl)
-                        if (loaded != null) {
-                            avatarCache[callId] = loaded
-                            manager.notify(notificationId(callId), buildOngoingNotification(
-                                context, callId, conversationId, displayName, avatarUrl, status, elapsedSeconds, loaded
-                            ))
+                        try {
+                            val loaded = loadAvatar(avatarUrl)
+                            if (loaded != null) {
+                                avatarCache[callId] = loaded
+                                manager.notify(notificationId(callId), buildOngoingNotification(
+                                    context, callId, conversationId, displayName, avatarUrl, status, elapsedSeconds, loaded
+                                ))
+                            }
+                        } finally {
+                            avatarLoadsInFlight.remove(callId)
                         }
                     }
                 }
@@ -165,6 +170,7 @@ object AudioCallNotificationManager {
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .cancel(notificationId(callId))
         avatarCache.remove(callId)
+        avatarLoadsInFlight.remove(callId)
     }
 
     private fun activityPendingIntent(context: Context, callId: String, conversationId: String,
