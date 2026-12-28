@@ -607,6 +607,23 @@ fun MessagingChatScreen(
                 callUiState = callUiState.copy(message = "Microphone permission is required for audio calls.")
             }
         }
+    // Accept automatically when the user already tapped Answer on the call notification.
+    val pendingAnswerCallId = com.teddy.bpositive.messaging.notification.PendingCallAnswer.callId
+    androidx.compose.runtime.LaunchedEffect(pendingAnswerCallId, callUiState.callId, callUiState.status) {
+        if (pendingAnswerCallId != null && pendingAnswerCallId == callUiState.callId &&
+            callUiState.status == com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING
+        ) {
+            com.teddy.bpositive.messaging.notification.PendingCallAnswer.callId = null
+            if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                audioCallController.acceptIncomingCall()
+            } else {
+                acceptAfterMicrophonePermission = true
+                microphonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
     var messages by remember(session.userId, conversationId) {
         mutableStateOf(initialMemoryMessages.orEmpty())
     }

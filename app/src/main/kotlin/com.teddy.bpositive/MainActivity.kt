@@ -53,8 +53,38 @@ class MainActivity : ComponentActivity() {
         if (pendingAudioCallNotification == route) pendingAudioCallNotification = null
     }
 
+    /** Stops the ringing notification and remembers an Answer tap. */
+    private fun handleCallIntent(intent: Intent?) {
+        val route = parseAudioCallNotification(intent) ?: return
+        com.teddy.bpositive.messaging.notification.IncomingCallNotifier.cancel(this, route.callId)
+        if (intent?.getBooleanExtra(
+                com.teddy.bpositive.messaging.notification.IncomingCallNotifier.EXTRA_ANSWER, false
+            ) == true
+        ) {
+            com.teddy.bpositive.messaging.notification.PendingCallAnswer.callId = route.callId
+        }
+    }
+
+    /** Android 14+ may need the user to allow full-screen call alerts; ask once. */
+    private fun requestFullScreenCallPermission() {
+        if (android.os.Build.VERSION.SDK_INT < 34) return
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        val preferences = getSharedPreferences("teddy_call_settings", MODE_PRIVATE)
+        if (manager.canUseFullScreenIntent() || preferences.getBoolean("asked_full_screen", false)) return
+        preferences.edit().putBoolean("asked_full_screen", true).apply()
+        runCatching {
+            startActivity(
+                Intent(
+                    android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                    android.net.Uri.parse("package:$packageName")
+                )
+            )
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleCallIntent(intent)
         setIntent(intent)
         pendingChatNotification = parseChatNotification(intent)
         pendingAudioCallNotification = parseAudioCallNotification(intent)
@@ -89,6 +119,10 @@ class MainActivity : ComponentActivity() {
         pendingChatNotification = parseChatNotification(intent)
         pendingAudioCallNotification = parseAudioCallNotification(intent)
         FcmTokenManager.initialize(this)
+        if (savedInstanceState == null) {
+            handleCallIntent(intent)
+            requestFullScreenCallPermission()
+        }
         if (
             android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=

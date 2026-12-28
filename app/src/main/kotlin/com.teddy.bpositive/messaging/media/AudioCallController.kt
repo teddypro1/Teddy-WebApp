@@ -226,6 +226,12 @@ class AudioCallController(
             ringDeadlineElapsedMs = SystemClock.elapsedRealtime() + remainingMs
             snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.IncomingReceived)
             publish(snapshot = snapshot, visible = true, message = "Incoming audio call")
+            // Avoid ringing twice when this chat is already on screen.
+            if (!com.teddy.bpositive.data.MessagingNotificationState
+                    .shouldDisplayAudioCallNotification(conversationId)
+            ) {
+                com.teddy.bpositive.messaging.notification.IncomingCallNotifier.cancel(appContext, call.id)
+            }
             incomingRingtone.start()
             scheduleRingTimeout(remainingMs)
             // Fetch relay credentials while ringing; microphone capture remains gated by Accept.
