@@ -27,6 +27,16 @@ class MainActivity : ComponentActivity() {
     private var suppressInitialSyncSuccessToast = false
     private var requestFullScreenAfterNotificationPermission = false
 
+    /** Temporary lifecycle diagnostics for investigating unexpected app restarts. */
+    private fun logLifecycle(event: String, details: String = "") {
+        android.util.Log.i(
+            LIFECYCLE_LOG_TAG,
+            "event=$event pid=${android.os.Process.myPid()} activity=${System.identityHashCode(this)} " +
+                "taskId=$taskId isTaskRoot=$isTaskRoot finishing=$isFinishing " +
+                "changingConfigurations=$isChangingConfigurations $details"
+        )
+    }
+
     var pendingChatNotification by mutableStateOf<ChatNotificationRoute?>(null)
         private set
     var pendingAudioCallNotification by mutableStateOf<AudioCallNotificationRoute?>(null)
@@ -86,6 +96,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        logLifecycle("onNewIntent", "action=${intent.action} flags=${intent.flags}")
         handleCallIntent(intent)
         setIntent(intent)
         pendingChatNotification = parseChatNotification(intent)
@@ -94,12 +105,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        logLifecycle("onStart")
         com.teddy.bpositive.data.MessagingNotificationState.setAppInForeground(true)
         // The call channel may have gone stale in the background.
         com.teddy.bpositive.messaging.call.CallManager.refresh()
     }
 
     override fun onStop() {
+        logLifecycle("onStop")
         com.teddy.bpositive.data.MessagingNotificationState.setAppInForeground(false)
         // Never keep an unlocked Vault master key in memory while the app is backgrounded.
         com.teddy.bpositive.security.VaultSessionManager.lock()
@@ -118,6 +131,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        logLifecycle("onCreate", "savedInstanceState=${savedInstanceState != null} action=${intent.action} flags=${intent.flags}")
 
         // Enable edge-to-edge so the New Chat hero can draw behind the status bar.
         enableEdgeToEdge()
@@ -164,11 +178,28 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        logLifecycle("onSaveInstanceState")
         outState.putInt(KEY_LAST_ORIENTATION, resources.configuration.orientation)
         super.onSaveInstanceState(outState)
     }
 
+    override fun onResume() {
+        super.onResume()
+        logLifecycle("onResume")
+    }
+
+    override fun onPause() {
+        logLifecycle("onPause")
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        logLifecycle("onDestroy")
+        super.onDestroy()
+    }
+
     companion object {
+        private const val LIFECYCLE_LOG_TAG = "TeddyLifecycle"
         private const val KEY_LAST_ORIENTATION = "teddy_last_saved_orientation"
         const val EXTRA_NOTIFICATION_TYPE = "teddy_notification_type"
         const val EXTRA_CONVERSATION_ID = "teddy_conversation_id"
