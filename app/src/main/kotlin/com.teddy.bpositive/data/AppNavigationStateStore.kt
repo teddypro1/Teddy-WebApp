@@ -66,7 +66,7 @@ object AppNavigationStateStore {
                 activeChatProfile = profile,
                 activeMessageId = json.optNullable("activeMessageId"),
                 showNotesFeature = json.optBoolean("showNotesFeature"),
-                openedNoteId = json.optLong("openedNoteId").takeIf { it > 0L },
+                // Note-detail routes are not restored: a protected note may have been open.\n                openedNoteId = null,
                 showTrash = json.optBoolean("showTrash"),
                 showConflicts = json.optBoolean("showConflicts")
             )
