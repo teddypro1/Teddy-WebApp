@@ -817,7 +817,44 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var showChatScreen by rememberSaveable { mutableStateOf(false) }
     var isCreatingConversation by remember { mutableStateOf(false) }
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
-    var activeChatProfile by remember { mutableStateOf<UserSearchApi.PublicProfile?>(null) }
+    val activeChatProfileSaver =
+        androidx.compose.runtime.saveable.Saver<UserSearchApi.PublicProfile?, android.os.Bundle>(
+            save = { profile ->
+                android.os.Bundle().apply {
+                    putBoolean("present", profile != null)
+                    if (profile != null) {
+                        putString("id", profile.id)
+                        putString("fullName", profile.fullName)
+                        putString("username", profile.username)
+                        putString("bio", profile.bio)
+                        putString("avatarUrl", profile.avatarUrl)
+                        putString("coverUrl", profile.coverUrl)
+                        putString("websiteUrl", profile.websiteUrl)
+                        putString("instagramUrl", profile.instagramUrl)
+                        putString("facebookUrl", profile.facebookUrl)
+                        putString("githubUrl", profile.githubUrl)
+                    }
+                }
+            },
+            restore = { saved ->
+                if (!saved.getBoolean("present")) null
+                else UserSearchApi.PublicProfile(
+                    id = saved.getString("id").orEmpty(),
+                    fullName = saved.getString("fullName").orEmpty(),
+                    username = saved.getString("username").orEmpty(),
+                    bio = saved.getString("bio").orEmpty(),
+                    avatarUrl = saved.getString("avatarUrl"),
+                    coverUrl = saved.getString("coverUrl"),
+                    websiteUrl = saved.getString("websiteUrl"),
+                    instagramUrl = saved.getString("instagramUrl"),
+                    facebookUrl = saved.getString("facebookUrl"),
+                    githubUrl = saved.getString("githubUrl")
+                )
+            }
+        )
+    var activeChatProfile by rememberSaveable(stateSaver = activeChatProfileSaver) {
+        mutableStateOf<UserSearchApi.PublicProfile?>(null)
+    }
     var activeMessageId by rememberSaveable { mutableStateOf<String?>(null) }
     var messagingReadRefreshToken by rememberSaveable { mutableStateOf(0) }
 
