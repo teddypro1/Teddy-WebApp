@@ -175,13 +175,36 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
             if (!MessagingNotificationState.shouldDisplayAudioCallNotification(conversationId)) return
-            AudioCallNotificationManager.showIncoming(
-                context = this,
-                callId = callId,
-                conversationId = conversationId,
-                callerName = message.data["caller_name"]?.takeIf { it.isNotBlank() } ?: "Incoming audio call",
-                callerAvatarUrl = message.data["caller_avatar_url"]
+            val openCall = PendingIntent.getActivity(
+                this,
+                callId.hashCode(),
+                Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_NOTIFICATION_TYPE, "audio_call")
+                    putExtra(MainActivity.EXTRA_AUDIO_CALL_ID, callId)
+                    putExtra(MainActivity.EXTRA_AUDIO_CALL_CONVERSATION_ID, conversationId)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channelId = "audio_calls"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    android.app.NotificationChannel(
+                        channelId, "Audio calls", NotificationManager.IMPORTANCE_HIGH
+                    ).apply { description = "Incoming one-to-one audio calls" }
+                )
+            }
+            val notification = NotificationCompat.Builder(this, channelId)
+                .setSmallIcon(R.drawable.ic_stat_teddy)
+                .setContentTitle(message.data["caller_name"]?.takeIf { it.isNotBlank() } ?: "Incoming audio call")
+                .setContentText("Tap to open Teddy and answer")
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setAutoCancel(true)
+                .setContentIntent(openCall)
+                .build()
+            manager.notify(callId.hashCode(), notification)
             return
         }
 

@@ -41,7 +41,6 @@ import coil.compose.AsyncImage
 import com.teddy.bpositive.MainActivity
 import com.teddy.bpositive.R
 import com.teddy.bpositive.data.AdminRepository
-import com.teddy.bpositive.data.AudioCallNotificationManager
 import com.teddy.bpositive.data.DirectConversationApi
 import com.teddy.bpositive.data.FcmTokenManager
 import com.teddy.bpositive.data.FcmTokenRepository
@@ -802,148 +801,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var isCreatingConversation by remember { mutableStateOf(false) }
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeChatProfile by remember { mutableStateOf<UserSearchApi.PublicProfile?>(null) }
-
-    // Restore an in-process call target after Activity recreation. The controller itself
-    // is retained by AudioCallControllerRegistry, not by a Compose remember scope.
-    val retainedTarget = remember(userId) {
-        com.teddy.bpositive.messaging.media.AudioCallControllerRegistry.targetFor(userId)
-    }
-    var retainedCallConversationId by remember(userId) {
-        mutableStateOf(retainedTarget?.conversationId)
-    }
-    var retainedCallProfile by remember(userId) {
-        mutableStateOf(retainedTarget?.let {
-            UserSearchApi.PublicProfile(
-                id = it.otherUserId, fullName = it.displayName, username = "", bio = "",
-                avatarUrl = it.avatarUrl
-            )
-        })
-    }
-    var globalCallUiState by remember(userId) {
-        mutableStateOf(
-            com.teddy.bpositive.messaging.media.AudioCallControllerRegistry.stateFor(userId)
-                ?: com.teddy.bpositive.messaging.media.AudioCallController.UiState()
-        )
-    }
-    val globalCallIsActive = globalCallUiState.callId != null && globalCallUiState.status in setOf(
-        com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING,
-        com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTING,
-        com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTED,
-        com.teddy.bpositive.messaging.domain.AudioCallStatus.RECONNECTING
-    )
-    val callConversationId = if (showChatScreen && !globalCallIsActive) {
-        activeConversationId
-    } else retainedCallConversationId ?: activeConversationId
-    val callProfile = if (showChatScreen && !globalCallIsActive) {
-        activeChatProfile
-    } else retainedCallProfile ?: activeChatProfile
-
-    SideEffect {
-        if (showChatScreen && !globalCallIsActive &&
-            !activeConversationId.isNullOrBlank() && activeChatProfile != null &&
-            (retainedCallConversationId != activeConversationId ||
-                retainedCallProfile?.id != activeChatProfile?.id)
-        ) {
-            retainedCallConversationId = activeConversationId
-            retainedCallProfile = activeChatProfile
-        }
-    }
-
-    val globalAudioCallController = remember(userId, callConversationId, callProfile?.id) {
-        val session = activeSession
-        if (session != null && !callConversationId.isNullOrBlank() && callProfile != null) {
-            com.teddy.bpositive.messaging.media.AudioCallControllerRegistry.obtain(
-                context = context,
-                session = session,
-                conversationId = callConversationId,
-                otherUserId = callProfile.id,
-                displayName = callProfile.fullName,
-                avatarUrl = callProfile.avatarUrl
-            ) { state ->
-                globalCallUiState = state
-                AudioCallNotificationManager.onCallStateChanged(
-                    context = context,
-                    callId = state.callId,
-                    conversationId = callConversationId,
-                    displayName = callProfile.fullName,
-                    avatarUrl = callProfile.avatarUrl,
-                    status = state.status.name,
-                    elapsedSeconds = state.elapsedSeconds
-                )
-            }
-        } else null
-    }
-    DisposableEffect(globalAudioCallController) {
-        globalAudioCallController?.startListening()
-        onDispose {
-            globalAudioCallController?.let(
-                com.teddy.bpositive.messaging.media.AudioCallControllerRegistry::detach
-            )
-        }
-    }
-    LaunchedEffect(isCheckingSession, activeSession?.userId) {
-        if (!isCheckingSession && activeSession == null) {
-            com.teddy.bpositive.messaging.media.AudioCallControllerRegistry.clearAll()
-        }
-    }
-    // Keep an account-wide Realtime inbox active even when the user is outside
-    // Messages or has never opened the caller's conversation on this device.
-    // FCM remains the background/process-death delivery fallback.
-    val incomingAudioCallInbox = remember(activeSession?.userId, activeSession?.accessToken) {
-        activeSession?.let { session ->
-            com.teddy.bpositive.data.AudioCallSignalingRepository(
-                session,
-                object : com.teddy.bpositive.data.AudioCallSignalingRepository.Listener {
-                    override fun onCallChanged(call: com.teddy.bpositive.data.AudioCallSignalingRepository.Call) {
-                        if (call.calleeId == session.userId && call.status == "ringing") {
-                            hostActivity?.showIncomingAudioCall(call.id, call.conversationId)
-                        }
-                    }
-                    override fun onSignal(signal: com.teddy.bpositive.data.AudioCallSignalingRepository.Signal) = Unit
-                    override fun onSubscriptionState(connected: Boolean, message: String?) {
-                        if (!connected && message != null) {
-                            android.util.Log.w("TeddyAudioCall", "Incoming-call inbox reconnecting: $message")
-                        }
-                    }
-                }
-            )
-        }
-    }
-    DisposableEffect(incomingAudioCallInbox, userId) {
-        incomingAudioCallInbox?.subscribeIncomingCalls(userId)
-        onDispose { incomingAudioCallInbox?.close() }
-    }
-
-
-    var acceptGlobalCallAfterPermission by remember(userId) { mutableStateOf(false) }
-    val globalCallMicrophonePermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            val controller = globalAudioCallController
-            if (controller != null) {
-                if (acceptGlobalCallAfterPermission) controller.acceptIncomingCall()
-                else controller.startOutgoingCall()
-            }
-        } else {
-            acceptGlobalCallAfterPermission = false
-            globalCallUiState = globalCallUiState.copy(
-                message = "Microphone permission is required for audio calls."
-            )
-        }
-    }
-    fun requestGlobalCallMicrophonePermission(accept: Boolean) {
-        if (androidx.core.content.ContextCompat.checkSelfPermission(
-                context, android.Manifest.permission.RECORD_AUDIO
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            if (accept) globalAudioCallController?.acceptIncomingCall()
-            else globalAudioCallController?.startOutgoingCall()
-        } else {
-            acceptGlobalCallAfterPermission = accept
-            globalCallMicrophonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-        }
-    }
     var activeMessageId by rememberSaveable { mutableStateOf<String?>(null) }
     var messagingReadRefreshToken by rememberSaveable { mutableStateOf(0) }
 
@@ -1013,6 +870,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 avatarUrl = conversation.avatarUrl
             )
             activeMessageId = null
+            hostActivity?.clearPendingAudioCallNotification(route)
         }
 
         val cached = MessagingHomeRepository.cachedConversations(context, currentSession.userId)
@@ -1031,33 +889,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             }
         }
     }
-    var handledAudioCallNotificationAction by remember(userId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(pendingAudioCallNotification?.callId, pendingAudioCallNotification?.action, callConversationId, globalAudioCallController) {
-        val route = pendingAudioCallNotification ?: return@LaunchedEffect
-        val controller = globalAudioCallController ?: return@LaunchedEffect
-        val actionKey = "${route.callId}:${route.action.orEmpty()}"
-        if (route.conversationId != callConversationId || handledAudioCallNotificationAction == actionKey) {
-            return@LaunchedEffect
-        }
-        // Fetch and validate the server call before executing the notification action.
-        // This avoids racing Compose route creation against the asynchronous call restore.
-        controller.loadIncomingCall(route.callId) { loaded ->
-            if (!loaded || handledAudioCallNotificationAction == actionKey) return@loadIncomingCall
-            handledAudioCallNotificationAction = actionKey
-            when (route.action) {
-                MainActivity.ACTION_ACCEPT_AUDIO_CALL -> requestGlobalCallMicrophonePermission(accept = true)
-                MainActivity.ACTION_DECLINE_AUDIO_CALL -> controller.rejectIncomingCall()
-                else -> controller.showActiveCallInterface()
-            }
-            // Keep the same notification alive after Answer so it can become the
-            // ongoing-call notification with a live chronometer.
-            hostActivity?.clearPendingAudioCallNotification(
-                route,
-                cancelNotification = route.action != MainActivity.ACTION_ACCEPT_AUDIO_CALL
-            )
-        }
-    }
-
     var showVaultScreen by rememberSaveable { mutableStateOf(false) }
     var pendingVaultNoteAction by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
     LaunchedEffect(hasVerifiedAdminAccess) {
@@ -1715,20 +1546,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             containerColor = if (selectedTab == "Messages") Color.White
                 else MaterialTheme.colorScheme.background,
             bottomBar = {
-                Column {
-                    if (globalCallIsActive && !globalCallUiState.visible &&
-                        globalAudioCallController != null && callProfile != null
-                    ) {
-                        com.teddy.bpositive.ui.screens.messaging.chat.AudioCallMiniBar(
-                            displayName = callProfile.fullName,
-                            state = globalCallUiState,
-                            onExpand = { globalAudioCallController.showActiveCallInterface() },
-                            onToggleMute = { globalAudioCallController.toggleMute() },
-                            onEnd = { globalAudioCallController.endCall() },
-                            onAccept = { requestGlobalCallMicrophonePermission(accept = true) },
-                            onReject = { globalAudioCallController.rejectIncomingCall() }
-                        )
-                    }
                 if (openedNoteId == null && !(selectedTab == "Messages" && (showChatScreen || showMessageSearchScreen)) && !(selectedTab == "Messages" && showUserSearch)) {
                     if (selectedTab == "Messages" && !showUserSearch) {
                         Box(
@@ -1776,7 +1593,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                             }
                         )
                     }
-                }
                 }
             },
             topBar = {
@@ -1863,7 +1679,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             } else if (selectedTab == "Messages" && showChatScreen && activeChatProfile != null) {
                 val chatSession = activeSession
                 val chatConversationId = activeConversationId
-                if (chatSession != null && !chatConversationId.isNullOrBlank() && globalAudioCallController != null) {
+                if (chatSession != null && !chatConversationId.isNullOrBlank()) {
                     MessagingChatScreen(
                         context = context,
                         contentPadding = padding,
@@ -1876,9 +1692,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         targetMessageId = activeMessageId,
                         onMessagesMarkedRead = { messagingReadRefreshToken++ },
                         verifiedAdminUserId = verifiedAdminAccountId,
-                        audioCallController = globalAudioCallController,
-                        callUiState = globalCallUiState,
-                        onCallUiStateChanged = { globalCallUiState = it },
                         onBack = { returnToChatList() }
                     )
                 } else {
@@ -2394,22 +2207,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             isVerified = verifiedUpdateApk?.exists() == true,
             onLater = { dismissOptionalUpdateForToday() },
             onDownload = { openUpdateDownload() }
-        )
-    }
-
-    if (globalCallUiState.visible && globalCallUiState.callId != null &&
-        globalAudioCallController != null && callProfile != null
-    ) {
-        com.teddy.bpositive.ui.screens.messaging.chat.AudioCallOverlay(
-            displayName = callProfile.fullName,
-            avatarUrl = callProfile.avatarUrl,
-            state = globalCallUiState,
-            onAccept = { requestGlobalCallMicrophonePermission(accept = true) },
-            onReject = { globalAudioCallController.rejectIncomingCall() },
-            onMinimize = { globalAudioCallController.minimizeCallInterface() },
-            onToggleMute = { globalAudioCallController.toggleMute() },
-            onToggleSpeaker = { globalAudioCallController.toggleSpeaker() },
-            onEnd = { globalAudioCallController.endCall() }
         )
     }
 

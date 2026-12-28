@@ -27,9 +27,7 @@ class AudioCallController(
     private val session: SupabaseSessionManager.Session,
     private val conversationId: String,
     private val otherUserId: String,
-    private val displayName: String = "Audio call",
-    private val avatarUrl: String? = null,
-    listener: Listener
+    private val listener: Listener
 ) : AutoCloseable, AudioCallSignalingRepository.Listener {
 
     data class UiState(
@@ -49,7 +47,6 @@ class AudioCallController(
 
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
-    @Volatile private var listener: Listener? = listener
     private val signaling = AudioCallSignalingRepository(session, this)
     @Volatile private var snapshot = AudioCallSnapshot()
     @Volatile private var uiState = UiState()
@@ -59,18 +56,12 @@ class AudioCallController(
     private val pendingCandidates = mutableListOf<IceCandidate>()
     private val pendingLocalCandidates = mutableListOf<IceCandidate>()
     private var pendingOffer: String? = null
-    @Volatile private var acceptRequestInFlight = false
-    @Volatile private var offerProcessing = false
-    @Volatile private var offerApplied = false
     @Volatile private var prefetchedIceServers: List<JSONObject>? = null
     @Volatile private var iceServerFetchInFlight = false
     private val pendingMediaReadyCallbacks = mutableListOf<() -> Unit>()
     private var closed = false
     private var ringDeadlineElapsedMs: Long? = null
     private var connectedAtElapsedMs: Long? = null
-    private val connectionTimeout = Runnable {
-        if (!closed && snapshot.status == AudioCallStatus.CONNECTING) fail("Could not establish the audio connection. Please try again.")
-    }
     private val ringTimeout = Runnable {
         if (closed || snapshot.status != AudioCallStatus.RINGING) return@Runnable
         val id = callId
@@ -85,9 +76,7 @@ class AudioCallController(
 
     private val callTicker = object : Runnable {
         override fun run() {
-            // The call clock belongs to the call session, not the full-screen UI.
-            // Keep it running while the call interface is minimized.
-            if (closed) return
+            if (closed || !uiState.visible) return
             if (snapshot.status != AudioCallStatus.CONNECTED &&
                 snapshot.status != AudioCallStatus.RECONNECTING
             ) return
@@ -99,54 +88,8 @@ class AudioCallController(
     }
 
     fun startListening() {
-        if (closed || session.userId.isNullOrBlank() || callId != null) return
+        if (closed || session.userId.isNullOrBlank()) return
         signaling.subscribeIncomingCalls(session.userId)
-    }
-
-    internal fun attachListener(value: Listener) {
-        listener = value
-        main.post { if (!closed) value.onStateChanged(uiState) }
-    }
-
-    internal fun detachListener() {
-        listener = null
-    }
-
-    internal fun belongsTo(userId: String): Boolean = session.userId == userId
-
-    internal fun matchesTarget(conversationId: String, otherUserId: String): Boolean =
-        this.conversationId == conversationId && this.otherUserId == otherUserId
-
-    internal fun hasActiveCall(): Boolean = callId != null && snapshot.status in setOf(
-        AudioCallStatus.RINGING, AudioCallStatus.CONNECTING,
-        AudioCallStatus.CONNECTED, AudioCallStatus.RECONNECTING
-    )
-
-    internal fun currentUiState(): UiState = uiState
-
-    internal fun currentTarget(): AudioCallControllerRegistry.CallTarget =
-        AudioCallControllerRegistry.CallTarget(conversationId, otherUserId, displayName, avatarUrl)
-
-    fun loadIncomingCall(callId: String, callback: (Boolean) -> Unit = {}) {
-        if (closed || callId.isBlank()) { callback(false); return }
-        signaling.fetchCall(callId) { result ->
-            val call = result.getOrNull()
-            val valid = call != null && call.id == callId &&
-                call.conversationId == conversationId &&
-                call.calleeId == session.userId && call.callerId == otherUserId &&
-                call.status == "ringing"
-            main.post {
-                if (closed || !valid) {
-                    result.exceptionOrNull()?.let {
-                        Log.w(TAG, "Could not restore incoming call from notification.", it)
-                    }
-                    callback(false)
-                    return@post
-                }
-                onCallChanged(requireNotNull(call))
-                callback(true)
-            }
-        }
     }
 
     fun minimizeCallInterface() {
@@ -176,19 +119,7 @@ class AudioCallController(
     }
 
     fun startOutgoingCall() {
-        if (closed) return
-        // Never create a second server call while this conversation already owns
-        // a ringing, connecting, connected, or reconnecting call.
-        if (snapshot.status in setOf(
-                AudioCallStatus.RINGING,
-                AudioCallStatus.CONNECTING,
-                AudioCallStatus.CONNECTED,
-                AudioCallStatus.RECONNECTING
-            )
-        ) {
-            if (callId != null) showActiveCallInterface()
-            return
-        }
+        if (closed || uiState.visible) return
         ringDeadlineElapsedMs = SystemClock.elapsedRealtime() + 45_000L
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.OutgoingStarted),
             visible = true, message = "Calling…")
@@ -201,10 +132,6 @@ class AudioCallController(
                 }
                 callId = id
                 publish(visible = true)
-                if (!startCallForegroundService()) {
-                    fail("Could not start the foreground audio call service.")
-                    return@onSuccess
-                }
                 signaling.subscribe(id)
                 // The receiver reconciles durable signals after joining, so the offer
                 // can be published immediately without an artificial ringing delay.
@@ -215,13 +142,7 @@ class AudioCallController(
 
     fun acceptIncomingCall() {
         val id = callId ?: return
-        if (snapshot.direction != AudioCallDirection.INCOMING || closed || acceptRequestInFlight) return
-        acceptRequestInFlight = true
-        if (!startCallForegroundService()) {
-            acceptRequestInFlight = false
-            fail("Could not start the foreground audio call service.")
-            return
-        }
+        if (snapshot.direction != AudioCallDirection.INCOMING || closed) return
         // Start preparing ICE + the peer connection while the accept RPC is in flight.
         // The user has explicitly accepted, so microphone initialization is now permitted.
         createMediaEngine {
@@ -231,17 +152,12 @@ class AudioCallController(
         }
         signaling.respond(id, "accept") { result ->
             result.onSuccess {
-                acceptRequestInFlight = false
                 if (closed || snapshot.status != AudioCallStatus.RINGING) return@onSuccess
                 main.removeCallbacks(ringTimeout)
                 publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
                     visible = true, message = "Connecting…")
-                scheduleConnectionTimeout()
                 if (engine != null) pendingOffer?.let(::applyOfferAndAnswer)
-            }.onFailure {
-                acceptRequestInFlight = false
-                fail(it.message ?: "Could not accept the call.")
-            }
+            }.onFailure { fail(it.message ?: "Could not accept the call.") }
         }
     }
 
@@ -268,12 +184,10 @@ class AudioCallController(
         }
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
-        main.removeCallbacks(connectionTimeout)
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Ended),
             visible = false, message = "Call ended")
         releaseMedia()
         callId = null
-        session.userId?.let(signaling::subscribeIncomingCalls)
         ringDeadlineElapsedMs = null
         connectedAtElapsedMs = null
     }
@@ -318,13 +232,6 @@ class AudioCallController(
             "missed" -> finishRemote(AudioCallEvent.TimedOut, "Missed call")
             "ended" -> finishRemote(AudioCallEvent.Ended, "Call ended")
             "failed" -> finishRemote(AudioCallEvent.Failed, "Call failed")
-            "connecting" -> {
-                if (snapshot.status == AudioCallStatus.RINGING) {
-                    publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
-                        visible = true, message = "Connecting…")
-                    scheduleConnectionTimeout()
-                }
-            }
             "connected" -> {
                 if (snapshot.status == AudioCallStatus.CONNECTING ||
                     snapshot.status == AudioCallStatus.RECONNECTING) {
@@ -353,7 +260,6 @@ class AudioCallController(
                         visible = true,
                         message = "Connecting…"
                     )
-                    scheduleConnectionTimeout()
                     flushLocalCandidates()
                     engine?.applyAnswer(sdp) { result ->
                     result.onSuccess {
@@ -371,7 +277,7 @@ class AudioCallController(
                         signal.payload.getString("candidate")
                     )
                 }.getOrNull() ?: return
-                if (remoteDescriptionReady) addRemoteCandidateWithRetry(candidate)
+                if (remoteDescriptionReady) engine?.addRemoteIceCandidate(candidate)
                 else synchronized(pendingCandidates) { pendingCandidates.add(candidate) }
             }
             else -> Unit
@@ -391,7 +297,6 @@ class AudioCallController(
             iceServerFetchInFlight = false
             if (!closed) {
                 prefetchedIceServers = result.getOrNull()
-                result.exceptionOrNull()?.let { Log.e(TAG, "Could not load TURN relay credentials.", it) }
                 val callbacks = synchronized(pendingMediaReadyCallbacks) {
                     pendingMediaReadyCallbacks.toList().also { pendingMediaReadyCallbacks.clear() }
                 }
@@ -411,11 +316,6 @@ class AudioCallController(
         }
         signaling.fetchIceServers { result ->
             if (closed || engine != null) return@fetchIceServers
-            result.exceptionOrNull()?.let {
-                Log.e(TAG, "Could not load TURN relay credentials.", it)
-                fail("Could not load secure call relay. Check your internet connection and try again.")
-                return@fetchIceServers
-            }
             initializeMediaEngine(result.getOrNull().orEmpty(), onReady)
         }
     }
@@ -423,19 +323,9 @@ class AudioCallController(
     private fun initializeMediaEngine(serverValues: List<JSONObject>, onReady: () -> Unit) {
         if (closed || engine != null) return
         val configuredServers = serverValues.mapNotNull(::parseIceServer)
-        val hasTurnRelay = serverValues.any { value ->
-            val raw = value.opt("urls")
-            when (raw) {
-                is org.json.JSONArray -> (0 until raw.length()).any { raw.optString(it).startsWith("turn:", true) || raw.optString(it).startsWith("turns:", true) }
-                is String -> raw.startsWith("turn:", true) || raw.startsWith("turns:", true)
-                else -> false
-            }
+        val iceServers = configuredServers.ifEmpty {
+            listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
         }
-        if (configuredServers.isEmpty() || !hasTurnRelay) {
-            fail("Secure TURN relay is unavailable. Please check the call relay configuration and try again.")
-            return
-        }
-        val iceServers = configuredServers
         try {
             engine = WebRtcAudioEngine(appContext, iceServers, object : WebRtcAudioEngine.Listener {
                 override fun onLocalIceCandidate(candidate: IceCandidate) {
@@ -462,6 +352,10 @@ class AudioCallController(
                     }
                 }
             })
+            val serviceIntent = Intent(appContext, AudioCallForegroundService::class.java)
+                .putExtra(AudioCallForegroundService.EXTRA_CALL_ID, callId)
+                .putExtra(AudioCallForegroundService.EXTRA_CONVERSATION_ID, conversationId)
+            appContext.startForegroundService(serviceIntent)
             if (configuredServers.isEmpty()) {
                 publish(message = "TURN is not configured; this call may not connect on restrictive networks.")
             }
@@ -470,18 +364,6 @@ class AudioCallController(
             fail(error.message ?: "Could not start the microphone.")
         }
     }
-
-    private fun startCallForegroundService(): Boolean = runCatching {
-        val id = callId ?: return false
-        val serviceIntent = Intent(appContext, AudioCallForegroundService::class.java)
-            .putExtra(AudioCallForegroundService.EXTRA_CALL_ID, id)
-            .putExtra(AudioCallForegroundService.EXTRA_CONVERSATION_ID, conversationId)
-            .putExtra(AudioCallForegroundService.EXTRA_DISPLAY_NAME, displayName)
-            .putExtra(AudioCallForegroundService.EXTRA_AVATAR_URL, avatarUrl)
-        appContext.startForegroundService(serviceIntent)
-        true
-    }.onFailure { Log.e(TAG, "Could not promote the active call to foreground.", it) }
-        .getOrDefault(false)
 
     private fun parseIceServer(value: JSONObject): PeerConnection.IceServer? = runCatching {
         val rawUrls = value.opt("urls")
@@ -512,24 +394,14 @@ class AudioCallController(
     private fun applyOfferAndAnswer(sdp: String) {
         val id = callId ?: return
         val media = engine ?: return
-        if (offerProcessing || offerApplied) return
-        offerProcessing = true
         media.acceptOfferAndCreateAnswer(sdp) { result ->
             result.onSuccess { answer ->
-                offerProcessing = false
-                offerApplied = true
                 remoteDescriptionReady = true
-                // Candidates gathered while the incoming call was still ringing were
-                // held locally; publish them as soon as the accepted SDP is installed.
-                flushLocalCandidates()
                 flushCandidates()
                 signaling.publishSignal(id, "answer", JSONObject().put("sdp", answer)) { published ->
                     published.onFailure { fail(it.message ?: "Could not send the call answer.") }
                 }
-            }.onFailure {
-                offerProcessing = false
-                fail(it.message ?: "Could not process the incoming call.")
-            }
+            }.onFailure { fail(it.message ?: "Could not process the incoming call.") }
         }
     }
 
@@ -553,20 +425,7 @@ class AudioCallController(
         val queued = synchronized(pendingCandidates) {
             pendingCandidates.toList().also { pendingCandidates.clear() }
         }
-        queued.forEach(::addRemoteCandidateWithRetry)
-    }
-
-    /** Retry briefly instead of silently dropping candidates rejected during ICE setup. */
-    private fun addRemoteCandidateWithRetry(candidate: IceCandidate, attempt: Int = 0) {
-        if (closed) return
-        val accepted = runCatching { engine?.addRemoteIceCandidate(candidate) == true }
-            .onFailure { Log.w(TAG, "Could not add remote ICE candidate.", it) }
-            .getOrDefault(false)
-        if (!accepted && attempt < 5) {
-            main.postDelayed({ addRemoteCandidateWithRetry(candidate, attempt + 1) }, 250L)
-        } else if (!accepted) {
-            Log.w(TAG, "Remote ICE candidate rejected after ${attempt + 1} attempts (mid=${candidate.sdpMid}, line=${candidate.sdpMLineIndex}).")
-        }
+        queued.forEach { candidate -> runCatching { engine?.addRemoteIceCandidate(candidate) } }
     }
 
     private fun markConnected() {
@@ -589,19 +448,12 @@ class AudioCallController(
         main.postDelayed(ringTimeout, delayMs.coerceAtLeast(0L))
     }
 
-    private fun scheduleConnectionTimeout() {
-        main.removeCallbacks(connectionTimeout)
-        main.postDelayed(connectionTimeout, CONNECTION_TIMEOUT_MS)
-    }
-
     private fun finishRemote(event: AudioCallEvent, message: String) {
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
-        main.removeCallbacks(connectionTimeout)
         publish(snapshot = AudioCallStateMachine.transition(snapshot, event), visible = false, message = message)
         releaseMedia()
         callId = null
-        session.userId?.let(signaling::subscribeIncomingCalls)
         ringDeadlineElapsedMs = null
         connectedAtElapsedMs = null
     }
@@ -609,13 +461,10 @@ class AudioCallController(
     private fun fail(message: String) {
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
-        main.removeCallbacks(connectionTimeout)
         callId?.let { signaling.respond(it, "fail") }
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Failed),
             visible = true, message = message)
         releaseMedia()
-        callId = null
-        session.userId?.let(signaling::subscribeIncomingCalls)
     }
 
     private fun releaseMedia() {
@@ -624,9 +473,6 @@ class AudioCallController(
         appContext.stopService(Intent(appContext, AudioCallForegroundService::class.java))
         remoteDescriptionReady = false
         pendingOffer = null
-        acceptRequestInFlight = false
-        offerProcessing = false
-        offerApplied = false
         synchronized(pendingCandidates) { pendingCandidates.clear() }
         synchronized(pendingLocalCandidates) { pendingLocalCandidates.clear() }
         synchronized(pendingMediaReadyCallbacks) { pendingMediaReadyCallbacks.clear() }
@@ -646,7 +492,7 @@ class AudioCallController(
         val next = UiState(visible, snapshot.direction, snapshot.status, muted, speaker, message,
             elapsedSeconds, callId)
         uiState = next
-        main.post { if (!closed) listener?.onStateChanged(next) }
+        main.post { if (!closed) listener.onStateChanged(next) }
     }
 
     override fun close() {
@@ -664,85 +510,9 @@ class AudioCallController(
         closed = true
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
-        main.removeCallbacks(connectionTimeout)
         runCatching { releaseMedia() }
         runCatching { signaling.close() }
     }
 
-    companion object {
-        private const val TAG = "TeddyAudioCall"
-        private const val CONNECTION_TIMEOUT_MS = 35_000L
-    }
-}
-
-
-/**
- * Process-scoped owner for the active call controller. Compose destinations and Activity
- * recreation may detach their UI observer, but must never close a live WebRTC session.
- * The foreground call service keeps the process important while this owner retains it.
- */
-object AudioCallControllerRegistry {
-    data class CallTarget(
-        val conversationId: String,
-        val otherUserId: String,
-        val displayName: String,
-        val avatarUrl: String?
-    )
-
-    @Volatile private var ownerUserId: String? = null
-    @Volatile private var controller: AudioCallController? = null
-
-    @Synchronized
-    fun obtain(
-        context: Context,
-        session: SupabaseSessionManager.Session,
-        conversationId: String,
-        otherUserId: String,
-        displayName: String,
-        avatarUrl: String?,
-        listener: AudioCallController.Listener
-    ): AudioCallController {
-        val current = controller
-        if (current != null && current.belongsTo(session.userId.orEmpty()) &&
-            (current.hasActiveCall() || current.matchesTarget(conversationId, otherUserId))
-        ) {
-            current.attachListener(listener)
-            return current
-        }
-        current?.close()
-        val next = AudioCallController(
-            context = context,
-            session = session,
-            conversationId = conversationId,
-            otherUserId = otherUserId,
-            displayName = displayName,
-            avatarUrl = avatarUrl,
-            listener = listener
-        )
-        ownerUserId = session.userId
-        controller = next
-        return next
-    }
-
-    fun targetFor(userId: String): CallTarget? {
-        val current = controller ?: return null
-        return if (ownerUserId == userId && current.hasActiveCall()) current.currentTarget() else null
-    }
-
-    fun stateFor(userId: String): AudioCallController.UiState? {
-        val current = controller ?: return null
-        return if (ownerUserId == userId) current.currentUiState() else null
-    }
-
-    @Synchronized
-    fun detach(value: AudioCallController) {
-        if (controller === value) value.detachListener()
-    }
-
-    @Synchronized
-    fun clearAll() {
-        controller?.close()
-        controller = null
-        ownerUserId = null
-    }
+    companion object { private const val TAG = "TeddyAudioCall" }
 }

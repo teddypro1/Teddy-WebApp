@@ -4,7 +4,6 @@
    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
    <uses-permission android:name="android.permission.RECORD_AUDIO" />
    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -33,9 +32,6 @@
             android:name=".messaging.media.AudioCallForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
-        <receiver
-            android:name=".data.AudioCallNotificationActionReceiver"
-            android:exported="false" />
         <service
             android:name=".data.TeddyFirebaseMessagingService"
             android:exported="false">

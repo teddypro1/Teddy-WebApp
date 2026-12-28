@@ -505,10 +505,7 @@ fun MessagingChatScreen(
     targetMessageId: String? = null,
     onBack: () -> Unit,
     onMessagesMarkedRead: () -> Unit = {},
-    verifiedAdminUserId: String? = null,
-    audioCallController: com.teddy.bpositive.messaging.media.AudioCallController,
-    callUiState: com.teddy.bpositive.messaging.media.AudioCallController.UiState,
-    onCallUiStateChanged: (com.teddy.bpositive.messaging.media.AudioCallController.UiState) -> Unit
+    verifiedAdminUserId: String? = null
 ) {
     val chatOpenStartedAt = remember(session.userId, conversationId) {
         android.os.SystemClock.elapsedRealtime()
@@ -532,30 +529,31 @@ fun MessagingChatScreen(
         mutableStateOf(cachedCallHistory.orEmpty())
     }
     var hasCompletedInitialMessageLoad by remember(session.userId, conversationId) {
-        mutableStateOf(initialMemoryMessages != null)
+        mutableStateOf(false)
     }
     var hasCompletedInitialCallHistoryLoad by remember(session.userId, conversationId) {
-        mutableStateOf(cachedCallHistory != null)
+        mutableStateOf(false)
+    }
+    var callUiState by remember(session.userId, conversationId) {
+        mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
     }
     var showCallConfirmation by remember(session.userId, conversationId) {
         mutableStateOf(false)
     }
-    // Consume toolbar/back-button and Android predictive/gesture back at the chat route.
-    androidx.activity.compose.BackHandler {
-        val callIsActive = callUiState.callId != null && callUiState.status in setOf(
-            com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING,
-            com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTING,
-            com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTED,
-            com.teddy.bpositive.messaging.domain.AudioCallStatus.RECONNECTING
-        )
-        if (callIsActive && callUiState.visible) {
-            // Back from the full-screen call UI minimizes it; it must not dispose
-            // the chat route or invoke AudioCallController.close().
-            audioCallController.minimizeCallInterface()
-        } else {
-            onBack()
-        }
+    val audioCallController = remember(session.userId, conversationId, otherUserId) {
+        com.teddy.bpositive.messaging.media.AudioCallController(
+            context = context,
+            session = session,
+            conversationId = conversationId,
+            otherUserId = otherUserId
+        ) { state -> callUiState = state }
     }
+    androidx.compose.runtime.DisposableEffect(audioCallController) {
+        audioCallController.startListening()
+        onDispose { audioCallController.close() }
+    }
+    // Consume toolbar/back-button and Android predictive/gesture back at the chat route.
+    androidx.activity.compose.BackHandler { onBack() }
     // Call history and messages load independently into the same sorted timeline.
     // Cached or first-arriving rows can render immediately; an empty timeline keeps
     // its loading state only until both initial sources have been checked.
@@ -606,7 +604,7 @@ fun MessagingChatScreen(
                 } else audioCallController.startOutgoingCall()
             } else {
                 acceptAfterMicrophonePermission = false
-                onCallUiStateChanged(callUiState.copy(message = "Microphone permission is required for audio calls."))
+                callUiState = callUiState.copy(message = "Microphone permission is required for audio calls.")
             }
         }
     var messages by remember(session.userId, conversationId) {
@@ -1014,22 +1012,14 @@ fun MessagingChatScreen(
                 isVerified = otherUserId == verifiedAdminUserId,
                 statusText = if (isOtherTyping) "Typing…" else presenceStatus,
                 onBack = onBack,
-                onVoiceCall = {
-                    val callIsActive = callUiState.callId != null && callUiState.status in setOf(
-                        com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING,
-                        com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTING,
-                        com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTED,
-                        com.teddy.bpositive.messaging.domain.AudioCallStatus.RECONNECTING
-                    )
-                    if (callIsActive) audioCallController.showActiveCallInterface()
-                    else showCallConfirmation = true
-                }
+                onVoiceCall = { showCallConfirmation = true }
             )
 
-            // Keep the first timeline frame atomic: message and call-history bubbles
-            // enter the same list after both initial sources have resolved.
-            val isInitialLoadPending =
-                !hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad
+            // Both entry types share one LazyColumn and one bubble shell. Show the
+            // first available local/network rows immediately; wait only when the
+            // timeline is empty and both initial sources are still unresolved.
+            val isInitialLoadPending = timelineEntries.isEmpty() &&
+                (!hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad)
             if (isInitialLoadPending) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -1300,7 +1290,27 @@ fun MessagingChatScreen(
             )
         }
 
-
+        com.teddy.bpositive.ui.screens.messaging.chat.AudioCallOverlay(
+            displayName = displayName,
+            avatarUrl = avatarUrl,
+            state = callUiState,
+            onAccept = {
+                if (androidx.core.content.ContextCompat.checkSelfPermission(
+                        context, android.Manifest.permission.RECORD_AUDIO
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    audioCallController.acceptIncomingCall()
+                } else {
+                    acceptAfterMicrophonePermission = true
+                    microphonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            onReject = { audioCallController.rejectIncomingCall() },
+            onMinimize = { audioCallController.minimizeCallInterface() },
+            onToggleMute = { audioCallController.toggleMute() },
+            onToggleSpeaker = { audioCallController.toggleSpeaker() },
+            onEnd = { audioCallController.endCall() }
+        )
     }
 }
 

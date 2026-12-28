@@ -19,7 +19,6 @@ import livekit.org.webrtc.SdpObserver
 import livekit.org.webrtc.SessionDescription
 import livekit.org.webrtc.audio.JavaAudioDeviceModule
 import java.util.concurrent.atomic.AtomicBoolean
-import android.util.Log
 
 /**
  * Audio-only WebRTC media engine. Call signaling and ICE credential retrieval are
@@ -45,7 +44,6 @@ class WebRtcAudioEngine(
     private val observer = object : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
-            Log.i(TAG, "ICE connection state: $state")
             when (state) {
                 PeerConnection.IceConnectionState.CONNECTED,
                 PeerConnection.IceConnectionState.COMPLETED ->
@@ -60,44 +58,20 @@ class WebRtcAudioEngine(
             }
         }
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
-        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
-            Log.i(TAG, "ICE gathering state: $state")
-        }
-        override fun onIceCandidate(candidate: IceCandidate) {
-            Log.d(TAG, "Local ICE candidate gathered: ${candidate.sdp.substringAfter(" typ ", "unknown").substringBefore(' ')}")
-            listener.onLocalIceCandidate(candidate)
-        }
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = Unit
+        override fun onIceCandidate(candidate: IceCandidate) = listener.onLocalIceCandidate(candidate)
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
         override fun onAddStream(stream: livekit.org.webrtc.MediaStream) = Unit
         override fun onRemoveStream(stream: livekit.org.webrtc.MediaStream) = Unit
         override fun onDataChannel(channel: livekit.org.webrtc.DataChannel) = Unit
         override fun onRenegotiationNeeded() = Unit
-        override fun onAddTrack(receiver: RtpReceiver, streams: Array<out livekit.org.webrtc.MediaStream>) {
-            activateRemoteAudioTrack(receiver.track())
-        }
-        override fun onTrack(transceiver: RtpTransceiver) {
-            activateRemoteAudioTrack(transceiver.receiver.track())
-        }
+        override fun onAddTrack(receiver: RtpReceiver, streams: Array<out livekit.org.webrtc.MediaStream>) = Unit
+        override fun onTrack(transceiver: RtpTransceiver) = Unit
         override fun onConnectionChange(state: PeerConnection.PeerConnectionState) =
             listener.onConnectionStateChanged(state)
         override fun onStandardizedIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
         override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) = Unit
         override fun onRemoveTrack(receiver: RtpReceiver) = Unit
-    }
-
-    /**
-     * Unified Plan delivers remote media through RtpTransceiver.onTrack.
-     * Explicitly enable the received audio track and log its arrival so a
-     * negotiated-but-silent call cannot pass unnoticed.
-     */
-    private fun activateRemoteAudioTrack(track: livekit.org.webrtc.MediaStreamTrack?) {
-        val audioTrack = track as? AudioTrack
-        if (audioTrack == null) {
-            Log.w(TAG, "Remote WebRTC track arrived but was not an audio track: ${track?.kind()}")
-            return
-        }
-        audioTrack.setEnabled(true)
-        Log.i(TAG, "Remote audio track enabled: id=${audioTrack.id()}, state=${audioTrack.state()}")
     }
 
     private val audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -246,7 +220,6 @@ class WebRtcAudioEngine(
     }
 
     companion object {
-        private const val TAG = "TeddyWebRtc"
         private val INIT_LOCK = Any()
         @Volatile private var factoryInitialized = false
     }
