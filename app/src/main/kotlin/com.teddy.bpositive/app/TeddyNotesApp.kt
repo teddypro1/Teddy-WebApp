@@ -263,9 +263,25 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     }
 
     LaunchedEffect(Unit) {
-        SupabaseAuthRepository.restoreSession(context) { result ->
-            activeSession = if (result.success) result.session else null
+        // Restore the encrypted local session immediately so a process recreation
+        // does not leave the user on the startup screen while network refresh runs.
+        val savedSession = SupabaseSessionManager.load(context.applicationContext)
+        if (savedSession != null) {
+            activeSession = savedSession
             isCheckingSession = false
+        }
+
+        // Refresh the token in the background. A revoked refresh token still signs
+        // the user out, but network latency must not block the local app from opening.
+        SupabaseAuthRepository.restoreSession(context) { result ->
+            if (savedSession == null) {
+                activeSession = if (result.success) result.session else null
+                isCheckingSession = false
+            } else if (activeSession?.userId == savedSession.userId &&
+                activeSession?.refreshToken == savedSession.refreshToken
+            ) {
+                activeSession = if (result.success) result.session else null
+            }
         }
     }
 
