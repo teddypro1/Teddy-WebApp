@@ -106,7 +106,6 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
             if (!isGranted) {
-                requestFullScreenAfterNotificationPermission = false
                 android.util.Log.i("TeddyFCM", "Notification permission was not granted")
             } else if (requestFullScreenAfterNotificationPermission) {
                 requestFullScreenAfterNotificationPermission = false
@@ -132,10 +131,11 @@ class MainActivity : ComponentActivity() {
                 val manager = getSystemService(android.app.NotificationManager::class.java)
                 if (!manager.canUseFullScreenIntent()) {
                     requestFullScreenAfterNotificationPermission =
-                        android.os.Build.VERSION.SDK_INT >= 33 &&
-                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                        android.os.Build.VERSION.SDK_INT < 33 ||
+                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
                                 android.content.pm.PackageManager.PERMISSION_GRANTED
-                    if (!requestFullScreenAfterNotificationPermission) {
+                    if (requestFullScreenAfterNotificationPermission) {
+                        requestFullScreenAfterNotificationPermission = false
                         requestFullScreenCallPermission()
                     }
                 }
