@@ -1,1 +1,1 @@
-Temporary marker for the Android Cloud Build validating process-death session and chat-state restoration fixes.
+Cloud Build validation: account-scoped navigation checkpoint and process-death restoration.
