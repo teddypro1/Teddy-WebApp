@@ -42,6 +42,8 @@ import kotlinx.coroutines.delay
 
 /** Full-screen ringing UI, shown over the lock screen. */
 class IncomingCallActivity : ComponentActivity() {
+    @Volatile private var isAnswering = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 27) {
@@ -67,8 +69,8 @@ class IncomingCallActivity : ComponentActivity() {
 
         setContent {
             LaunchedEffect(callId) {
-                while (!IncomingCallNotifier.isEnded(callId)) delay(500L)
-                finish()
+                while (!IncomingCallNotifier.isEnded(callId) || isAnswering) delay(500L)
+                if (!isAnswering) finish()
             }
             Column(
                 modifier = Modifier.fillMaxSize().background(Color(0xFF10201D)).padding(32.dp),
@@ -109,6 +111,8 @@ class IncomingCallActivity : ComponentActivity() {
     }
 
     private fun answer(callId: String, conversationId: String) {
+        // Keep this activity alive until the asynchronous keyguard dismissal completes.
+        isAnswering = true
         // Silence the ringtone first, then ask the user to unlock if needed.
         IncomingCallNotifier.cancel(this, callId)
         val open = {

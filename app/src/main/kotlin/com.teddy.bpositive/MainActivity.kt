@@ -25,6 +25,7 @@ data class AudioCallNotificationRoute(
 
 class MainActivity : ComponentActivity() {
     private var suppressInitialSyncSuccessToast = false
+    private var requestFullScreenAfterNotificationPermission = false
 
     var pendingChatNotification by mutableStateOf<ChatNotificationRoute?>(null)
         private set
@@ -106,6 +107,9 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
             if (!isGranted) {
                 android.util.Log.i("TeddyFCM", "Notification permission was not granted")
+            } else if (requestFullScreenAfterNotificationPermission) {
+                requestFullScreenAfterNotificationPermission = false
+                requestFullScreenCallPermission()
             }
         }
 
@@ -119,11 +123,26 @@ class MainActivity : ComponentActivity() {
         pendingChatNotification = parseChatNotification(intent)
         pendingAudioCallNotification = parseAudioCallNotification(intent)
         FcmTokenManager.initialize(this)
+        val openedFromAudioCall = parseAudioCallNotification(intent) != null
         if (savedInstanceState == null) {
             handleCallIntent(intent)
-            requestFullScreenCallPermission()
+            // Do not open system settings while the user is answering an incoming call.
+            if (!openedFromAudioCall && android.os.Build.VERSION.SDK_INT >= 34) {
+                val manager = getSystemService(android.app.NotificationManager::class.java)
+                if (!manager.canUseFullScreenIntent()) {
+                    requestFullScreenAfterNotificationPermission =
+                        android.os.Build.VERSION.SDK_INT < 33 ||
+                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                                android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (requestFullScreenAfterNotificationPermission) {
+                        requestFullScreenAfterNotificationPermission = false
+                        requestFullScreenCallPermission()
+                    }
+                }
+            }
         }
         if (
+            !openedFromAudioCall &&
             android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
                 android.content.pm.PackageManager.PERMISSION_GRANTED

@@ -226,13 +226,16 @@ class AudioCallController(
             ringDeadlineElapsedMs = SystemClock.elapsedRealtime() + remainingMs
             snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.IncomingReceived)
             publish(snapshot = snapshot, visible = true, message = "Incoming audio call")
-            // Avoid ringing twice when this chat is already on screen.
-            if (!com.teddy.bpositive.data.MessagingNotificationState
-                    .shouldDisplayAudioCallNotification(conversationId)
-            ) {
+            // Use exactly one alert path: the local ringtone for the open chat,
+            // otherwise the system call notification owns ringtone and vibration.
+            val showSystemCallAlert = com.teddy.bpositive.data.MessagingNotificationState
+                .shouldDisplayAudioCallNotification(conversationId)
+            if (showSystemCallAlert) {
+                incomingRingtone.stop()
+            } else {
                 com.teddy.bpositive.messaging.notification.IncomingCallNotifier.cancel(appContext, call.id)
+                incomingRingtone.start()
             }
-            incomingRingtone.start()
             scheduleRingTimeout(remainingMs)
             // Fetch relay credentials while ringing; microphone capture remains gated by Accept.
             prefetchIceServers()
