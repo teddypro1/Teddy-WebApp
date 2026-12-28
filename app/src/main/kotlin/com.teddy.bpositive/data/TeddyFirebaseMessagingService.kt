@@ -36,8 +36,7 @@ object MessagingNotificationState {
         if (activeConversationId == conversationId) activeConversationId = null
     }
     fun setAppInForeground(foreground: Boolean) { appInForeground = foreground }
-    fun shouldDisplayAudioCallNotification(conversationId: String): Boolean =
-        !(appInForeground && activeConversationId == conversationId)
+    fun isAppInForeground(): Boolean = appInForeground
 
     @Synchronized
     fun shouldDisplayChatNotification(context: Context, conversationId: String, messageId: String): Boolean {
@@ -174,13 +173,24 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 Log.w(TAG, "Dropping malformed or misaddressed audio-call push.")
                 return
             }
-            if (!MessagingNotificationState.shouldDisplayAudioCallNotification(conversationId)) return
             com.teddy.bpositive.messaging.notification.IncomingCallNotifier.show(
                 context = this,
                 callId = callId,
                 conversationId = conversationId,
                 callerName = message.data["caller_name"]?.takeIf { it.isNotBlank() } ?: "Incoming audio call",
                 avatarUrl = message.data["caller_avatar_url"].orEmpty()
+            )
+            return
+        }
+
+        // The caller hung up or nobody answered: stop ringing and report a missed call.
+        if (message.data["type"] == "audio_call_end") {
+            val userId = SupabaseSessionManager.load(applicationContext)?.userId
+            val callId = message.data["call_id"].orEmpty()
+            if (userId.isNullOrBlank() || message.data["recipient_id"] != userId || callId.isBlank()) return
+            com.teddy.bpositive.messaging.notification.IncomingCallNotifier.cancel(this, callId)
+            com.teddy.bpositive.messaging.notification.IncomingCallNotifier.showMissed(
+                this, callId, message.data["caller_name"].orEmpty().ifBlank { "Someone" }
             )
             return
         }

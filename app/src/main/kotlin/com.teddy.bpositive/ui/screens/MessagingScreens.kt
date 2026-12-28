@@ -534,23 +534,13 @@ fun MessagingChatScreen(
     var hasCompletedInitialCallHistoryLoad by remember(session.userId, conversationId) {
         mutableStateOf(false)
     }
-    var callUiState by remember(session.userId, conversationId) {
-        mutableStateOf(com.teddy.bpositive.messaging.media.AudioCallController.UiState())
-    }
+    // The call itself lives in CallManager; this screen only observes its own conversation's call.
+    val callUiState = if (com.teddy.bpositive.messaging.call.CallManager.peer?.conversationId == conversationId) {
+        com.teddy.bpositive.messaging.call.CallManager.state
+    } else com.teddy.bpositive.messaging.media.AudioCallController.UiState()
+    val callPeer = com.teddy.bpositive.messaging.call.CallPeer(conversationId, otherUserId, displayName, avatarUrl)
     var showCallConfirmation by remember(session.userId, conversationId) {
         mutableStateOf(false)
-    }
-    val audioCallController = remember(session.userId, conversationId, otherUserId) {
-        com.teddy.bpositive.messaging.media.AudioCallController(
-            context = context,
-            session = session,
-            conversationId = conversationId,
-            otherUserId = otherUserId
-        ) { state -> callUiState = state }
-    }
-    androidx.compose.runtime.DisposableEffect(audioCallController) {
-        audioCallController.startListening()
-        onDispose { audioCallController.close() }
     }
     // Consume toolbar/back-button and Android predictive/gesture back at the chat route.
     androidx.activity.compose.BackHandler { onBack() }
@@ -592,38 +582,13 @@ fun MessagingChatScreen(
             refreshCallHistory()
         }
     }
-    var acceptAfterMicrophonePermission by remember(session.userId, conversationId) { mutableStateOf(false) }
     val microphonePermissionLauncher =
         androidx.activity.compose.rememberLauncherForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
         ) { granted ->
-            if (granted) {
-                if (acceptAfterMicrophonePermission) {
-                    acceptAfterMicrophonePermission = false
-                    audioCallController.acceptIncomingCall()
-                } else audioCallController.startOutgoingCall()
-            } else {
-                acceptAfterMicrophonePermission = false
-                callUiState = callUiState.copy(message = "Microphone permission is required for audio calls.")
-            }
+            if (granted) com.teddy.bpositive.messaging.call.CallManager.startOutgoing(callPeer)
+            else android.widget.Toast.makeText(context, "Microphone permission is required for audio calls.", android.widget.Toast.LENGTH_LONG).show()
         }
-    // Accept automatically when the user already tapped Answer on the call notification.
-    val pendingAnswerCallId = com.teddy.bpositive.messaging.notification.PendingCallAnswer.callId
-    androidx.compose.runtime.LaunchedEffect(pendingAnswerCallId, callUiState.callId, callUiState.status) {
-        if (pendingAnswerCallId != null && pendingAnswerCallId == callUiState.callId &&
-            callUiState.status == com.teddy.bpositive.messaging.domain.AudioCallStatus.RINGING
-        ) {
-            com.teddy.bpositive.messaging.notification.PendingCallAnswer.callId = null
-            if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                audioCallController.acceptIncomingCall()
-            } else {
-                acceptAfterMicrophonePermission = true
-                microphonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-            }
-        }
-    }
     var messages by remember(session.userId, conversationId) {
         mutableStateOf(initialMemoryMessages.orEmpty())
     }
@@ -1143,7 +1108,7 @@ fun MessagingChatScreen(
                                                             com.teddy.bpositive.messaging.domain.AudioCallStatus.CONNECTED,
                                                             com.teddy.bpositive.messaging.domain.AudioCallStatus.RECONNECTING
                                                         )
-                                                    if (isThisCallActive) audioCallController.showActiveCallInterface()
+                                                    if (isThisCallActive) com.teddy.bpositive.messaging.call.CallManager.showInterface()
                                                     else showCallConfirmation = true
                                                 }
                                             )
@@ -1298,36 +1263,14 @@ fun MessagingChatScreen(
                             context, android.Manifest.permission.RECORD_AUDIO
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     ) {
-                        audioCallController.startOutgoingCall()
+                        com.teddy.bpositive.messaging.call.CallManager.startOutgoing(callPeer)
                     } else {
-                        acceptAfterMicrophonePermission = false
                         microphonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
                     }
                 }
             )
         }
 
-        com.teddy.bpositive.ui.screens.messaging.chat.AudioCallOverlay(
-            displayName = displayName,
-            avatarUrl = avatarUrl,
-            state = callUiState,
-            onAccept = {
-                if (androidx.core.content.ContextCompat.checkSelfPermission(
-                        context, android.Manifest.permission.RECORD_AUDIO
-                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                ) {
-                    audioCallController.acceptIncomingCall()
-                } else {
-                    acceptAfterMicrophonePermission = true
-                    microphonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                }
-            },
-            onReject = { audioCallController.rejectIncomingCall() },
-            onMinimize = { audioCallController.minimizeCallInterface() },
-            onToggleMute = { audioCallController.toggleMute() },
-            onToggleSpeaker = { audioCallController.toggleSpeaker() },
-            onEnd = { audioCallController.endCall() }
-        )
     }
 }
 

@@ -88,6 +88,8 @@ object AudioCallStateMachine {
                 AudioCallEvent.Cancelled -> current.copy(status = AudioCallStatus.CANCELLED)
                 AudioCallEvent.TimedOut -> current.copy(status = AudioCallStatus.MISSED)
                 AudioCallEvent.Failed -> current.copy(status = AudioCallStatus.FAILED)
+                // Local hang-up while still ringing must also finish the call.
+                AudioCallEvent.Ended -> current.copy(status = AudioCallStatus.ENDED)
                 else -> current
             }
             AudioCallStatus.CONNECTING -> when (event) {
@@ -104,6 +106,7 @@ object AudioCallStateMachine {
             }
             AudioCallStatus.RECONNECTING -> when (event) {
                 AudioCallEvent.NetworkRestored -> current.copy(status = AudioCallStatus.CONNECTING)
+                AudioCallEvent.Connected -> current.copy(status = AudioCallStatus.CONNECTED)
                 AudioCallEvent.Ended -> current.copy(status = AudioCallStatus.ENDED)
                 AudioCallEvent.Failed -> current.copy(status = AudioCallStatus.FAILED)
                 else -> current

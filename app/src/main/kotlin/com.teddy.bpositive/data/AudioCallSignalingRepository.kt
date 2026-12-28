@@ -109,6 +109,17 @@ class AudioCallSignalingRepository(
         }
     }
 
+    /** Marks this side alive and returns the server's current call status. */
+    fun heartbeat(callId: String, callback: (String) -> Unit) {
+        rpc("heartbeat_audio_call", JSONObject().put("p_call_id", callId)) { result ->
+            result.onSuccess { callback(it.toString().trim().trim('"')) }
+        }
+    }
+
+    fun logFailure(callId: String, reason: String) {
+        rpc("log_audio_call_failure", JSONObject().put("p_call_id", callId).put("p_reason", reason)) { }
+    }
+
     fun subscribe(callId: String) {
         require(callId.isNotBlank())
         activeCallId = callId
@@ -240,7 +251,8 @@ class AudioCallSignalingRepository(
                         }
                         "phx_reply" -> {
                             val payload = root.optJSONObject("payload")
-                            if (payload?.optString("status") == "ok") {
+                            // Heartbeat replies use the "phoenix" topic and are not a (re)join.
+                            if (payload?.optString("status") == "ok" && root.optString("topic") != "phoenix") {
                                 reconnectDelayMs = 1_000L
                                 handler.post {
                                     if (!stopped) {

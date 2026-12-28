@@ -49,6 +49,30 @@ object IncomingCallNotifier {
         manager.cancel(callId.hashCode())
     }
 
+    fun showMissed(context: Context, callId: String, callerName: String) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel("audio_calls_missed", "Missed calls", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context, callId.hashCode() + 2, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        manager.notify(
+            callId.hashCode() + 2,
+            NotificationCompat.Builder(context, "audio_calls_missed")
+                .setSmallIcon(R.drawable.ic_stat_teddy)
+                .setContentTitle("Missed call")
+                .setContentText("$callerName called you")
+                .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+                .setAutoCancel(true)
+                .setContentIntent(open)
+                .build()
+        )
+    }
+
     fun show(context: Context, callId: String, conversationId: String, callerName: String, avatarUrl: String) {
         if (isEnded(callId)) return
         val app = context.applicationContext
@@ -131,6 +155,7 @@ object IncomingCallNotifier {
                         .addHeader("Authorization", "Bearer ${session.accessToken}")
                         .build()
                     client.newCall(request).execute().use { response ->
+                        if (response.code == 401) SupabaseSessionManager.refreshAfterUnauthorized(session) { }
                         if (response.isSuccessful) {
                             val status = JSONArray(response.body?.string().orEmpty())
                                 .optJSONObject(0)?.optString("status")

@@ -18,6 +18,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.CallMissed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
@@ -263,17 +268,17 @@ private fun CallAction(label: String, color: Color, onClick: () -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
         ) {
-            Text(
-                text = when (label) {
-                    "Accept" -> "✓"
-                    "Decline", "End call" -> "×"
-                    "Mute" -> "M"
-                    "Unmute" -> "U"
-                    "Speaker" -> "S"
-                    "Earpiece" -> "E"
-                    else -> "•"
+            Icon(
+                imageVector = when (label) {
+                    "Accept" -> Icons.Filled.Call
+                    "Mute" -> Icons.Filled.Mic
+                    "Unmute" -> Icons.Filled.MicOff
+                    "Speaker" -> Icons.Filled.VolumeUp
+                    "Earpiece" -> Icons.Filled.Hearing
+                    else -> Icons.Filled.CallEnd
                 },
-                fontSize = 24.sp, fontWeight = FontWeight.Bold
+                contentDescription = label,
+                modifier = Modifier.size(28.dp)
             )
         }
         Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)

@@ -81,8 +81,21 @@ class WebRtcAudioEngine(
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build()
         )
-        .setOnAudioFocusChangeListener { }
+        // A cellular call or another app taking focus silences our microphone until it returns.
+        .setOnAudioFocusChangeListener { change -> onFocusChange(change) }
         .build()
+
+    private val router = CallAudioRouter(appContext, audioManager)
+    @Volatile private var userMuted = false
+
+    private fun onFocusChange(change: Int) {
+        if (closed.get()) return
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ->
+                runCatching { localAudioTrack.setEnabled(false) }
+            AudioManager.AUDIOFOCUS_GAIN -> runCatching { localAudioTrack.setEnabled(!userMuted) }
+        }
+    }
 
     private val audioDeviceModule: JavaAudioDeviceModule
     private val factory: PeerConnectionFactory
@@ -118,6 +131,7 @@ class WebRtcAudioEngine(
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
         peerConnection = requireNotNull(factory.createPeerConnection(configuration, observer)) {
             "Unable to create WebRTC peer connection."
@@ -126,11 +140,14 @@ class WebRtcAudioEngine(
         localAudioTrack = factory.createAudioTrack("teddy-audio-track", audioSource)
         localAudioTrack.setEnabled(true)
         peerConnection.addTrack(localAudioTrack, listOf("teddy-audio-stream"))
+        router.start()
     }
 
-    fun createOffer(callback: (Result<String>) -> Unit) {
+    fun createOffer(iceRestart: Boolean = false, callback: (Result<String>) -> Unit) {
         checkOpen()
-        peerConnection.createOffer(descriptionObserver(callback), MediaConstraints())
+        val constraints = MediaConstraints()
+        if (iceRestart) constraints.mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
+        peerConnection.createOffer(descriptionObserver(callback), constraints)
     }
 
     fun acceptOfferAndCreateAnswer(offerSdp: String, callback: (Result<String>) -> Unit) {
@@ -170,12 +187,13 @@ class WebRtcAudioEngine(
 
     fun setMuted(muted: Boolean) {
         checkOpen()
+        userMuted = muted
         localAudioTrack.setEnabled(!muted)
     }
 
     fun setSpeakerphoneEnabled(enabled: Boolean) {
         checkOpen()
-        audioManager.isSpeakerphoneOn = enabled
+        router.setSpeaker(enabled)
     }
 
     private fun descriptionObserver(callback: (Result<String>) -> Unit) = object : SdpObserver {
@@ -208,6 +226,7 @@ class WebRtcAudioEngine(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        router.stop()
         runCatching { peerConnection.close() }
         runCatching { peerConnection.dispose() }
         runCatching { localAudioTrack.dispose() }

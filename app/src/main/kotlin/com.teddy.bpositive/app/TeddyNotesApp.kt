@@ -125,6 +125,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     val view = LocalView.current
     var isCheckingSession by remember { mutableStateOf(true) }
     var activeSession by remember { mutableStateOf<SupabaseSessionManager.Session?>(null) }
+    com.teddy.bpositive.messaging.call.CallHost(activeSession)
 
     val presenceLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(presenceLifecycleOwner, activeSession?.userId, activeSession?.accessToken) {

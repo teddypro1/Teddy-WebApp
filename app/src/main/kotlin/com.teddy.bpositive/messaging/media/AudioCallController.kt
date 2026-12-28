@@ -89,9 +89,60 @@ class AudioCallController(
         }
     }
 
-    fun startListening() {
-        if (closed || session.userId.isNullOrBlank()) return
-        signaling.subscribeIncomingCalls(session.userId)
+    private var appliedOffer: String? = null
+    private var reconnectDeadlineMs = 0L
+    private var reconnecting = false
+
+    private val reconnect = object : Runnable {
+        override fun run() {
+            if (closed || !reconnecting) return
+            if (SystemClock.elapsedRealtime() > reconnectDeadlineMs) {
+                reconnecting = false
+                this@AudioCallController.fail("Connection lost. Check your network and try again.")
+                return
+            }
+            // Only the caller renegotiates, so both sides never send offers at once.
+            if (snapshot.direction == AudioCallDirection.OUTGOING && remoteDescriptionReady) {
+                createAndPublishOffer(iceRestart = true)
+            }
+            main.postDelayed(this, 8_000L)
+        }
+    }
+
+    private fun startReconnect() {
+        if (closed || reconnecting || snapshot.status !in setOf(AudioCallStatus.CONNECTING,
+                AudioCallStatus.CONNECTED, AudioCallStatus.RECONNECTING)
+        ) return
+        reconnecting = true
+        reconnectDeadlineMs = SystemClock.elapsedRealtime() + 30_000L
+        if (snapshot.status == AudioCallStatus.CONNECTED) {
+            callId?.let { signaling.respond(it, "reconnecting") }
+            publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.NetworkLost),
+                visible = uiState.visible, message = "Reconnecting…")
+        }
+        main.postDelayed(reconnect, 2_000L)
+    }
+
+    private fun stopReconnect() {
+        reconnecting = false
+        main.removeCallbacks(reconnect)
+    }
+
+    /** Keeps the server aware of this device and catches status changes missed by the socket. */
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            val id = callId ?: return
+            if (closed || snapshot.isTerminal) return
+            signaling.heartbeat(id) { status ->
+                main.post { if (!closed && id == callId) applyServerStatus(status) }
+            }
+            main.postDelayed(this, 10_000L)
+        }
+    }
+
+    private fun startHeartbeat() {
+        main.removeCallbacks(heartbeat)
+        main.postDelayed(heartbeat, 3_000L)
     }
 
     fun minimizeCallInterface() {
@@ -136,6 +187,7 @@ class AudioCallController(
                 callId = id
                 publish(visible = true)
                 signaling.subscribe(id)
+                startHeartbeat()
                 // The receiver reconciles durable signals after joining, so the offer
                 // can be published immediately without an artificial ringing delay.
                 createMediaEngine { if (!closed && callId == id) createAndPublishOffer() }
@@ -226,13 +278,8 @@ class AudioCallController(
             ringDeadlineElapsedMs = SystemClock.elapsedRealtime() + remainingMs
             snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.IncomingReceived)
             publish(snapshot = snapshot, visible = true, message = "Incoming audio call")
-            // Use exactly one alert path: the local ringtone for the open chat,
-            // otherwise the system call notification owns ringtone and vibration.
-            val showSystemCallAlert = com.teddy.bpositive.data.MessagingNotificationState
-                .shouldDisplayAudioCallNotification(conversationId)
-            if (showSystemCallAlert) {
-                incomingRingtone.stop()
-            } else {
+            // In the foreground the app rings itself; in the background the notification does.
+            if (com.teddy.bpositive.data.MessagingNotificationState.isAppInForeground()) {
                 com.teddy.bpositive.messaging.notification.IncomingCallNotifier.cancel(appContext, call.id)
                 incomingRingtone.start()
             }
@@ -240,10 +287,16 @@ class AudioCallController(
             // Fetch relay credentials while ringing; microphone capture remains gated by Accept.
             prefetchIceServers()
             signaling.subscribe(call.id)
+            startHeartbeat()
             return
         }
         if (call.id != callId) return
-        when (call.status) {
+        applyServerStatus(call.status)
+    }
+
+    private fun applyServerStatus(status: String) {
+        if (snapshot.isTerminal) return
+        when (status) {
             "rejected" -> finishRemote(AudioCallEvent.Rejected, "Call declined")
             "cancelled" -> finishRemote(AudioCallEvent.Cancelled, "Call cancelled")
             "missed" -> finishRemote(AudioCallEvent.TimedOut, "Missed call")
@@ -262,10 +315,8 @@ class AudioCallController(
                 }
             }
             "connected" -> {
-                if (snapshot.status == AudioCallStatus.CONNECTING ||
-                    snapshot.status == AudioCallStatus.RECONNECTING) {
-                    markConnected()
-                }
+                // While reconnecting, only our own media state may declare recovery.
+                if (snapshot.status == AudioCallStatus.CONNECTING && !reconnecting) markConnected()
             }
             else -> Unit
         }
@@ -277,7 +328,8 @@ class AudioCallController(
             "offer" -> {
                 pendingOffer = signal.payload.optString("sdp").takeIf { it.isNotBlank() }
                 if (snapshot.direction == AudioCallDirection.INCOMING &&
-                    snapshot.status == AudioCallStatus.CONNECTING) {
+                    snapshot.status in setOf(AudioCallStatus.CONNECTING,
+                        AudioCallStatus.CONNECTED, AudioCallStatus.RECONNECTING)) {
                     pendingOffer?.let(::applyOfferAndAnswer)
                 }
             }
@@ -286,17 +338,23 @@ class AudioCallController(
                 if (sdp.isNotBlank()) {
                     main.removeCallbacks(ringTimeout)
                     ringbackTone.stop()
-                    publish(
-                        snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
-                        visible = true,
-                        message = "Connecting…"
-                    )
+                    if (snapshot.status == AudioCallStatus.RINGING) {
+                        publish(
+                            snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
+                            visible = true,
+                            message = "Connecting…"
+                        )
+                    }
                     flushLocalCandidates()
                     engine?.applyAnswer(sdp) { result ->
                     result.onSuccess {
                         remoteDescriptionReady = true
                         flushCandidates()
-                    }.onFailure { fail(it.message ?: "Could not apply the call answer.") }
+                    }.onFailure {
+                        // A stale answer during a network restart is not fatal.
+                        if (reconnecting) Log.w(TAG, "Ignoring a stale restart answer.", it)
+                        else fail(it.message ?: "Could not apply the call answer.")
+                    }
                     }
                 }
             }
@@ -367,17 +425,14 @@ class AudioCallController(
 
                 override fun onConnectionStateChanged(state: PeerConnection.PeerConnectionState) {
                     when (state) {
-                        PeerConnection.PeerConnectionState.CONNECTED -> {
+                        PeerConnection.PeerConnectionState.CONNECTED -> main.post {
+                            if (closed || snapshot.isTerminal) return@post
+                            stopReconnect()
                             callId?.let { signaling.respond(it, "connected") }
                             markConnected()
                         }
-                        PeerConnection.PeerConnectionState.DISCONNECTED -> {
-                            callId?.let { signaling.respond(it, "reconnecting") }
-                            publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.NetworkLost),
-                                visible = true, message = "Reconnecting…")
-                        }
-                        PeerConnection.PeerConnectionState.FAILED ->
-                            fail("Connection failed. Check your network and try again.")
+                        PeerConnection.PeerConnectionState.DISCONNECTED,
+                        PeerConnection.PeerConnectionState.FAILED -> main.post { startReconnect() }
                         PeerConnection.PeerConnectionState.CLOSED -> Unit
                         else -> Unit
                     }
@@ -410,27 +465,30 @@ class AudioCallController(
         builder.createIceServer()
     }.getOrNull()
 
-    private fun createAndPublishOffer() {
+    private fun createAndPublishOffer(iceRestart: Boolean = false) {
         val id = callId ?: return
         val media = engine ?: return
-        media.createOffer { result ->
+        media.createOffer(iceRestart) { result ->
             result.onSuccess { sdp ->
                 signaling.publishSignal(id, "offer", JSONObject().put("sdp", sdp)) { published ->
-                    published.onFailure { fail(it.message ?: "Could not send the call offer.") }
+                    // Offline while reconnecting is expected; the next attempt retries.
+                    published.onFailure { if (!reconnecting) fail(it.message ?: "Could not send the call offer.") }
                 }
-            }.onFailure { fail(it.message ?: "Could not create the call offer.") }
+            }.onFailure { if (!reconnecting) fail(it.message ?: "Could not create the call offer.") }
         }
     }
 
     private fun applyOfferAndAnswer(sdp: String) {
         val id = callId ?: return
         val media = engine ?: return
+        if (sdp == appliedOffer) return
+        appliedOffer = sdp
         media.acceptOfferAndCreateAnswer(sdp) { result ->
             result.onSuccess { answer ->
                 remoteDescriptionReady = true
                 flushCandidates()
                 signaling.publishSignal(id, "answer", JSONObject().put("sdp", answer)) { published ->
-                    published.onFailure { fail(it.message ?: "Could not send the call answer.") }
+                    published.onFailure { if (!reconnecting) fail(it.message ?: "Could not send the call answer.") }
                 }
             }.onFailure { fail(it.message ?: "Could not process the incoming call.") }
         }
@@ -497,13 +555,19 @@ class AudioCallController(
         incomingRingtone.stop()
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
-        callId?.let { signaling.respond(it, "fail") }
+        callId?.let {
+            signaling.logFailure(it, message)
+            signaling.respond(it, "fail")
+        }
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Failed),
             visible = true, message = message)
         releaseMedia()
     }
 
     private fun releaseMedia() {
+        stopReconnect()
+        main.removeCallbacks(heartbeat)
+        appliedOffer = null
         runCatching { engine?.close() }
         engine = null
         appContext.stopService(Intent(appContext, AudioCallForegroundService::class.java))

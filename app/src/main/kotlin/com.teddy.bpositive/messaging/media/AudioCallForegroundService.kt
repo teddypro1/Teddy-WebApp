@@ -13,6 +13,13 @@ import androidx.core.app.NotificationCompat
 import com.teddy.bpositive.R
 import com.teddy.bpositive.MainActivity
 
+/** "Hang up" on the ongoing-call notification. */
+class CallHangUpReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: android.content.Context, intent: Intent) {
+        com.teddy.bpositive.messaging.call.CallManager.end()
+    }
+}
+
 /**
  * Keeps microphone use attached to a user-visible ongoing call.
  * Start only while the app is eligible to launch a microphone foreground service
@@ -51,7 +58,17 @@ class AudioCallForegroundService : Service() {
         )
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_teddy)
-            .setContentTitle("Audio call in progress")
+            .setStyle(
+                NotificationCompat.CallStyle.forOngoingCall(
+                    androidx.core.app.Person.Builder()
+                        .setName(com.teddy.bpositive.messaging.call.CallManager.peer?.name ?: "Audio call")
+                        .setImportant(true).build(),
+                    PendingIntent.getBroadcast(
+                        this, 0, Intent(this, CallHangUpReceiver::class.java),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                )
+            )
             .setContentText("Your microphone is active")
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)

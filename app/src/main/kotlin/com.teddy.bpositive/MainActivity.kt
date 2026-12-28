@@ -25,7 +25,6 @@ data class AudioCallNotificationRoute(
 
 class MainActivity : ComponentActivity() {
     private var suppressInitialSyncSuccessToast = false
-    private var requestFullScreenAfterNotificationPermission = false
 
     var pendingChatNotification by mutableStateOf<ChatNotificationRoute?>(null)
         private set
@@ -58,6 +57,7 @@ class MainActivity : ComponentActivity() {
     private fun handleCallIntent(intent: Intent?) {
         val route = parseAudioCallNotification(intent) ?: return
         com.teddy.bpositive.messaging.notification.IncomingCallNotifier.cancel(this, route.callId)
+        com.teddy.bpositive.messaging.call.CallManager.showInterface()
         if (intent?.getBooleanExtra(
                 com.teddy.bpositive.messaging.notification.IncomingCallNotifier.EXTRA_ANSWER, false
             ) == true
@@ -94,6 +94,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         com.teddy.bpositive.data.MessagingNotificationState.setAppInForeground(true)
+        // The call channel may have gone stale in the background.
+        com.teddy.bpositive.messaging.call.CallManager.refresh()
     }
 
     override fun onStop() {
@@ -107,9 +109,6 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
             if (!isGranted) {
                 android.util.Log.i("TeddyFCM", "Notification permission was not granted")
-            } else if (requestFullScreenAfterNotificationPermission) {
-                requestFullScreenAfterNotificationPermission = false
-                requestFullScreenCallPermission()
             }
         }
 
@@ -123,26 +122,11 @@ class MainActivity : ComponentActivity() {
         pendingChatNotification = parseChatNotification(intent)
         pendingAudioCallNotification = parseAudioCallNotification(intent)
         FcmTokenManager.initialize(this)
-        val openedFromAudioCall = parseAudioCallNotification(intent) != null
         if (savedInstanceState == null) {
             handleCallIntent(intent)
-            // Do not open system settings while the user is answering an incoming call.
-            if (!openedFromAudioCall && android.os.Build.VERSION.SDK_INT >= 34) {
-                val manager = getSystemService(android.app.NotificationManager::class.java)
-                if (!manager.canUseFullScreenIntent()) {
-                    requestFullScreenAfterNotificationPermission =
-                        android.os.Build.VERSION.SDK_INT < 33 ||
-                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                                android.content.pm.PackageManager.PERMISSION_GRANTED
-                    if (requestFullScreenAfterNotificationPermission) {
-                        requestFullScreenAfterNotificationPermission = false
-                        requestFullScreenCallPermission()
-                    }
-                }
-            }
+            requestFullScreenCallPermission()
         }
         if (
-            !openedFromAudioCall &&
             android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
                 android.content.pm.PackageManager.PERMISSION_GRANTED
