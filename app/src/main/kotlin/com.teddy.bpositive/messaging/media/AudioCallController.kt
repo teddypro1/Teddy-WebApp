@@ -48,6 +48,7 @@ class AudioCallController(
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val signaling = AudioCallSignalingRepository(session, this)
+    private val ringbackTone = CallRingbackTone()
     @Volatile private var snapshot = AudioCallSnapshot()
     @Volatile private var uiState = UiState()
     @Volatile private var callId: String? = null
@@ -123,6 +124,7 @@ class AudioCallController(
         ringDeadlineElapsedMs = SystemClock.elapsedRealtime() + 45_000L
         publish(snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.OutgoingStarted),
             visible = true, message = "Calling…")
+        ringbackTone.start()
         scheduleRingTimeout(45_000L)
         signaling.createCall(conversationId) { result ->
             result.onSuccess { id ->
@@ -171,6 +173,7 @@ class AudioCallController(
     }
 
     fun endCall() {
+        ringbackTone.stop()
         val id = callId
         if (id != null) {
             val action = when {
@@ -232,6 +235,18 @@ class AudioCallController(
             "missed" -> finishRemote(AudioCallEvent.TimedOut, "Missed call")
             "ended" -> finishRemote(AudioCallEvent.Ended, "Call ended")
             "failed" -> finishRemote(AudioCallEvent.Failed, "Call failed")
+            "connecting" -> {
+                if (snapshot.direction == AudioCallDirection.OUTGOING &&
+                    snapshot.status == AudioCallStatus.RINGING) {
+                    main.removeCallbacks(ringTimeout)
+                    ringbackTone.stop()
+                    publish(
+                        snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
+                        visible = true,
+                        message = "Connecting…"
+                    )
+                }
+            }
             "connected" -> {
                 if (snapshot.status == AudioCallStatus.CONNECTING ||
                     snapshot.status == AudioCallStatus.RECONNECTING) {
@@ -255,6 +270,8 @@ class AudioCallController(
             "answer" -> {
                 val sdp = signal.payload.optString("sdp")
                 if (sdp.isNotBlank()) {
+                    main.removeCallbacks(ringTimeout)
+                    ringbackTone.stop()
                     publish(
                         snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.Accepted),
                         visible = true,
@@ -429,6 +446,7 @@ class AudioCallController(
     }
 
     private fun markConnected() {
+        ringbackTone.stop()
         if (connectedAtElapsedMs == null) connectedAtElapsedMs = SystemClock.elapsedRealtime()
         main.removeCallbacks(ringTimeout)
         main.removeCallbacks(callTicker)
@@ -449,6 +467,7 @@ class AudioCallController(
     }
 
     private fun finishRemote(event: AudioCallEvent, message: String) {
+        ringbackTone.stop()
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
         publish(snapshot = AudioCallStateMachine.transition(snapshot, event), visible = false, message = message)
@@ -459,6 +478,7 @@ class AudioCallController(
     }
 
     private fun fail(message: String) {
+        ringbackTone.stop()
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
         callId?.let { signaling.respond(it, "fail") }
@@ -508,6 +528,7 @@ class AudioCallController(
             if (action != null) signaling.respond(id, action)
         }
         closed = true
+        ringbackTone.stop()
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
         runCatching { releaseMedia() }
