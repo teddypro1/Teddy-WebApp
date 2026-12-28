@@ -46,6 +46,9 @@ object CallManager {
         AudioCallHistoryRepository.attach(appContext)
         if (next?.userId == session?.userId && inbox != null) return
         release()
+        // Do not retain a previous account's caller identity or call UI after sign-out.
+        peer = null
+        state = AudioCallController.UiState()
         inbox?.close()
         inbox = null
         session = next
