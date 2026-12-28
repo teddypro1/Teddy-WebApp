@@ -1,1 +1,1 @@
-Cloud Build validation: account-scoped navigation checkpoint and process-death restoration.
+Cloud Build validation: latest account-scoped navigation checkpoint and process-death restoration source.
