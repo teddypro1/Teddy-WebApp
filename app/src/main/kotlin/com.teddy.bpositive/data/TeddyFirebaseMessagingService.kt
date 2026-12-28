@@ -187,12 +187,24 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channelId = "audio_calls"
+            val channelId = "audio_calls_ringtone_v2"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val ringtoneUri = android.media.RingtoneManager.getDefaultUri(
+                    android.media.RingtoneManager.TYPE_RINGTONE
+                )
+                val audioAttributes = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
                 manager.createNotificationChannel(
                     android.app.NotificationChannel(
-                        channelId, "Audio calls", NotificationManager.IMPORTANCE_HIGH
-                    ).apply { description = "Incoming one-to-one audio calls" }
+                        channelId, "Incoming call ringtone", NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "Rings when someone calls you"
+                        setSound(ringtoneUri, audioAttributes)
+                        enableVibration(true)
+                        vibrationPattern = longArrayOf(0, 700, 400, 700)
+                    }
                 )
             }
             val notification = NotificationCompat.Builder(this, channelId)

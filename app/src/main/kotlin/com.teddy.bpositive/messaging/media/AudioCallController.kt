@@ -49,6 +49,7 @@ class AudioCallController(
     private val main = Handler(Looper.getMainLooper())
     private val signaling = AudioCallSignalingRepository(session, this)
     private val ringbackTone = CallRingbackTone()
+    private val incomingRingtone = IncomingCallRingtone(appContext)
     @Volatile private var snapshot = AudioCallSnapshot()
     @Volatile private var uiState = UiState()
     @Volatile private var callId: String? = null
@@ -145,6 +146,7 @@ class AudioCallController(
     fun acceptIncomingCall() {
         val id = callId ?: return
         if (snapshot.direction != AudioCallDirection.INCOMING || closed) return
+        incomingRingtone.stop()
         // Start preparing ICE + the peer connection while the accept RPC is in flight.
         // The user has explicitly accepted, so microphone initialization is now permitted.
         createMediaEngine {
@@ -164,6 +166,7 @@ class AudioCallController(
     }
 
     fun rejectIncomingCall() {
+        incomingRingtone.stop()
         val id = callId ?: return
         signaling.respond(id, "reject") { result ->
             result.onSuccess {
@@ -174,6 +177,7 @@ class AudioCallController(
 
     fun endCall() {
         ringbackTone.stop()
+        incomingRingtone.stop()
         val id = callId
         if (id != null) {
             val action = when {
@@ -222,6 +226,7 @@ class AudioCallController(
             ringDeadlineElapsedMs = SystemClock.elapsedRealtime() + remainingMs
             snapshot = AudioCallStateMachine.transition(snapshot, AudioCallEvent.IncomingReceived)
             publish(snapshot = snapshot, visible = true, message = "Incoming audio call")
+            incomingRingtone.start()
             scheduleRingTimeout(remainingMs)
             // Fetch relay credentials while ringing; microphone capture remains gated by Accept.
             prefetchIceServers()
@@ -468,6 +473,7 @@ class AudioCallController(
 
     private fun finishRemote(event: AudioCallEvent, message: String) {
         ringbackTone.stop()
+        incomingRingtone.stop()
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
         publish(snapshot = AudioCallStateMachine.transition(snapshot, event), visible = false, message = message)
@@ -479,6 +485,7 @@ class AudioCallController(
 
     private fun fail(message: String) {
         ringbackTone.stop()
+        incomingRingtone.stop()
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
         callId?.let { signaling.respond(it, "fail") }
@@ -529,6 +536,7 @@ class AudioCallController(
         }
         closed = true
         ringbackTone.stop()
+        incomingRingtone.stop()
         main.removeCallbacks(callTicker)
         main.removeCallbacks(ringTimeout)
         runCatching { releaseMedia() }
