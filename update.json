@@ -1,17 +1,9 @@
 {
   "enabled": true,
-  "latestVersionName": "1.0.3",
-  "latestVersionCode": 4,
+  "latestVersionName": "1.0.5",
+  "latestVersionCode": 6,
   "minimumSupportedVersionCode": 1,
-  "downloadUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.3/TeddyWebAppCloudBuild-release.apk",
-  "sha256": "ad900185c17b0fd3d80e0659b0a9031f904f59d7db374b740d66a0c7a76201db",
-  "releaseNotes": "Teddy-WebApp v1.0.3 improves chat push notification delivery reliability with persistent delivery acknowledgement queuing and retry, strict recipient validation, improved message delivery/read synchronization, and general messaging stability improvements.",
-  "nextRelease": {
-    "versionName": "1.0.4",
-    "versionCode": 5,
-    "releaseUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/tag/v1.0.4",
-    "downloadUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.4/TeddyWebAppCloudBuild-release.apk",
-    "sha256": null,
-    "releaseNotes": "Introduces one-to-one audio calling with call history and improves chat timeline rendering, shared message/call bubble layout, and messaging reliability."
-  }
+  "downloadUrl": "https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.5/TeddyWebAppCloudBuild-release.apk",
+  "sha256": "5e31e9887225e66ed440dc260d7d92896760999c77eca1190f033f0af08f4b44",
+  "releaseNotes": "Teddy 1.0.5\r\n\r\nWhat's New\r\n\r\n1. Improved Automatic Update System\r\n\r\n- Centralized update management with improved reliability.\r\n- Automatic update checks when the app starts.\r\n- Periodic background update checks every 12 hours.\r\n- Update notifications when a new version is available.\r\n\r\n2. Enhanced Update Security\r\n\r\n- SHA-256 verification for downloaded APK files.\r\n- Package identity and version validation.\r\n- App signing certificate verification before installation.\r\n- Secure installation through Android's PackageInstaller.\r\n\r\n3. Improved Update Experience\r\n\r\n- Better update download progress information.\r\n- Improved update dialog with scrollable release notes.\r\n- Pause option during downloads.\r\n- Better handling of installation permissions and installation status.\r\n- Support for mandatory and optional updates.\r\n\r\n4. Release Infrastructure\r\n\r\n- Automated \"update.json\" publishing after a GitHub Release is published.\r\n- Automatic extraction of version information from the released APK.\r\n- Automatic SHA-256 generation and download URL publishing.\r\n\r\nVersion Information\r\n\r\n- Version Name: \"1.0.5\"\r\n- Version Code: \"6\""
 }
