@@ -252,7 +252,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val LIFECYCLE_LOG_TAG = "TeddyLifecycle"
-        private const val KEY_LAST_ORIENTATION = "teddy_last_saved_orientation"\n        private const val AUTH_CALLBACK_SCHEME = "com.teddy.bpositive"\n        private const val AUTH_CALLBACK_HOST = "auth-callback"
+        private const val KEY_LAST_ORIENTATION = "teddy_last_saved_orientation"
+        private const val AUTH_CALLBACK_SCHEME = "com.teddy.bpositive"
+        private const val AUTH_CALLBACK_HOST = "auth-callback"
         const val EXTRA_NOTIFICATION_TYPE = "teddy_notification_type"
         const val EXTRA_CONVERSATION_ID = "teddy_conversation_id"
         const val EXTRA_MESSAGE_ID = "teddy_message_id"
