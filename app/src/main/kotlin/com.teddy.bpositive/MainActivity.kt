@@ -1,6 +1,8 @@
 package com.teddy.bpositive
 
 import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -12,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import com.teddy.bpositive.app.TeddyNotesApp
 import com.teddy.bpositive.data.FcmTokenManager
+import com.teddy.bpositive.data.SupabaseAuth
 
 data class ChatNotificationRoute(
     val conversationId: String,
@@ -81,6 +84,47 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Opens the app from a Supabase email-confirmation redirect and validates the returned token. */
+    private fun handleAuthCallbackIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        if (uri.scheme != AUTH_CALLBACK_SCHEME || uri.host != AUTH_CALLBACK_HOST) return
+
+        // Supabase's implicit-flow tokens and error details are returned in the URL fragment.
+        val fragmentParams = Uri.parse("https://callback.invalid/?\u0024{uri.encodedFragment.orEmpty()}")
+        fun parameter(name: String): String? =
+            fragmentParams.getQueryParameter(name) ?: uri.getQueryParameter(name)
+
+        val errorDescription = parameter("error_description") ?: parameter("error")
+        if (!errorDescription.isNullOrBlank()) {
+            Toast.makeText(this, errorDescription, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val accessToken = parameter("access_token")
+        val refreshToken = parameter("refresh_token")
+        val callbackType = parameter("type")
+        if (callbackType != null && callbackType !in setOf("signup", "email")) {
+            Toast.makeText(this, "This link is not an email confirmation link.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (accessToken.isNullOrBlank() || refreshToken.isNullOrBlank()) {
+            val message = if (!parameter("code").isNullOrBlank()) {
+                "The confirmation link returned an unsupported PKCE response. Please contact support."
+            } else {
+                "The confirmation link did not contain a valid verification session. Please request a new email."
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        // Do not store or trust tokens supplied by an external URL. Ask Supabase Auth
+        // to validate the access token and confirm the email before reporting success.
+        SupabaseAuth.verifyEmailCallback(accessToken) { result ->
+            Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** Android 14+ may need the user to allow full-screen call alerts; ask once. */
     private fun requestFullScreenCallPermission() {
         if (android.os.Build.VERSION.SDK_INT < 34) return
@@ -102,6 +146,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         logLifecycle("onNewIntent", "action=${intent.action} flags=${intent.flags}")
         handleCallIntent(intent)
+        handleAuthCallbackIntent(intent)
         setIntent(intent)
         pendingChatNotification = parseChatNotification(intent)
         pendingAudioCallNotification = parseAudioCallNotification(intent)
@@ -143,6 +188,7 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         pendingChatNotification = parseChatNotification(intent)
         pendingAudioCallNotification = parseAudioCallNotification(intent)
+        handleAuthCallbackIntent(intent)
         com.teddy.bpositive.data.NavigationColdStart.onActivityCreated(savedInstanceState != null)
         FcmTokenManager.initialize(this)
         val openedFromAudioCall = parseAudioCallNotification(intent) != null
@@ -206,7 +252,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val LIFECYCLE_LOG_TAG = "TeddyLifecycle"
-        private const val KEY_LAST_ORIENTATION = "teddy_last_saved_orientation"
+        private const val KEY_LAST_ORIENTATION = "teddy_last_saved_orientation"\n        private const val AUTH_CALLBACK_SCHEME = "com.teddy.bpositive"\n        private const val AUTH_CALLBACK_HOST = "auth-callback"
         const val EXTRA_NOTIFICATION_TYPE = "teddy_notification_type"
         const val EXTRA_CONVERSATION_ID = "teddy_conversation_id"
         const val EXTRA_MESSAGE_ID = "teddy_message_id"
