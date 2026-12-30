@@ -48,6 +48,50 @@ object SupabaseAuth {
         )
     }
 
+    /**
+     * Validates the access token returned after Supabase redirects from an email
+     * confirmation link. The token is checked against Auth before success is shown.
+     */
+    fun verifyEmailCallback(
+        accessToken: String,
+        onResult: (AuthResult) -> Unit
+    ) {
+        Thread {
+            val request = Request.Builder()
+                .url("\u0024{SupabaseConfig.BASE_URL}/auth/v1/user")
+                .addHeader("apikey", SupabaseConfig.API_KEY)
+                .addHeader("Authorization", "Bearer \u0024accessToken")
+                .get()
+                .build()
+
+            val result = try {
+                client.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    val user = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
+                    if (response.isSuccessful) {
+                        val confirmedAt = user.optString("email_confirmed_at")
+                            .ifBlank { user.optString("confirmed_at") }
+                        if (confirmedAt.isNotBlank() && confirmedAt != "null") {
+                            AuthResult(
+                                success = true,
+                                message = "Email verified successfully. Please sign in.",
+                                userId = user.optStringOrNull("id"),
+                                email = user.optStringOrNull("email")
+                            )
+                        } else {
+                            AuthResult(false, "The email address is not confirmed yet.")
+                        }
+                    } else {
+                        AuthResult(false, extractErrorMessage(body, response.code))
+                    }
+                }
+            } catch (e: Exception) {
+                AuthResult(false, "Could not verify the email confirmation: \u0024{e.message ?: "Network error"}")
+            }
+            mainHandler.post { onResult(result) }
+        }.start()
+    }
+
     fun signIn(
         email: String,
         password: String,
