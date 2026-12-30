@@ -1,5 +1,6 @@
 package com.teddy.bpositive.data
 
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import okhttp3.MediaType.Companion.toMediaType
@@ -15,6 +16,8 @@ import org.json.JSONObject
  * or change the app UI; session persistence will be added separately.
  */
 object SupabaseAuth {
+
+    const val EMAIL_VERIFICATION_REDIRECT_URL = "com.teddy.bpositive://auth-callback"
 
     private val client = OkHttpClient()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -39,7 +42,7 @@ object SupabaseAuth {
             .put("password", password)
 
         executeAuthRequest(
-            path = "/auth/v1/signup",
+            path = "/auth/v1/signup?redirect_to=${Uri.encode(EMAIL_VERIFICATION_REDIRECT_URL)}",
             payload = payload,
             onResult = onResult
         )
