@@ -138,6 +138,8 @@ class AudioCallSignalingRepository(
         stopped = false
         socket?.close(1000, "Replacing audio call subscription")
         connect()
+        // Don't wait for the socket to join before showing a call that is already ringing.
+        fetchIncomingCalls(userId)
     }
 
     fun unsubscribe() {
@@ -452,7 +454,8 @@ class AudioCallSignalingRepository(
 
     override fun close() {
         unsubscribe()
-        client.connectionPool.evictAll()
+        // Closing TLS connections is network I/O; on the main thread it crashes the app.
+        Thread { client.connectionPool.evictAll() }.start()
     }
 
     companion object {

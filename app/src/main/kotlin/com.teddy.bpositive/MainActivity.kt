@@ -68,6 +68,10 @@ class MainActivity : ComponentActivity() {
     private fun handleCallIntent(intent: Intent?) {
         val route = parseAudioCallNotification(intent) ?: return
         com.teddy.bpositive.messaging.notification.IncomingCallNotifier.cancel(this, route.callId)
+        // Start loading the call right away instead of waiting for the app UI to restore the session.
+        com.teddy.bpositive.data.SupabaseSessionManager.load(applicationContext)?.let {
+            com.teddy.bpositive.messaging.call.CallManager.bind(applicationContext, it)
+        }
         com.teddy.bpositive.messaging.call.CallManager.showInterface()
         if (intent?.getBooleanExtra(
                 com.teddy.bpositive.messaging.notification.IncomingCallNotifier.EXTRA_ANSWER, false
