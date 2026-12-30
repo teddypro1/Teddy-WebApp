@@ -195,6 +195,14 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
+        // Optional push announcing a release; the manifest stays the source of truth.
+        if (message.data["type"] == "app_update") {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                com.teddy.bpositive.app.updates.UpdateManager.backgroundCheck(applicationContext)
+            }
+            return
+        }
+
         // Silent sync push: the same account read this conversation on another device.
         if (message.data["type"] == "chat_read") {
             handleChatRead(

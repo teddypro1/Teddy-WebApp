@@ -58,7 +58,6 @@ import com.teddy.bpositive.data.SupabaseProfilesApi
 import com.teddy.bpositive.data.SupabaseRealtimeSubscription
 import com.teddy.bpositive.data.SupabaseSessionManager
 import com.teddy.bpositive.data.TopicRepository
-import com.teddy.bpositive.data.UpdateRepository
 import com.teddy.bpositive.data.UserSearchApi
 import com.teddy.bpositive.model.Note
 import com.teddy.bpositive.model.UpdateMetadata
@@ -77,7 +76,6 @@ import com.teddy.bpositive.ui.components.WorkspaceTopBar
 import com.teddy.bpositive.ui.dialogs.DeleteConfirmationDialog
 import com.teddy.bpositive.ui.dialogs.PermanentDeleteConfirmationDialog
 import com.teddy.bpositive.ui.profile.ProfileDialogs
-import com.teddy.bpositive.app.updates.AppUpdateActions
 import com.teddy.bpositive.app.messaging.MessagingNavigationEffects
 import com.teddy.bpositive.ui.dialogs.UpdatePromptDialog
 import com.teddy.bpositive.ui.screens.AdminPanelScreen
@@ -184,68 +182,33 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var inboxStatus by remember { mutableStateOf("") }
     var topicPreferences by remember { mutableStateOf(TopicRepository.Preferences(false, false, false)) }
     var topicStatus by remember { mutableStateOf("") }
-    var updateMetadata by remember { mutableStateOf<UpdateMetadata?>(null) }
-    var updateStatus by remember { mutableStateOf("Not checked yet") }
-    var isCheckingUpdate by remember { mutableStateOf(false) }
-    var installedVersionName by remember { mutableStateOf("Unknown") }
-    var installedVersionCode by remember { mutableStateOf(0L) }
-    var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
-    var isMandatoryUpdate by rememberSaveable { mutableStateOf(false) }
-    var isDownloadingUpdate by remember { mutableStateOf(false) }
-    var updateDownloadProgress by remember { mutableStateOf(0f) }
-    var updateDownloadBytes by remember { mutableStateOf(0L) }
-    var updateTotalBytes by remember { mutableStateOf(0L) }
-    var updateDownloadMessage by remember { mutableStateOf("") }
-    var verifiedUpdateApk by remember { mutableStateOf<File?>(null) }
+    // The update flow lives in UpdateManager; this screen only reads its state.
+    com.teddy.bpositive.app.updates.UpdateManager.init(context)
+    val update = com.teddy.bpositive.app.updates.UpdateManager.state
+    val updateMetadata = update.metadata
+    val updateStatus = update.status
+    val isCheckingUpdate = update.checking
+    val installedVersionName = update.installedName
+    val installedVersionCode = update.installedCode
+    val showUpdateDialog = update.dialogVisible
+    val isMandatoryUpdate = update.mandatory
+    val isDownloadingUpdate = update.downloading
+    val updateDownloadProgress = update.progress
+    val updateDownloadBytes = update.downloaded
+    val updateTotalBytes = update.total
+    val updateDownloadMessage = update.message
+    val verifiedUpdateApk = update.apk
 
     fun checkForAppUpdates(manualCheck: Boolean = false) {
-        AppUpdateActions.checkForAppUpdates(
-            context = context,
-            manualCheck = manualCheck,
-            onCheckingChanged = { isCheckingUpdate = it },
-            onInstalledVersionChanged = { name, code ->
-                installedVersionName = name
-                installedVersionCode = code
-            },
-            onMetadataChanged = { updateMetadata = it },
-            onStatusChanged = { updateStatus = it },
-            onMandatoryChanged = { isMandatoryUpdate = it },
-            onDialogVisibilityChanged = { showUpdateDialog = it }
-        )
+        com.teddy.bpositive.app.updates.UpdateManager.check(context, manualCheck)
     }
 
     fun dismissOptionalUpdateForToday() {
-        AppUpdateActions.dismissOptionalUpdateForToday(context, updateMetadata) {
-            showUpdateDialog = false
-        }
-    }
-
-    fun installVerifiedUpdate(file: File) {
-        AppUpdateActions.installVerifiedUpdate(
-            context = context,
-            file = file,
-            mandatory = isMandatoryUpdate,
-            onVerifiedApkCleared = { verifiedUpdateApk = null },
-            onMessageChanged = { updateDownloadMessage = it },
-            onDismissOptionalUpdate = { dismissOptionalUpdateForToday() }
-        )
+        com.teddy.bpositive.app.updates.UpdateManager.later(context)
     }
 
     fun openUpdateDownload() {
-        AppUpdateActions.openUpdateDownload(
-            context = context,
-            metadata = updateMetadata,
-            cachedApk = verifiedUpdateApk,
-            isDownloading = isDownloadingUpdate,
-            mandatory = isMandatoryUpdate,
-            onDownloadingChanged = { isDownloadingUpdate = it },
-            onProgressChanged = { updateDownloadProgress = it },
-            onBytesChanged = { updateDownloadBytes = it },
-            onTotalBytesChanged = { updateTotalBytes = it },
-            onMessageChanged = { updateDownloadMessage = it },
-            onVerifiedApkChanged = { verifiedUpdateApk = it },
-            onInstallVerifiedApk = { installVerifiedUpdate(it) }
-        )
+        com.teddy.bpositive.app.updates.UpdateManager.proceed(context)
     }
 
     val isAuthenticated = activeSession != null

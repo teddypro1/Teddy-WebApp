@@ -1,9 +1,13 @@
 package com.teddy.bpositive.ui.dialogs
 
+import com.teddy.bpositive.app.updates.UpdateManager
 import com.teddy.bpositive.model.UpdateMetadata
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -32,17 +36,19 @@ fun UpdatePromptDialog(
         onDismissRequest = { if (!mandatory && !isDownloading) onLater() },
         properties = androidx.compose.ui.window.DialogProperties(
             dismissOnBackPress = !mandatory && !isDownloading,
-            dismissOnClickOutside = !mandatory && !isDownloading
+            dismissOnClickOutside = false
         ),
         title = {
             Text(if (mandatory) "Required update" else "Update available")
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Version ${metadata.latestVersionName} is ready to install.")
-                if (metadata.releaseNotes.isNotBlank()) {
-                    Text(metadata.releaseNotes, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            // Scrolls so long release notes never push the buttons off small screens.
+            Column(
+                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Version ${metadata.latestVersionName}")
+                // Status comes first so it is visible without scrolling.
                 if (mandatory) {
                     Text(
                         "This version is no longer supported. Update the app to continue.",
@@ -50,23 +56,22 @@ fun UpdatePromptDialog(
                     )
                 }
                 if (isDownloading) {
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                    val sizeText = if (totalBytes > 0L) {
-                        "${formatUpdateBytes(downloadedBytes)} / ${formatUpdateBytes(totalBytes)}"
+                    if (totalBytes > 0L) {
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        Text(
+                            "${(progress * 100).toInt()}% · ${formatUpdateBytes(downloadedBytes)} / " +
+                                formatUpdateBytes(totalBytes),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     } else {
-                        "${formatUpdateBytes(downloadedBytes)} downloaded"
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
-                    Text(sizeText, style = MaterialTheme.typography.bodySmall)
                 }
                 if (downloadMessage.isNotBlank()) {
                     Text(downloadMessage, style = MaterialTheme.typography.bodySmall)
                 }
-                if (isVerified) {
-                    Text(
-                        "SHA-256 verification successful.",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                if (metadata.releaseNotes.isNotBlank()) {
+                    Text(metadata.releaseNotes, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
@@ -85,11 +90,13 @@ fun UpdatePromptDialog(
                 )
             }
         },
-        dismissButton = if (mandatory || isDownloading) null else {
-            {
-                TextButton(onClick = onLater) {
-                    Text("Later")
-                }
+        dismissButton = when {
+            isDownloading -> {
+                { TextButton(onClick = { UpdateManager.cancelDownload() }) { Text("Pause") } }
+            }
+            mandatory -> null
+            else -> {
+                { TextButton(onClick = onLater) { Text("Later") } }
             }
         }
     )

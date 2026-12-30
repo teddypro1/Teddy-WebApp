@@ -191,6 +191,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         logLifecycle("onResume")
+        com.teddy.bpositive.app.updates.UpdateManager.onResume(this)
     }
 
     override fun onPause() {
