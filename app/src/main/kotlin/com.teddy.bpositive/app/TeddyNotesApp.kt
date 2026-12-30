@@ -797,7 +797,8 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     }
 
     val restoredNavigation = remember(userId) {
-        com.teddy.bpositive.data.AppNavigationStateStore.load(context, userId)
+        // A fresh launch always starts at Home; the last screen is no longer read from disk.
+        com.teddy.bpositive.data.AppNavigationStateStore.Snapshot()
     }
     var showTrash by rememberSaveable(userId) { mutableStateOf(restoredNavigation.showTrash) }
     var showConflicts by rememberSaveable(userId) { mutableStateOf(restoredNavigation.showConflicts) }
@@ -963,6 +964,25 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var openedNoteId by rememberSaveable(userId) { mutableStateOf(restoredNavigation.openedNoteId) }
     var draftNoteId by rememberSaveable(userId) { mutableStateOf<Long?>(null) }
     var showNotesFeature by rememberSaveable(userId) { mutableStateOf(restoredNavigation.showNotesFeature) }
+    // Android restores saved screen state after killing a background process; go Home instead.
+    // Unsaved editor text is left alone, and notification taps still open their own screen.
+    LaunchedEffect(userId) {
+        if (userId.isBlank() || !com.teddy.bpositive.data.NavigationColdStart.pending) return@LaunchedEffect
+        com.teddy.bpositive.data.NavigationColdStart.pending = false
+        if (pendingChatNotification != null || pendingAudioCallNotification != null) return@LaunchedEffect
+        selectedTab = "Home"
+        tabBackStack.clear()
+        showUserSearch = false
+        showChatScreen = false
+        activeConversationId = null
+        activeChatProfile = null
+        activeMessageId = null
+        showNotesFeature = false
+        openedNoteId = null
+        showVaultScreen = false
+        showTrash = false
+        showConflicts = false
+    }
     // Hoisted above the Notes/Reader route so list position and header collapse survive opening a note.
     val notesListState = rememberLazyListState()
     val notesHeaderCollapseProgress = remember { mutableFloatStateOf(0f) }
@@ -1558,33 +1578,6 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             notes.firstOrNull { it.id == note.id }?.let { syncNoteUpsert(it) }
         }
     }
-        // Persist only navigation metadata when Android backgrounds the task. This
-    // checkpoint survives process death even when the in-memory Compose tree does not.
-    // Never persist editor text, Vault state, or protected-note plaintext.
-    DisposableEffect(lifecycleOwner, userId) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                com.teddy.bpositive.data.AppNavigationStateStore.save(
-                    context = context,
-                    userId = userId,
-                    selectedTab = selectedTab,
-                    tabBackStack = tabBackStack.toList(),
-                    showUserSearch = showUserSearch,
-                    showChatScreen = showChatScreen,
-                    activeConversationId = activeConversationId,
-                    activeChatProfile = activeChatProfile,
-                    activeMessageId = activeMessageId,
-                    showNotesFeature = showNotesFeature,
-                    openedNoteId = openedNoteId,
-                    showTrash = showTrash,
-                    showConflicts = showConflicts
-                )
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
     val canHandleAppBack = openedNoteId != null || showChatScreen ||
             showUserSearch || showVaultScreen || showNotesFeature || tabBackStack.isNotEmpty()
 

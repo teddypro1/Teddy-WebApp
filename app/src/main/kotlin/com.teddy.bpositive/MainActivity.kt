@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         pendingChatNotification = parseChatNotification(intent)
         pendingAudioCallNotification = parseAudioCallNotification(intent)
+        com.teddy.bpositive.data.NavigationColdStart.onActivityCreated(savedInstanceState != null)
         FcmTokenManager.initialize(this)
         val openedFromAudioCall = parseAudioCallNotification(intent) != null
         if (savedInstanceState == null) {

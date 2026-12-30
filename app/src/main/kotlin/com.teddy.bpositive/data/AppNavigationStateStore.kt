@@ -5,6 +5,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.teddy.bpositive.data.UserSearchApi
 
+/** Tells the UI that this process was recreated, so restored screens should be dropped. */
+object NavigationColdStart {
+    private var launched = false
+    @Volatile var pending = false
+
+    fun onActivityCreated(hasSavedState: Boolean) {
+        // Rotation keeps the same process, so it keeps the current screen.
+        if (!launched && hasSavedState) pending = true
+        launched = true
+    }
+}
+
 /**
  * Small, account-scoped checkpoint for the last visible app route.
  *
