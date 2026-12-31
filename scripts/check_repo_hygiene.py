@@ -6,15 +6,21 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 
 PATTERNS = {
     "private-key PEM block": re.compile(r"-{5}BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-{5}"),
     "GitHub token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b"),
+    "Google OAuth client secret": re.compile(r"\bGOCSPX-[A-Za-z0-9_-]{20,}\b"),
+    "Supabase secret API key": re.compile(r"\bsb_secret_[A-Za-z0-9_-]{20,}\b"),
     "AWS access key ID": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     "Slack token": re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b"),
+    "Stripe secret key": re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}\b"),
+    "Telegram bot token": re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{35}\b"),
     "inline Supabase service-role JWT": re.compile(
         r"""SUPABASE_SERVICE_ROLE_KEY\s*[:=]\s*['"]eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}['"]"""
     ),
@@ -72,6 +78,15 @@ def main() -> int:
     for entry in required_ignores:
         if entry not in ignore_text:
             errors.append(f".gitignore is missing required entry: {entry}")
+
+    manifest_path = ROOT / "app" / "src" / "main" / "AndroidManifest.xml"
+    try:
+        manifest = ET.parse(manifest_path).getroot()
+        application = manifest.find("application")
+        if application is None or application.get(ANDROID_NS + "allowBackup") != "false":
+            errors.append("AndroidManifest.xml must explicitly disable app-data backups.")
+    except (OSError, ET.ParseError) as error:
+        errors.append(f"Could not validate AndroidManifest.xml backup policy: {error}")
 
     canonical_migrations = ROOT / "supabase" / "migrations"
     migrations = sorted(canonical_migrations.glob("*.sql")) if canonical_migrations.is_dir() else []
