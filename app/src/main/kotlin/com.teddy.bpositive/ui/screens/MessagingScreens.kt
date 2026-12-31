@@ -170,8 +170,15 @@ fun MessagingHomeScreen(
     val sharedConversationState by MessagingHomeRepository
         .conversationSummariesFlow(session.userId)
         .collectAsStateWithLifecycle()
+    var diskCachedConversations by remember(session.userId) {
+        mutableStateOf<List<MessagingHomeRepository.ConversationSummary>?>(null)
+    }
+    var hasCompletedCacheHydration by remember(session.userId) {
+        mutableStateOf(sharedConversationState != null)
+    }
+    val effectiveConversationState = sharedConversationState ?: diskCachedConversations
     // A chat that was only opened (no message or call yet) is not listed, as in WhatsApp.
-    val conversations = sharedConversationState.orEmpty()
+    val conversations = effectiveConversationState.orEmpty()
         .filter { !it.lastMessageBody.isNullOrBlank() || it.unreadCount > 0 }
         .let { cached ->
             if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
@@ -211,6 +218,7 @@ fun MessagingHomeScreen(
 
     androidx.compose.runtime.LaunchedEffect(sharedConversationState) {
         if (sharedConversationState != null) {
+            hasCompletedCacheHydration = true
             isLoadingConversations = false
             conversationStatus = ""
         }
@@ -227,7 +235,7 @@ fun MessagingHomeScreen(
 
     fun refreshConversations() {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
-            val cached = sharedConversationState
+            val cached = effectiveConversationState
             conversationStatus = if (cached.isNullOrEmpty()) {
                 "Offline. No saved conversations are available on this device."
             } else {
@@ -245,9 +253,16 @@ fun MessagingHomeScreen(
 
     androidx.compose.runtime.LaunchedEffect(session.userId) {
         MessagingHomeRepository.loadCachedConversationsAsync(context, session.userId) { cached ->
+            val currentMemorySnapshot = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
+            if (currentMemorySnapshot == null) diskCachedConversations = cached
+            hasCompletedCacheHydration = true
             if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
-                conversationStatus = if (cached.isNullOrEmpty()) "Offline. No saved conversations are available on this device."
-                    else "Offline — showing saved conversations."
+                val available = currentMemorySnapshot ?: cached
+                conversationStatus = if (available.isNullOrEmpty()) {
+                    "Offline. No saved conversations are available on this device."
+                } else {
+                    "Offline — showing saved conversations."
+                }
             }
             isLoadingConversations = false
         }
@@ -274,7 +289,7 @@ fun MessagingHomeScreen(
             query = conversationSearchQuery,
             onQueryChange = { conversationSearchQuery = it },
             conversations = conversations,
-            isLoading = isLoadingConversations,
+            isLoading = isLoadingConversations || !hasCompletedCacheHydration,
             currentUserId = session.userId,
             verifiedAdminUserId = verifiedAdminUserId,
             selectedFilter = selectedSearchFilter,
@@ -304,7 +319,7 @@ fun MessagingHomeScreen(
                 ConversationList(
                     modifier = Modifier.fillMaxSize(),
                     conversations = conversations,
-                    isLoading = isLoadingConversations,
+                    isLoading = isLoadingConversations || !hasCompletedCacheHydration,
                     status = conversationStatus,
                     currentUserId = session.userId,
                     verifiedAdminUserId = verifiedAdminUserId,
@@ -536,6 +551,9 @@ fun MessagingChatScreen(
     var hasCompletedInitialMessageLoad by remember(session.userId, conversationId) {
         mutableStateOf(false)
     }
+    var hasCompletedInitialCacheLoad by remember(session.userId, conversationId) {
+        mutableStateOf(initialMemoryMessages != null)
+    }
     var hasCompletedInitialCallHistoryLoad by remember(session.userId, conversationId) {
         mutableStateOf(false)
     }
@@ -741,15 +759,22 @@ fun MessagingChatScreen(
     }
 
     androidx.compose.runtime.LaunchedEffect(conversationId, targetMessageId) {
-        com.teddy.bpositive.data.MessagingRepository.loadCachedMessagesAsync(
-            context, session.userId, conversationId
-        ) { cached ->
-            if (messages.isEmpty() && cached != null) {
-                messages = cached
-                isLoading = false
+        if (initialMemoryMessages != null) {
+            hasCompletedInitialCacheLoad = true
+            refreshMessages()
+        } else {
+            com.teddy.bpositive.data.MessagingRepository.loadCachedMessagesAsync(
+                context, session.userId, conversationId
+            ) { cached ->
+                if (messages.isEmpty() && cached != null) {
+                    messages = cached
+                    isLoading = false
+                }
+                hasCompletedInitialCacheLoad = true
+                // Wait for encrypted SQLite hydration before allowing an empty-chat screen.
+                refreshMessages()
             }
         }
-        refreshMessages()
         if (!targetMessageId.isNullOrBlank()) {
             com.teddy.bpositive.data.MessagingRepository.loadMessageById(
                 context, session, conversationId, targetMessageId
@@ -1010,7 +1035,8 @@ fun MessagingChatScreen(
             // first available local/network rows immediately; wait only when the
             // timeline is empty and both initial sources are still unresolved.
             val isInitialLoadPending = timelineEntries.isEmpty() &&
-                (!hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad)
+                (!hasCompletedInitialCacheLoad || !hasCompletedInitialMessageLoad ||
+                    !hasCompletedInitialCallHistoryLoad)
             if (isInitialLoadPending) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()

@@ -258,7 +258,7 @@ object AdminRepository {
                     }
                 }
             } catch (error: Exception) {
-                CallResult(false, null, "Network error: ${error.message ?: "Unknown error"}")
+                CallResult(false, null, "Connection unavailable. Check your internet connection and try again.")
             }
             mainHandler.post { onResult(result) }
         }.start()

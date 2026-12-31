@@ -215,7 +215,7 @@ object SupabaseAuth {
                     }
                 }
             } catch (e: Exception) {
-                AuthResult(success = false, message = "Network error: ${e.message ?: "Unknown error"}")
+                AuthResult(success = false, message = "Connection unavailable. Check your internet connection and try again.")
             }
 
             mainHandler.post { onResult(result) }
@@ -269,7 +269,7 @@ object SupabaseAuth {
                     }
                 }
             } catch (e: Exception) {
-                AuthResult(success = false, message = "Network error: ${e.message ?: "Unknown error"}")
+                AuthResult(success = false, message = "Connection unavailable. Check your internet connection and try again.")
             }
 
             mainHandler.post { onResult(result) }

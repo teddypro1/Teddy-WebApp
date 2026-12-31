@@ -180,8 +180,8 @@ private fun PremiumSearchContent(
         status.startsWith("No users found", ignoreCase = true)
     val pane = when {
         !qualified -> SearchPane.Idle
-        visibleProfiles.isNotEmpty() -> SearchPane.Results
         pending -> SearchPane.Loading
+        visibleProfiles.isNotEmpty() -> SearchPane.Results
         !knownStatus -> SearchPane.Error
         else -> SearchPane.Empty
     }

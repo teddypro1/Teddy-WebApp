@@ -61,7 +61,7 @@ object ProfileCustomizationApi {
                     }
                 }
             } catch (error: Exception) {
-                Result(false, message = "Network error: ${error.message ?: "Unknown error"}")
+                Result(false, message = "Connection unavailable. Check your internet connection and try again.")
             }
             mainHandler.post { onResult(result) }
         }.start()
@@ -124,7 +124,7 @@ object ProfileCustomizationApi {
                     }
                 }
             } catch (error: Exception) {
-                Result(false, clean, "Network error: ${error.message ?: "Unknown error"}")
+                Result(false, clean, "Connection unavailable. Check your internet connection and try again.")
             }
             mainHandler.post { onResult(result) }
         }.start()

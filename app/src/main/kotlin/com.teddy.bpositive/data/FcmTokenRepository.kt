@@ -109,7 +109,7 @@ object FcmTokenRepository {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Supabase FCM registration network error", e)
-                false to "FCM token registration network error: ${e.message ?: "Unknown error"}"
+                false to "Connection unavailable. Check your internet connection and try again."
             }
 
             if (!registrationResult.first) {
@@ -156,7 +156,7 @@ object FcmTokenRepository {
                     }
                 }
             } catch (e: Exception) {
-                false to "Push test network error: ${e.message ?: "Unknown error"}"
+                false to "Connection unavailable. Check your internet connection and try again."
             }
             mainHandler.post { onResult?.invoke(result.first, result.second) }
         }.start()

@@ -444,7 +444,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                 profileUsername = result.data.username.orEmpty()
                 profileBio = result.data.bio
                 profileAvatarUrl = result.data.avatarUrl.orEmpty()
-            } else {
+            } else if (hasValidatedInternet(context)) {
                 Toast.makeText(context, "Could not load profile: " + result.message, Toast.LENGTH_LONG).show()
             }
         }
@@ -456,7 +456,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
             if (activeSession?.userId != session.userId) return@fetch
             if (result.success) {
                 profileCustomization = result.data
-            } else {
+            } else if (hasValidatedInternet(context)) {
                 Toast.makeText(context, "Could not load profile settings: ${result.message}", Toast.LENGTH_LONG).show()
             }
         }
@@ -466,6 +466,8 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         val session = activeSession ?: return@LaunchedEffect
         val userId = session.userId.orEmpty()
         if (userId.isBlank()) return@LaunchedEffect
+        // Offline launch is normal: preserve the durable queue and wait for validated connectivity.
+        if (!hasValidatedInternet(context)) return@LaunchedEffect
 
         // Only this account's namespaced local notes and queue may be synchronized.
         // Unscoped legacy notes are deliberately never imported into a newly signed-in account.
@@ -1754,8 +1756,9 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                     verifiedAdminUserId = verifiedAdminAccountId,
                     onSearch = { query ->
                         val session = activeSession ?: return@MessagingUserSearchScreen
+                        userSearchResults = emptyList()
                         isSearchingUsers = true
-                        userSearchStatus = "Searching Supabase profiles..."
+                        userSearchStatus = "Searching people..."
                         UserSearchApi.search(context, session, query) { result ->
                             if (activeSession?.userId != session.userId) return@search
                             isSearchingUsers = false

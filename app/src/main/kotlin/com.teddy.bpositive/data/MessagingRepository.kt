@@ -1358,7 +1358,7 @@ object MessagingRepository {
             val result = try {
                 operation(session)
             } catch (error: Exception) {
-                Result(false, message = "Network error: ${error.message ?: "Unknown error"}", retryable = true)
+                Result(false, message = "Connection unavailable. Check your internet connection and try again.", retryable = true)
             }
             val expired = result.message.contains("JWT expired", true) ||
                 result.message.contains("token is expired", true) ||

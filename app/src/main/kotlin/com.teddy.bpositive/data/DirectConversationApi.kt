@@ -61,7 +61,7 @@ object DirectConversationApi {
                         }
                     }
                 } catch (error: Exception) {
-                    Result(false, message = "Network error: ${error.message ?: "Unknown error"}")
+                    Result(false, message = "Connection unavailable. Check your internet connection and try again.")
                 }
 
                 val expired = result.message.contains("JWT expired", true) ||

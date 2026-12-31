@@ -159,7 +159,7 @@ object SupabaseProfilesApi {
                         }
                     }
                 } catch (e: Exception) {
-                    ApiResult<T>(false, message = "Network error: ${e.message ?: "Unknown error"}")
+                    ApiResult<T>(false, message = "Connection unavailable. Check your internet connection and try again.")
                 }
 
                 val tokenExpired = result.message.contains("JWT expired", true) ||
