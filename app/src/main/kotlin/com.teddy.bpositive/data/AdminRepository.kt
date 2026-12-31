@@ -1,8 +1,11 @@
 package com.teddy.bpositive.data
 
+import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -226,6 +229,135 @@ object AdminRepository {
             "PERMISSION_DENIED" -> "Firebase service account lacks permission for this project."
             "NETWORK_ERROR" -> "Network failure while contacting FCM."
             else -> "FCM could not accept this device message."
+        }
+    }
+
+
+    data class ScheduledNotificationRecord(
+        val id: String,
+        val title: String,
+        val body: String,
+        val audience: String,
+        val imageUrl: String?,
+        val scheduledAt: String,
+        val status: String,
+        val sentCount: Int,
+        val totalDevices: Int,
+        val failedCount: Int,
+        val lastError: String?
+    )
+
+    fun uploadNotificationImage(
+        context: Context,
+        session: SupabaseSessionManager.Session,
+        uri: Uri,
+        onResult: (Result<String>) -> Unit
+    ) {
+        Thread {
+            val result = try {
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Could not read selected image.")
+                if (bytes.isEmpty() || bytes.size > 1024 * 1024) {
+                    throw IllegalArgumentException("Image must be smaller than or equal to 1 MB.")
+                }
+                if (mime !in setOf("image/jpeg", "image/png", "image/bmp")) {
+                    throw IllegalArgumentException("Choose a JPEG, PNG or BMP image.")
+                }
+                val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+                    .addFormDataPart("file", "notification-image", bytes.toRequestBody(mime.toMediaType()))
+                    .build()
+                val request = Request.Builder()
+                    .url("${SupabaseConfig.BASE_URL}/functions/v1/scheduled-push-admin")
+                    .addHeader("apikey", SupabaseConfig.API_KEY)
+                    .addHeader("Authorization", "Bearer ${session.accessToken}")
+                    .post(body).build()
+                client.newCall(request).execute().use { response ->
+                    val json = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
+                    val imageUrl = json?.optString("image_url")?.takeIf { it.startsWith("https://") }
+                    if (response.isSuccessful && imageUrl != null) Result(true, imageUrl, "Image uploaded.")
+                    else Result(false, null, json?.optString("error")?.takeIf { it.isNotBlank() } ?: "Image upload failed.")
+                }
+            } catch (error: Exception) {
+                Result(false, null, error.message ?: "Image upload failed.")
+            }
+            mainHandler.post { onResult(result) }
+        }.start()
+    }
+
+    fun scheduleNotification(
+        session: SupabaseSessionManager.Session,
+        title: String,
+        body: String,
+        audience: String,
+        recipientEmails: List<String>,
+        scheduledAt: String,
+        imageUrl: String?,
+        onResult: (Result<String>) -> Unit
+    ) {
+        val payload = JSONObject()
+            .put("action", "schedule")
+            .put("title", title)
+            .put("body", body)
+            .put("audience", audience)
+            .put("scheduled_at", scheduledAt)
+        if (audience == "selected_users") payload.put("recipient_emails", JSONArray(recipientEmails))
+        if (!imageUrl.isNullOrBlank()) payload.put("image_url", imageUrl)
+        callScheduled(session, payload, onResult)
+    }
+
+    fun loadScheduledNotifications(
+        session: SupabaseSessionManager.Session,
+        onResult: (Result<List<ScheduledNotificationRecord>>) -> Unit
+    ) {
+        call(session, JSONObject().put("action", "list")) { response ->
+            if (!response.success || response.data == null) {
+                onResult(Result(false, null, response.message))
+                return@call
+            }
+            val rows = response.data.optJSONArray("notifications") ?: JSONArray()
+            val records = buildList {
+                for (index in 0 until rows.length()) {
+                    val row = rows.optJSONObject(index) ?: continue
+                    add(ScheduledNotificationRecord(
+                        id = row.optString("id"),
+                        title = row.optString("title"),
+                        body = row.optString("body"),
+                        audience = row.optString("audience"),
+                        imageUrl = row.optString("image_url").takeIf { it.startsWith("https://") && it != "null" },
+                        scheduledAt = row.optString("scheduled_at"),
+                        status = row.optString("status"),
+                        sentCount = row.optInt("sent_count"),
+                        totalDevices = row.optInt("total_devices"),
+                        failedCount = row.optInt("failed_count"),
+                        lastError = row.optString("last_error").takeIf { it.isNotBlank() && it != "null" }
+                    ))
+                }
+            }
+            onResult(Result(true, records, "Scheduled notifications loaded."))
+        }
+    }
+
+    fun cancelScheduledNotification(
+        session: SupabaseSessionManager.Session,
+        id: String,
+        onResult: (Result<Boolean>) -> Unit
+    ) {
+        call(session, JSONObject().put("action", "cancel").put("id", id)) { response ->
+            val cancelled = response.data?.optBoolean("cancelled", false) == true
+            onResult(Result(response.success && cancelled, cancelled, if (cancelled) "Scheduled notification cancelled." else response.message.ifBlank { "Only pending notifications can be cancelled." }))
+        }
+    }
+
+    private fun callScheduled(
+        session: SupabaseSessionManager.Session,
+        payload: JSONObject,
+        onResult: (Result<String>) -> Unit
+    ) {
+        call(session, payload) { response ->
+            val id = response.data?.optJSONObject("notification")?.optString("id")
+                ?.takeIf { it.isNotBlank() && it != "null" }
+            onResult(Result(response.success && id != null, id, if (response.success && id != null) "Notification scheduled successfully." else response.message))
         }
     }
 
