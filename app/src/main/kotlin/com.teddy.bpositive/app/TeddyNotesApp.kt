@@ -1949,6 +1949,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                                 if (result.success) {
                                     adminTitle = ""
                                     adminMessage = ""
+                                    adminNotificationImageUrl = null
                                     isLoadingAdminHistory = true
                                     AdminRepository.loadHistory(session) { historyResult ->
                                         if (activeSession?.userId != session.userId) return@loadHistory
