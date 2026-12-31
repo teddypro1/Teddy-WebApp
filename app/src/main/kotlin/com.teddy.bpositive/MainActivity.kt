@@ -88,7 +88,11 @@ class MainActivity : ComponentActivity() {
     private fun handleAuthCallbackIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
-        if (uri.scheme != AUTH_CALLBACK_SCHEME || uri.host != AUTH_CALLBACK_HOST) return
+        val isLegacyCallback = uri.scheme == AUTH_CALLBACK_SCHEME && uri.host == AUTH_CALLBACK_HOST
+        val isHttpsCallback = uri.scheme == "https" &&
+            uri.host == AUTH_CALLBACK_HOST_DOMAIN &&
+            uri.path == AUTH_CALLBACK_PATH
+        if (!isLegacyCallback && !isHttpsCallback) return
 
         // Supabase's implicit-flow tokens and error details are returned in the URL fragment.
         val fragmentParams = Uri.parse("https://callback.invalid/?\u0024{uri.encodedFragment.orEmpty()}")
@@ -255,6 +259,8 @@ class MainActivity : ComponentActivity() {
         private const val KEY_LAST_ORIENTATION = "teddy_last_saved_orientation"
         private const val AUTH_CALLBACK_SCHEME = "com.teddy.bpositive"
         private const val AUTH_CALLBACK_HOST = "auth-callback"
+        private const val AUTH_CALLBACK_HOST_DOMAIN = "teddy-website.pages.dev"
+        private const val AUTH_CALLBACK_PATH = "/auth-callback"
         const val EXTRA_NOTIFICATION_TYPE = "teddy_notification_type"
         const val EXTRA_CONVERSATION_ID = "teddy_conversation_id"
         const val EXTRA_MESSAGE_ID = "teddy_message_id"
