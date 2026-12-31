@@ -7,7 +7,8 @@
       "namespace": "android_app",
       "package_name": "com.teddy.bpositive",
       "sha256_cert_fingerprints": [
-        "78:AD:2D:DC:35:3C:BA:0A:0B:42:A1:13:F8:BA:F2:50:4D:CE:BE:95:43:6E:ED:90:76:72:C6:2F:E8:FB:60:D7"
+        "78:AD:2D:DC:35:3C:BA:0A:0B:42:A1:13:F8:BA:F2:50:4D:CE:BE:95:43:6E:ED:90:76:72:C6:2F:E8:FB:60:D7",
+        "C1:C0:B6:AF:F7:3A:CF:20:04:F6:55:98:A9:D1:34:41:A4:9B:0E:7E:66:6A:EB:51:71:40:F1:9A:C2:B5:BF:C3"
       ]
     }
   }
