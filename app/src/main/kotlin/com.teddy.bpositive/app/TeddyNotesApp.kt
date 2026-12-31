@@ -177,6 +177,10 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     var adminStatusMessage by remember { mutableStateOf("") }
     var adminHistory by remember { mutableStateOf<List<AdminRepository.NotificationRecord>>(emptyList()) }
     var adminDirectory by remember { mutableStateOf<List<AdminRepository.UserRecord>>(emptyList()) }
+    var scheduledAdminNotifications by remember { mutableStateOf<List<AdminRepository.ScheduledNotificationRecord>>(emptyList()) }
+    var isLoadingScheduledAdminNotifications by remember { mutableStateOf(false) }
+    var isUploadingAdminNotificationImage by remember { mutableStateOf(false) }
+    var adminNotificationImageUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var inboxItems by remember { mutableStateOf<List<InboxRepository.Item>>(emptyList()) }
     var isLoadingInbox by remember { mutableStateOf(false) }
     var inboxStatus by remember { mutableStateOf("") }
@@ -1978,6 +1982,72 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                                 adminDirectory = result.data.orEmpty()
                                 adminStatusMessage = "User directory refreshed."
                             } else adminStatusMessage = result.message
+                        }
+                    },
+                    scheduledNotifications = scheduledAdminNotifications,
+                    isLoadingScheduledNotifications = isLoadingScheduledAdminNotifications,
+                    isUploadingNotificationImage = isUploadingAdminNotificationImage,
+                    notificationImageUrl = adminNotificationImageUrl,
+                    onPickNotificationImage = {
+                        adminNotificationImagePicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onRemoveNotificationImage = { adminNotificationImageUrl = null },
+                    onSchedule = { title, body, audience, emails, dateTime, imageUrl ->
+                        val session = activeSession ?: return@AdminPanelScreen
+                        val instant = runCatching {
+                            java.time.LocalDateTime.parse(
+                                dateTime,
+                                java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                            ).atZone(java.time.ZoneId.of("Asia/Dhaka")).toInstant().toString()
+                        }.getOrNull()
+                        if (instant == null) {
+                            adminStatusMessage = "Use date/time format YYYY-MM-DD HH:mm (Bangladesh time)."
+                        } else {
+                            isSendingAdminNotification = true
+                            adminStatusMessage = "Scheduling notification..."
+                            AdminRepository.scheduleNotification(
+                                session, title, body, audience, emails, instant, imageUrl
+                            ) { result ->
+                                if (activeSession?.userId != session.userId) return@scheduleNotification
+                                isSendingAdminNotification = false
+                                adminStatusMessage = result.message
+                                if (result.success) {
+                                    adminTitle = ""
+                                    adminMessage = ""
+                                    adminNotificationImageUrl = null
+                                    isLoadingScheduledAdminNotifications = true
+                                    AdminRepository.loadScheduledNotifications(session) { loaded ->
+                                        if (activeSession?.userId != session.userId) return@loadScheduledNotifications
+                                        isLoadingScheduledAdminNotifications = false
+                                        if (loaded.success) scheduledAdminNotifications = loaded.data.orEmpty()
+                                    }
+                                }
+                                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    onRefreshScheduled = {
+                        val session = activeSession ?: return@AdminPanelScreen
+                        isLoadingScheduledAdminNotifications = true
+                        AdminRepository.loadScheduledNotifications(session) { result ->
+                            if (activeSession?.userId != session.userId) return@loadScheduledNotifications
+                            isLoadingScheduledAdminNotifications = false
+                            if (result.success) scheduledAdminNotifications = result.data.orEmpty()
+                            else adminStatusMessage = result.message
+                        }
+                    },
+                    onCancelScheduled = { id ->
+                        val session = activeSession ?: return@AdminPanelScreen
+                        AdminRepository.cancelScheduledNotification(session, id) { result ->
+                            if (activeSession?.userId != session.userId) return@cancelScheduledNotification
+                            adminStatusMessage = result.message
+                            AdminRepository.loadScheduledNotifications(session) { loaded ->
+                                if (activeSession?.userId == session.userId && loaded.success) {
+                                    scheduledAdminNotifications = loaded.data.orEmpty()
+                                }
+                            }
                         }
                     }
                 )
