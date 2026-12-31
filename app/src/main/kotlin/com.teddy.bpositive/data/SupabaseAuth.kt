@@ -139,6 +139,27 @@ object SupabaseAuth {
         }.start()
     }
 
+    /**
+     * Exchanges a Google-issued ID token for a Supabase Auth session.
+     * The nonce is generated per sign-in and bound to the Credential Manager request.
+     */
+    fun signInWithGoogleIdToken(
+        idToken: String,
+        nonce: String,
+        onResult: (AuthResult) -> Unit
+    ) {
+        val payload = JSONObject()
+            .put("provider", "google")
+            .put("id_token", idToken)
+            .put("nonce", nonce)
+
+        executeAuthRequest(
+            path = "/auth/v1/token?grant_type=id_token",
+            payload = payload,
+            onResult = onResult
+        )
+    }
+
     fun signIn(
         email: String,
         password: String,
