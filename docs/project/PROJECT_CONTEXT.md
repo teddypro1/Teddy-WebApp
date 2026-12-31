@@ -3434,3 +3434,10 @@ After the user says the Release has been published:
 - Verification performed: queue table exists; bucket exists with the expected public-read and MIME/size restrictions; cron job is active and running every 30 seconds; pg_net responses show HTTP 200 with success=true and claimed=0 while the queue is empty; invalid scheduler secret is rejected; Supabase critical issue scan returned no critical findings.
 - The first Cloud Debug compilation exposed two source issues in the new Android UI path (a generic upload-result type inference and an escaped newline in Compose state declarations); both were corrected. The subsequent Debug build is the authoritative verification for the corrected source.
 - Caveats: no real recipient broadcast was sent during verification. Admin-authenticated upload/schedule/cancel flows and an end-to-end image push still require device testing. A new Android Debug APK is required before the Admin Panel controls and foreground image renderer are available on a device. Do not run or publish a Release workflow without separate explicit approval.
+
+### Verification addendum — 2026-12-31
+
+- Scheduler health test: inserted one temporary due queue item targeting a deliberately nonexistent email. The 30-second cron worker claimed it, the Edge Function marked it failed with “One or more selected recipient accounts no longer exist”, and the temporary row was deleted. No real user or FCM device was targeted.
+- Unauthenticated schedule-creation probe returned HTTP 401 with “Missing user session”; no queue row was created.
+- The corrected Android source passed messaging unit tests and assembled a signed Cloud Debug APK in GitHub Actions run 53005984680 (conclusion: success). Artifact: teddy-webapp-debug-e2670c44b72b40885d5a0115c716a37f652616ed (37,798,975 bytes; expires 2027-01-07).
+- This confirms compilation and packaging only. An administrator must still install the Debug APK and test authenticated image upload, schedule creation/cancellation, a real scheduled delivery to a controlled test account, and foreground/background image rendering before production Release approval.
