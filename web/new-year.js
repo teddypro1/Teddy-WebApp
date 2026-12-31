@@ -11,10 +11,10 @@
     if (!response.ok) return;
     const windowInfo = await response.json();
     const expiresAt = Date.parse(windowInfo.expires_at || "");
-    const publishedAt = Date.parse(windowInfo.published_at || "");
+    const startsAt = Date.parse(windowInfo.starts_at || "");
     const now = Date.now();
-    if (!Number.isFinite(expiresAt) || !Number.isFinite(publishedAt) ||
-        now < publishedAt || now >= expiresAt) return;
+    if (!Number.isFinite(expiresAt) || !Number.isFinite(startsAt) ||
+        now < startsAt || now >= expiresAt) return;
 
     document.body.classList.add("new-year-active");
     window.setTimeout(() => document.body.classList.remove("new-year-active"), expiresAt - now);
