@@ -49,7 +49,7 @@ object ConversationMessagePreloader {
     fun setActiveConversation(userId: String?, conversationId: String?) {
         activeConversationKey = if (userId.isNullOrBlank() || conversationId.isNullOrBlank()) {
             null
-        } else "$" + "{userId}|$" + "{conversationId}"
+        } else userId + "|" + conversationId
     }
 
     fun hasActiveConversation(): Boolean = activeConversationKey != null
@@ -77,7 +77,7 @@ object ConversationMessagePreloader {
         conversations.forEach { conversation ->
             val lastMessageAt = conversation.lastMessageAt
             if (conversation.conversationId.isBlank() || lastMessageAt.isNullOrBlank()) return@forEach
-            val key = "$" + "{userId}|$" + "{conversation.conversationId}"
+            val key = userId + "|" + conversation.conversationId
             if (synced[key] == lastMessageAt) return@forEach
             val previousAttempt = lastAttemptAt[key]
             if (previousAttempt != null && now - previousAttempt < RETRY_WINDOW_MS) return@forEach
