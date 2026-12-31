@@ -31,7 +31,7 @@ fun AdminPanelScreen(
     statusMessage: String,
     onTitleChange: (String) -> Unit,
     onMessageChange: (String) -> Unit,
-    onSend: (String, List<String>) -> Unit,
+    onSend: (String, List<String>, String?) -> Unit,
     onSendTopic: (String) -> Unit,
     onRefresh: () -> Unit,
     onRefreshDirectory: () -> Unit,
@@ -170,6 +170,32 @@ fun AdminPanelScreen(
                     maxLines = 5,
                     supportingText = { Text("${message.length}/500 characters") }
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onPickNotificationImage,
+                        enabled = !isUploadingNotificationImage,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (isUploadingNotificationImage) CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp), strokeWidth = 2.dp
+                        ) else Text("Add notification image")
+                    }
+                    if (!notificationImageUrl.isNullOrBlank()) {
+                        TextButton(onClick = onRemoveNotificationImage) { Text("Remove") }
+                    }
+                }
+                if (!notificationImageUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = notificationImageUrl,
+                        contentDescription = "Notification image preview",
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                }
                 Text("Choose recipients", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -258,7 +284,7 @@ fun AdminPanelScreen(
                     color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Button(
                     onClick = { showBroadcastConfirmation.value = true },
-                    enabled = !isLoading && !isSending && title.isNotBlank() && message.isNotBlank() &&
+                    enabled = !isLoading && !isSending && !isUploadingNotificationImage && title.isNotBlank() && message.isNotBlank() &&
                         (audience.value == "all_users" || selectedRecipientEmails.isNotEmpty()),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -372,7 +398,7 @@ fun AdminPanelScreen(
                 confirmButton = {
                     TextButton(onClick = {
                         showBroadcastConfirmation.value = false
-                        onSend(audience.value, selectedRecipientEmails)
+                        onSend(audience.value, selectedRecipientEmails, notificationImageUrl)
                     }) { Text(if (audience.value == "all_users") "Send to all" else "Send to selected") }
                 },
                 dismissButton = {
