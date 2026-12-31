@@ -2,6 +2,7 @@ package com.teddy.bpositive.data
 
 import android.app.PendingIntent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.content.Intent
@@ -266,7 +267,9 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 messageId = if (isChatMessage) messageId else null,
                 expectedUserId = session?.userId,
                 timestampMs = message.data["created_at_ms"]?.toLongOrNull()
-                    ?: System.currentTimeMillis()
+                    ?: System.currentTimeMillis(),
+                imageUrl = message.data["image_url"]?.takeIf { it.isNotBlank() }
+                    ?: message.notification?.imageUrl?.toString()
             )
         }
 
@@ -281,6 +284,21 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             )
         }
     }
+
+
+    /** Download small public notification artwork with strict size and timeout limits. */
+    private fun downloadNotificationImage(imageUrl: String): Bitmap? = runCatching {
+        val uri = Uri.parse(imageUrl)
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) return@runCatching null
+        val connection = java.net.URL(imageUrl).openConnection()
+        connection.connectTimeout = 4_000
+        connection.readTimeout = 4_000
+        connection.getInputStream().use { input ->
+            val bytes = input.readNBytes(1_048_577)
+            if (bytes.isEmpty() || bytes.size > 1_048_576) return@runCatching null
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
+    }.onFailure { Log.w(TAG, "Could not load notification image.", it) }.getOrNull()
 
     private fun handleChatRead(conversationId: String, recipientId: String, readUpToMs: Long?) {
         if (conversationId.isBlank() || recipientId.isBlank()) return
@@ -360,7 +378,8 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         conversationId: String?,
         messageId: String?,
         expectedUserId: String?,
-        timestampMs: Long = System.currentTimeMillis()
+        timestampMs: Long = System.currentTimeMillis(),
+        imageUrl: String? = null
     ) {
         FcmTokenManager.createNotificationChannel(this)
         val isChatNotification = !conversationId.isNullOrBlank() && !messageId.isNullOrBlank()
@@ -421,6 +440,15 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 "android.resource://$packageName/${R.raw.water_drop}"
             )
             builder.setSound(chatSoundUri)
+        }
+
+        val imageBitmap = imageUrl?.let(::downloadNotificationImage)
+        if (imageBitmap != null && !isChatNotification) {
+            builder.setStyle(
+                NotificationCompat.BigPictureStyle()
+                    .bigPicture(imageBitmap)
+                    .bigLargeIcon(null as Bitmap?)
+            )
         }
 
         if (isChatNotification) {
