@@ -147,7 +147,7 @@ Deno.serve(async (req: Request) => {
     });
     const oauthData = await oauthResponse.json().catch(() => ({}));
     if (!oauthResponse.ok || !oauthData.access_token) {
-      console.error("Firebase OAuth failed:", oauthData.error ?? "unknown");
+      console.error("Firebase OAuth token request failed.");
       return json({ error: "Could not obtain Firebase access token.", stage: "firebase_oauth" }, 502);
     }
 

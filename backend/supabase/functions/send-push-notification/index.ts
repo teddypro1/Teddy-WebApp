@@ -486,7 +486,7 @@ Deno.serve(async (req: Request) => {
       });
       const oauthData = await oauthResponse.json();
       if (!oauthResponse.ok || !oauthData.access_token) {
-        console.error("Firebase OAuth failed:", oauthData.error ?? "unknown");
+        console.error("Firebase OAuth token request failed.");
         return json({ error: "Could not obtain Firebase access token." }, 502);
       }
       results = await mapWithConcurrency(rows, 10, (row) =>
