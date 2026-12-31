@@ -54,7 +54,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teddy.bpositive.R
-import com.teddy.bpositive.ui.components.NewYearFestiveStrip
 import com.teddy.bpositive.ui.theme.PlusJakartaSans
 import com.teddy.bpositive.ui.theme.TeddyAppTheme
 import kotlinx.coroutines.delay
@@ -127,7 +126,6 @@ fun HomeScreen(
                 }
             }
 
-            NewYearFestiveStrip(modifier = Modifier.fillMaxWidth())
 
             // ── Hero ────────────────────────────────────────────────────
             Box(
