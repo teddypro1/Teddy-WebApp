@@ -6,6 +6,7 @@ import com.teddy.bpositive.data.SupabaseAuthRepository
 import com.teddy.bpositive.data.SupabaseSessionManager
 import com.teddy.bpositive.data.GoogleSignInManager
 import com.teddy.bpositive.R
+import com.teddy.bpositive.ui.components.NewYearFestiveStrip
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -66,6 +67,9 @@ fun AuthScreen(
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    NewYearFestiveStrip(modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
+
                     Box(
                         modifier = Modifier
                             .size(54.dp)
