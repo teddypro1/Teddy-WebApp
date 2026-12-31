@@ -532,7 +532,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                     .build()
                 builder.addAction(replyAction)
             }
-        } else {
+        } else if (imageBitmap == null) {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
         }
 
