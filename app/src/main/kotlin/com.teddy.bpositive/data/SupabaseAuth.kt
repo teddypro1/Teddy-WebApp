@@ -10,7 +10,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /**
- * Supabase email/password authentication API.
+ * Supabase Authentication API for email/password and Google ID-token sign-in.
  *
  * This class only performs network requests. It does not store credentials
  * or change the app UI; session persistence will be added separately.
