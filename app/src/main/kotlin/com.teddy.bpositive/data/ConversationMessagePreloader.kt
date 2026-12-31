@@ -1,40 +1,37 @@
 package com.teddy.bpositive.data
 
 import android.content.Context
-import android.util.Log
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 
 /**
- * Low-priority local-only warm-up for recent conversations.
+ * Downloads the newest messages of every started conversation, one at a time, so they
+ * can be read offline. MessagingRepository.loadMessages saves them encrypted on disk.
  *
- * It never starts network history/call-history requests. Active chat cache reads use
- * a separate higher-priority executor in MessagingRepository.
+ * Call [preload] on the main thread.
  */
 object ConversationMessagePreloader {
-    private const val TAG = "TeddyChatPreloader"
-    private const val PRELOAD_CONVERSATION_COUNT = 12
     private const val PAGE_SIZE = 30
     private const val RETRY_WINDOW_MS = 60_000L
+    private const val GAP_MS = 150L
 
-    private val inFlight = ConcurrentHashMap.newKeySet<String>()
-    private val lastAttemptAt = ConcurrentHashMap<String, Long>()
+    private data class Job(
+        val context: Context,
+        val session: SupabaseSessionManager.Session,
+        val userId: String,
+        val conversationId: String,
+        val lastMessageAt: String
+    )
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val queue = LinkedHashMap<String, Job>()
+    private val synced = mutableMapOf<String, String>()
+    private val lastAttemptAt = mutableMapOf<String, Long>()
+    private var isRunning = false
 
     @Volatile
     private var activeConversationKey: String? = null
-
-    private val executor = ThreadPoolExecutor(
-        1, 1, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(12),
-        { task ->
-            Thread(task, "TeddyChatPreload").apply {
-                isDaemon = true
-                priority = Thread.MIN_PRIORITY
-            }
-        },
-        ThreadPoolExecutor.AbortPolicy()
-    )
 
     fun setActiveConversation(userId: String?, conversationId: String?) {
         activeConversationKey = if (userId.isNullOrBlank() || conversationId.isNullOrBlank()) {
@@ -56,45 +53,54 @@ object ConversationMessagePreloader {
         conversations: List<MessagingHomeRepository.ConversationSummary>
     ) {
         val userId = session.userId?.takeIf { it.isNotBlank() } ?: return
+        if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) return
+        val now = SystemClock.elapsedRealtime()
 
-        conversations.asSequence()
-            .filter { it.conversationId.isNotBlank() && !it.lastMessageAt.isNullOrBlank() }
-            .take(PRELOAD_CONVERSATION_COUNT)
-            .forEach { conversation ->
-                val key = "$userId|${conversation.conversationId}"
-                if (activeConversationKey == key) return@forEach
-                val now = android.os.SystemClock.elapsedRealtime()
-                val previousAttempt = lastAttemptAt[key] ?: 0L
-                if (now - previousAttempt < RETRY_WINDOW_MS || !inFlight.add(key)) return@forEach
-                lastAttemptAt[key] = now
+        conversations.forEach { conversation ->
+            val lastMessageAt = conversation.lastMessageAt
+            if (conversation.conversationId.isBlank() || lastMessageAt.isNullOrBlank()) return@forEach
+            val key = "$userId|${conversation.conversationId}"
+            if (synced[key] == lastMessageAt) return@forEach
+            val previousAttempt = lastAttemptAt[key]
+            if (previousAttempt != null && now - previousAttempt < RETRY_WINDOW_MS) return@forEach
+            queue[key] = Job(
+                context.applicationContext, session, userId, conversation.conversationId, lastMessageAt
+            )
+        }
+        if (!isRunning) runNext()
+    }
 
-                runCatching {
-                    executor.execute {
-                        if (activeConversationKey == key) {
-                            inFlight.remove(key)
-                            return@execute
-                        }
-                        MessagingRepository.preloadCachedMessagesAsync(
-                            context.applicationContext, userId, conversation.conversationId
-                        ) { cached ->
-                            val warm = cached != null && cached.size >= PAGE_SIZE &&
-                                cached.lastOrNull()?.createdAt == conversation.lastMessageAt
-                            if (!warm) {
-                                Log.d(TAG, "Local cache warmed for conversation ${conversation.conversationId}: ${cached?.size ?: 0} rows")
-                            }
-                            inFlight.remove(key)
-                        }
-                    }
-                }.onFailure { error ->
-                    inFlight.remove(key)
-                    lastAttemptAt.remove(key)
-                    Log.w(TAG, "Preload queue rejected conversation ${conversation.conversationId}", error)
+    private fun runNext() {
+        val key = queue.keys.firstOrNull()
+        val job = key?.let { queue.remove(it) }
+        if (key == null || job == null || !com.teddy.bpositive.utils.hasValidatedInternet(job.context)) {
+            queue.clear()
+            isRunning = false
+            return
+        }
+        isRunning = true
+        // The open chat loads its own history.
+        if (activeConversationKey == key) {
+            scheduleNext()
+            return
+        }
+        MessagingRepository.loadCachedMessagesAsync(job.context, job.userId, job.conversationId) { cached ->
+            if (cached != null && cached.size >= PAGE_SIZE && cached.last().createdAt == job.lastMessageAt) {
+                synced[key] = job.lastMessageAt
+                scheduleNext()
+            } else {
+                lastAttemptAt[key] = SystemClock.elapsedRealtime()
+                MessagingRepository.loadMessages(
+                    job.context, job.session, job.conversationId, PAGE_SIZE
+                ) { result ->
+                    if (result.historyPageLoaded) synced[key] = job.lastMessageAt
+                    scheduleNext()
                 }
             }
-
-        if (lastAttemptAt.size > 256) {
-            val cutoff = android.os.SystemClock.elapsedRealtime() - RETRY_WINDOW_MS * 2
-            lastAttemptAt.entries.removeIf { it.value < cutoff }
         }
+    }
+
+    private fun scheduleNext() {
+        handler.postDelayed({ runNext() }, GAP_MS)
     }
 }

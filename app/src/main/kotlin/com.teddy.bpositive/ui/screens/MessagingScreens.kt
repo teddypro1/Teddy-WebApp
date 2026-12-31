@@ -784,14 +784,21 @@ fun MessagingChatScreen(
         }
     }
 
-    // If history could not be loaded at all, retry once the connection returns.
-    androidx.compose.runtime.LaunchedEffect(conversationId, isScreenResumed, hasServerHistory) {
-        if (!isScreenResumed || hasServerHistory) return@LaunchedEffect
+    // Tracks connectivity for the top-of-list notice, and reloads history that could
+    // not be loaded once the connection returns.
+    var isOnline by remember(conversationId) {
+        mutableStateOf(com.teddy.bpositive.utils.hasValidatedInternet(context))
+    }
+    androidx.compose.runtime.LaunchedEffect(conversationId, isScreenResumed) {
+        if (!isScreenResumed) return@LaunchedEffect
         while (true) {
-            kotlinx.coroutines.delay(3_000L)
-            if (messages.isEmpty() && com.teddy.bpositive.utils.hasValidatedInternet(context)) {
+            val nowOnline = com.teddy.bpositive.utils.hasValidatedInternet(context)
+            val reconnected = nowOnline && !isOnline
+            isOnline = nowOnline
+            if (nowOnline && !hasServerHistory && (reconnected || messages.isEmpty())) {
                 refreshMessages()
             }
+            kotlinx.coroutines.delay(3_000L)
         }
     }
 
@@ -1176,6 +1183,18 @@ fun MessagingChatScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+                        // Added last, so with reverseLayout it sits above the oldest saved message.
+                        if (!isOnline && (!hasServerHistory || hasMoreOlderMessages)) {
+                            item(key = "offline-history-notice") {
+                                Text(
+                                    "No internet connection. Older messages can't be loaded.",
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 24.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFF54656F)
+                                )
                             }
                         }
                     }

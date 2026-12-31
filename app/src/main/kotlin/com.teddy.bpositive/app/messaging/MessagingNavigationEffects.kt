@@ -74,6 +74,22 @@ fun MessagingNavigationEffects(
         }
     }
 
+    // Keep recent messages of every conversation saved for offline reading, whichever
+    // tab is open. The preloader skips chats that are already up to date.
+    val latestSession = androidx.compose.runtime.rememberUpdatedState(session)
+    LaunchedEffect(session?.userId) {
+        val startSession = session ?: return@LaunchedEffect
+        refreshConversationSummaries(startSession)
+        val summaries = MessagingHomeRepository.conversationSummariesFlow(startSession.userId)
+        while (true) {
+            delay(10_000L)
+            val currentSession = latestSession.value ?: continue
+            summaries.value?.let {
+                com.teddy.bpositive.data.ConversationMessagePreloader.preload(context, currentSession, it)
+            }
+        }
+    }
+
     // Resolve notification deep links from the local conversation cache first,
     // then fall back to the existing conversation loader.
     LaunchedEffect(pendingChatNotification?.messageId, session?.userId) {
