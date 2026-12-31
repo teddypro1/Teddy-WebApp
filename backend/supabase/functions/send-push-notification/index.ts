@@ -84,6 +84,7 @@ async function sendToDevice(
   serviceRoleKey: string,
   title: string,
   body: string,
+  imageUrl: string | null,
 ): Promise<DeliveryResult> {
   let lastStatus = 0;
   let lastCode: string | null = null;
@@ -106,8 +107,8 @@ async function sendToDevice(
           body: JSON.stringify({
             message: {
               token: row.fcm_token,
-              notification: { title, body },
-              data: { title, body },
+              notification: { title, body, ...(imageUrl ? { image: imageUrl } : {}) },
+              data: { title, body, type: "admin_broadcast", image_url: imageUrl ?? "" },
               android: { priority: "HIGH", ttl: "604800s" },
             },
           }),
@@ -373,6 +374,12 @@ Deno.serve(async (req: Request) => {
     const title = typeof input.title === "string" ? input.title.trim().slice(0, 100) : "";
     const body = typeof input.body === "string" ? input.body.trim().slice(0, 500) : "";
     if (!title || !body) return json({ error: "Both title and body are required." }, 400);
+    const imageUrl = typeof input.image_url === "string" &&
+      input.image_url.startsWith(supabaseUrl + "/storage/v1/object/public/notification-images/")
+      ? input.image_url : null;
+    if (input.image_url && !imageUrl) {
+      return json({ error: "Image must be uploaded to Teddy notification storage." }, 400);
+    }
 
     const audience = input.audience === "selected_users" ? "selected_users" : "all_users";
     let recipientUserIds: string[] = [];
@@ -490,7 +497,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Could not obtain Firebase access token." }, 502);
       }
       results = await mapWithConcurrency(rows, 10, (row) =>
-        sendToDevice(row, projectId, oauthData.access_token, supabaseUrl, serviceRoleKey, title, body)
+        sendToDevice(row, projectId, oauthData.access_token, supabaseUrl, serviceRoleKey, title, body, imageUrl)
       );
     }
     const sent = results.filter((result) => result.success).length;
