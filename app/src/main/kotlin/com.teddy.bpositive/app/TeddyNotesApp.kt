@@ -338,6 +338,35 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
         }
     }
 
+    val adminNotificationImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        val session = activeSession
+        if (uri != null && session != null) {
+            isUploadingAdminNotificationImage = true
+            AdminRepository.uploadNotificationImage(context, session, uri) { result ->
+                if (activeSession?.userId != session.userId) return@uploadNotificationImage
+                isUploadingAdminNotificationImage = false
+                if (result.success) {
+                    adminNotificationImageUrl = result.data
+                    adminStatusMessage = "Notification image uploaded."
+                } else adminStatusMessage = result.message
+            }
+        }
+    }
+
+    LaunchedEffect(activeSession?.userId, hasVerifiedAdminAccess) {
+        val session = activeSession ?: return@LaunchedEffect
+        if (!hasVerifiedAdminAccess) return@LaunchedEffect
+        isLoadingScheduledAdminNotifications = true
+        AdminRepository.loadScheduledNotifications(session) { result ->
+            if (activeSession?.userId != session.userId) return@loadScheduledNotifications
+            isLoadingScheduledAdminNotifications = false
+            if (result.success) scheduledAdminNotifications = result.data.orEmpty()
+            else adminStatusMessage = result.message
+        }
+    }
+
     LaunchedEffect(activeSession) {
         val session = activeSession ?: return@LaunchedEffect
         topicStatus = "Loading notification preferences..."
