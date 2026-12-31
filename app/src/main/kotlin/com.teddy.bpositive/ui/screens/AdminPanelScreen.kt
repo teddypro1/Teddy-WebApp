@@ -50,7 +50,8 @@ fun AdminPanelScreen(
     val historySearch = remember { mutableStateOf("") }
     val audience = remember { mutableStateOf("all_users") }
     val directorySearch = remember { mutableStateOf("") }
-    val selectedEmails = remember { mutableStateListOf<String>() }\n    val scheduleDateTime = remember { mutableStateOf("") }
+    val selectedEmails = remember { mutableStateListOf<String>() }
+    val scheduleDateTime = remember { mutableStateOf("") }
     val filteredDirectory = directory.filter { user ->
         directorySearch.value.isBlank() ||
             user.email.contains(directorySearch.value, ignoreCase = true) ||
