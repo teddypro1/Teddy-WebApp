@@ -87,7 +87,7 @@ class NewYearNotificationReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_teddy)
             .setContentTitle("🎉 শুভ নববর্ষ ২০২৭!")
             .setContentText("নতুন বছরে তোমার প্রতিটি দিন হোক আনন্দে ভরা। Teddy-র সঙ্গে থেকো। 💛")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
