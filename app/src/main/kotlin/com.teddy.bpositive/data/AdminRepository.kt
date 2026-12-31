@@ -17,6 +17,7 @@ object AdminRepository {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private const val FUNCTION_URL = "/functions/v1/send-push-notification"
+    private const val SCHEDULED_FUNCTION_URL = "/functions/v1/scheduled-push-admin"
 
     data class DeliveryDetail(
         val userId: String,
@@ -312,7 +313,7 @@ object AdminRepository {
         session: SupabaseSessionManager.Session,
         onResult: (Result<List<ScheduledNotificationRecord>>) -> Unit
     ) {
-        call(session, JSONObject().put("action", "list")) { response ->
+        call(session, JSONObject().put("action", "list"), SCHEDULED_FUNCTION_URL) { response ->
             if (!response.success || response.data == null) {
                 onResult(Result(false, null, response.message))
                 return@call
@@ -345,7 +346,7 @@ object AdminRepository {
         id: String,
         onResult: (Result<Boolean>) -> Unit
     ) {
-        call(session, JSONObject().put("action", "cancel").put("id", id)) { response ->
+        call(session, JSONObject().put("action", "cancel").put("id", id), SCHEDULED_FUNCTION_URL) { response ->
             val cancelled = response.data?.optBoolean("cancelled", false) == true
             onResult(Result(response.success && cancelled, cancelled, if (cancelled) "Scheduled notification cancelled." else response.message.ifBlank { "Only pending notifications can be cancelled." }))
         }
@@ -356,7 +357,7 @@ object AdminRepository {
         payload: JSONObject,
         onResult: (Result<String>) -> Unit
     ) {
-        call(session, payload) { response ->
+        call(session, payload, SCHEDULED_FUNCTION_URL) { response ->
             val id = response.data?.optJSONObject("notification")?.optString("id")
                 ?.takeIf { it.isNotBlank() && it != "null" }
             onResult(Result(response.success && id != null, id, if (response.success && id != null) "Notification scheduled successfully." else response.message))
@@ -368,11 +369,12 @@ object AdminRepository {
     private fun call(
         session: SupabaseSessionManager.Session,
         payload: JSONObject,
+        functionUrl: String = FUNCTION_URL,
         onResult: (CallResult) -> Unit
     ) {
         Thread {
             val request = Request.Builder()
-                .url("${SupabaseConfig.BASE_URL}$FUNCTION_URL")
+                .url("${SupabaseConfig.BASE_URL}$functionUrl")
                 .addHeader("apikey", SupabaseConfig.API_KEY)
                 .addHeader("Authorization", "Bearer ${session.accessToken}")
                 .addHeader("Content-Type", "application/json")
