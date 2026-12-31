@@ -78,6 +78,7 @@ object AdminRepository {
         body: String,
         audience: String,
         recipientEmails: List<String>,
+        imageUrl: String? = null,
         onResult: (Result<String>) -> Unit
     ) {
         val payload = JSONObject()
@@ -88,6 +89,7 @@ object AdminRepository {
         if (audience == "selected_users") {
             payload.put("recipient_emails", JSONArray(recipientEmails))
         }
+        if (!imageUrl.isNullOrBlank()) payload.put("image_url", imageUrl)
         call(session, payload) { response ->
             val data = response.data
             val sent = data?.optInt("sent", 0) ?: 0
