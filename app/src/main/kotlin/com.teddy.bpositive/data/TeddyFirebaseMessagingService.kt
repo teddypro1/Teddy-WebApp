@@ -294,8 +294,18 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
         connection.connectTimeout = 4_000
         connection.readTimeout = 4_000
         connection.getInputStream().use { input ->
-            val bytes = input.readNBytes(1_048_577)
-            if (bytes.isEmpty() || bytes.size > 1_048_576) return@runCatching null
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > 1_048_576) return@runCatching null
+                output.write(buffer, 0, read)
+            }
+            val bytes = output.toByteArray()
+            if (bytes.isEmpty()) return@runCatching null
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
     }.onFailure { Log.w(TAG, "Could not load notification image.", it) }.getOrNull()
