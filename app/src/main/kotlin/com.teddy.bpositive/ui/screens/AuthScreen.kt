@@ -7,6 +7,7 @@ import com.teddy.bpositive.data.SupabaseSessionManager
 import com.teddy.bpositive.data.GoogleSignInManager
 import com.teddy.bpositive.R
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -138,11 +139,10 @@ fun AuthScreen(
                             contentColor = Color(0xFF202124)
                         )
                     ) {
-                        Text(
-                            "G",
-                            color = Color(0xFF4285F4),
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold
+                        Image(
+                            painter = androidx.compose.ui.res.painterResource(R.drawable.google_g_logo),
+                            contentDescription = "Google",
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(Modifier.width(12.dp))
                         Text("Continue with Google", fontWeight = FontWeight.SemiBold)
