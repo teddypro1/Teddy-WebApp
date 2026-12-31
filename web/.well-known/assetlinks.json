@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.teddy.bpositive",
+      "sha256_cert_fingerprints": [
+        "78:AD:2D:DC:35:3C:BA:0A:0B:42:A1:13:F8:BA:F2:50:4D:CE:BE:95:43:6E:ED:90:76:72:C6:2F:E8:FB:60:D7"
+      ]
+    }
+  }
+]
