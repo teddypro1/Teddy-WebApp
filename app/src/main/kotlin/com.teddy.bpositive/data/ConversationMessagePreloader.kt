@@ -93,10 +93,11 @@ object ConversationMessagePreloader {
         check(Looper.myLooper() == Looper.getMainLooper())
         val key = queue.keys.firstOrNull()
         val job = key?.let { queue.remove(it) }
-        if (job == null) {
+        if (key == null || job == null) {
             isRunning = false
             return
         }
+        val jobKey = key
         if (job.generation != generation || job.userId != activeUserId) {
             runNext()
             return
@@ -116,15 +117,15 @@ object ConversationMessagePreloader {
             if (job.generation != generation || job.userId != activeUserId) return@loadCachedMessagesAsync
             if (cached != null && cached.size >= PAGE_SIZE &&
                 cached.lastOrNull()?.createdAt == job.lastMessageAt) {
-                synced[key!!] = job.lastMessageAt
+                synced[jobKey] = job.lastMessageAt
                 scheduleNext(job.generation)
             } else {
-                lastAttemptAt[key!!] = SystemClock.elapsedRealtime()
+                lastAttemptAt[jobKey] = SystemClock.elapsedRealtime()
                 MessagingRepository.loadMessages(
                     job.context, job.session, job.conversationId, PAGE_SIZE
                 ) { result ->
                     if (job.generation != generation || job.userId != activeUserId) return@loadMessages
-                    if (result.historyPageLoaded) synced[key] = job.lastMessageAt
+                    if (result.historyPageLoaded) synced[jobKey] = job.lastMessageAt
                     scheduleNext(job.generation)
                 }
             }
