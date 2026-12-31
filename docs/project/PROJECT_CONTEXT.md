@@ -3387,3 +3387,16 @@ After the user says the Release has been published:
 5. Do not change OAuth client IDs, Supabase Google provider secrets/settings, app source, or working sign-in configuration merely to address the Branding review unless a specific verified issue requires it.
 6. Never request or record the Google OAuth Client Secret. It is already configured directly in Supabase.
 
+
+
+## 2026-12-31 — v1.0.6 Release preparation handoff
+
+- Live GitHub Release baseline checked: `v1.0.5`, VersionName `1.0.5`, VersionCode `6`, package `com.teddy.bpositive`.
+- The published v1.0.5 APK asset is `TeddyWebAppCloudBuild-release.apk`, size **45,580,260 bytes**, SHA-256 `5e31e9887225e66ed440dc260d7d92896760999c77eca1190f033f0af08f4b44`. Live `update.json` matches this release; keep its active metadata unchanged until the next APK is built, inspected and published.
+- Next Release source configuration is prepared as VersionName `1.0.6` / VersionCode `7` in both `app/module.toml` and `cloud-build/build.gradle.kts`.
+- Release notes must be based on the actual included changes; no What's New claims have been finalized in this preparation.
+- Owner-triggered workflow: Actions → **Android Cloud Release Build** → Run workflow, selecting `main`. The workflow uses Java 17, Gradle 8.13, Android SDK 36 and the configured Production Release signing secrets.
+- Expected artifact APK filename: `TeddyWebAppCloudBuild-release.apk`.
+- After the owner downloads the artifact, verify package, versionName, versionCode, file size, SHA-256 and signing-certificate continuity. The owner publishes the GitHub Release manually. Only then update `update.json` in a separate commit with the exact public asset URL and verified APK checksum.
+- `minimumSupportedVersionCode` remains `1`; do not change it without explicit approval.
+- Current status: source version bump and documentation preparation only; no Release Build, APK verification or GitHub Release publication is claimed.

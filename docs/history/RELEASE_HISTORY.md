@@ -217,3 +217,25 @@ Verification notes:
 - Staged the next release's GitHub Release page and APK asset URLs in the additive `nextRelease` section of root `update.json`. The active v1.0.3 metadata remains unchanged so existing users are not offered an APK before it exists.
 - The v1.0.4 APK SHA-256 is intentionally unset until the exact Production Release APK has been built and inspected. After the user uploads that APK to the v1.0.4 GitHub Release, promote the staged metadata into the active fields and set the verified APK SHA-256. Never reuse the v1.0.3 checksum.
 - Release workflow: `.github/workflows/android-cloud-release-build.yml`; dispatch manually, download `TeddyWebAppCloudBuild-release.apk` from the workflow artifact, then publish it as the matching v1.0.4 Release asset. No GitHub Release was created or published by this preparation.
+
+
+## 2026-12-31 — v1.0.5 Production Release published and verified
+
+- Live GitHub Release: https://github.com/teddypro1/Teddy-WebApp/releases/tag/v1.0.5 (published 2026-12-30).
+- Release asset: `TeddyWebAppCloudBuild-release.apk`; size **45,580,260 bytes**.
+- GitHub asset SHA-256: `5e31e9887225e66ed440dc260d7d92896760999c77eca1190f033f0af08f4b44`.
+- Verified public download URL: https://github.com/teddypro1/Teddy-WebApp/releases/download/v1.0.5/TeddyWebAppCloudBuild-release.apk.
+- Release identity: package `com.teddy.bpositive`, VersionName `1.0.5`, VersionCode `6`.
+- Live `main/update.json` advertises the same version, URL and SHA-256; `minimumSupportedVersionCode` remains `1`.
+- This records the live GitHub Release metadata. It does not independently claim device-side installation or in-app update testing.
+
+## 2026-12-31 — v1.0.6 Production Release preparation
+
+- Current published baseline verified from GitHub Releases: v1.0.5 / VersionCode 6.
+- Prepared next version: VersionName `1.0.6`, VersionCode `7`, package `com.teddy.bpositive`.
+- Version values are synchronized in `app/module.toml` and `cloud-build/build.gradle.kts`.
+- Release notes / What's New content are pending the final included change list; do not invent feature claims.
+- Production Release workflow: `.github/workflows/android-cloud-release-build.yml`; the owner manually dispatches **Android Cloud Release Build** on `main`.
+- Download the resulting `TeddyWebAppCloudBuild-release.apk` artifact and verify package ID, versionName, versionCode, file size, SHA-256 and Production signing-certificate continuity against the currently published Release before publishing.
+- Do not change `update.json` until the exact APK has been inspected and the owner has published the matching v1.0.6 Release asset. Preserve `minimumSupportedVersionCode = 1` unless the owner explicitly approves a policy change.
+- No v1.0.6 APK has been built or published by this preparation.
