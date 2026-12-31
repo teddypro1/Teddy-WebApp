@@ -242,6 +242,7 @@ object SupabaseAuthRepository {
     ) {
         val appContext = context.applicationContext
         val session = SupabaseSessionManager.load(appContext)
+        GoogleSignInManager.clearState(appContext)
 
         if (session == null) {
             SupabaseSessionManager.clear(appContext)

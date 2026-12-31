@@ -3,10 +3,18 @@ package com.teddy.bpositive.data
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.NoCredentialException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -31,9 +39,8 @@ object GoogleSignInManager {
         val hashedNonce = MessageDigest.getInstance("SHA-256")
             .digest(rawNonce.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
-        val googleOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(webClientId)
+        // The option designed for an explicit "Continue with Google" button.
+        val googleOption = GetSignInWithGoogleOption.Builder(webClientId)
             .setNonce(hashedNonce)
             .build()
         val request = GetCredentialRequest.Builder()
@@ -56,6 +63,25 @@ object GoogleSignInManager {
             idToken = googleCredential.idToken,
             nonce = rawNonce
         )
+    }
+
+    /** Forgets the chosen account on sign-out so the next user gets a fresh picker. */
+    fun clearState(context: Context) {
+        val app = context.applicationContext
+        CoroutineScope(Dispatchers.Main).launch {
+            runCatching { CredentialManager.create(app).clearCredentialState(ClearCredentialStateRequest()) }
+                .onFailure { android.util.Log.w("TeddyGoogle", "Could not clear credential state", it) }
+        }
+    }
+
+    /** Turns Credential Manager and network failures into plain messages. */
+    fun friendlyMessage(error: Throwable): String = when (error) {
+        is GetCredentialCancellationException -> "Google sign-in cancelled."
+        is NoCredentialException -> "Add a Google account to this phone, then try again."
+        is GetCredentialProviderConfigurationException ->
+            "Update Google Play services, then try again."
+        is GetCredentialException -> "Google sign-in didn't work. Please try again."
+        else -> error.message ?: "Could not sign in with Google."
     }
 
     private fun generateNonce(): String {

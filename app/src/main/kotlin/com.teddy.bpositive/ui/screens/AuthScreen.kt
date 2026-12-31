@@ -115,18 +115,18 @@ fun AuthScreen(
                                         nonce = googleToken.nonce
                                     ) { result ->
                                         isLoading = false
-                                        message = result.message
+                                        message = if (result.message.startsWith("Network error")) {
+                                            "No internet connection. Check your network and try again."
+                                        } else result.message
                                         if (result.success && result.session != null) {
                                             onAuthenticated(result.session)
                                         }
                                     }
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
                                 } catch (e: Exception) {
                                     isLoading = false
-                                    message = if (e.javaClass.simpleName.contains("Cancellation", ignoreCase = true)) {
-                                        "Google sign-in cancelled."
-                                    } else {
-                                        e.message ?: "Could not sign in with Google."
-                                    }
+                                    message = GoogleSignInManager.friendlyMessage(e)
                                 }
                             }
                         },
