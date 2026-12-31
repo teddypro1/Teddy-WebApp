@@ -102,6 +102,7 @@ jobs:
           echo "Cloud Debug signing certificate SHA-256: $FINGERPRINT" >> "$GITHUB_STEP_SUMMARY"
           echo "Cloud Debug signing certificate SHA-256: $FINGERPRINT"
 
+      # Keep the cloud Debug APK build reproducible for App Links verification.
       - name: Assemble Debug APK
         env:
           CLOUD_DEBUG_STORE_PASSWORD: ${{ secrets.CLOUD_DEBUG_STORE_PASSWORD }}
