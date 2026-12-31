@@ -167,20 +167,8 @@ private fun PremiumSearchContent(
         if (listState.isScrollInProgress) keyboard?.hide()
     }
 
-    // Draw the hero behind the transparent status bar and use white system icons.
-    // Restore the previous icon mode when leaving this screen.
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = view.context.findActivity()?.window
-        if (window == null) {
-            onDispose { }
-        } else {
-            val controller = WindowCompat.getInsetsController(window, view)
-            val previous = controller.isAppearanceLightStatusBars
-            controller.isAppearanceLightStatusBars = false
-            onDispose { controller.isAppearanceLightStatusBars = previous }
-        }
-    }
+    // Status bar colors for this screen are owned by AppSystemBarEffect (newChatScreen).
+    // Restoring them here as well ran late and left white icons on the next screen.
 
     // Old results never show for a query that is too short to search.
     val visibleProfiles = if (qualified) profiles else emptyList()
