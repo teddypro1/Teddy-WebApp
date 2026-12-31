@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
         handleAuthCallbackIntent(intent)
         com.teddy.bpositive.data.NavigationColdStart.onActivityCreated(savedInstanceState != null)
         FcmTokenManager.initialize(this)
+        com.teddy.bpositive.data.NewYearNotificationScheduler.schedule(this)
         val openedFromAudioCall = parseAudioCallNotification(intent) != null
         if (savedInstanceState == null) {
             handleCallIntent(intent)
