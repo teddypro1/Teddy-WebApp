@@ -414,6 +414,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
                 else NotificationCompat.DEFAULT_ALL
             )
             .setShowWhen(true)
+            .setWhen(timestampMs)
 
         if (isChatNotification && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             val chatSoundUri = Uri.parse(
@@ -421,7 +422,6 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             )
             builder.setSound(chatSoundUri)
         }
-            .setWhen(timestampMs)
 
         if (isChatNotification) {
             val history = ChatNotificationStore.append(
