@@ -20,15 +20,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import java.time.LocalDate
-import java.time.ZoneId
+import java.time.Instant
 
-private val TeddyFestiveZone = ZoneId.of("Asia/Dhaka")
+private val TeddyNewYearStartsAt = Instant.parse("2026-12-31T12:35:00Z")
+private val TeddyNewYearExpiresAt = Instant.parse("2027-01-07T12:35:00Z")
 
 fun isTeddyNewYearWindowActive(): Boolean {
-    val date = LocalDate.now(TeddyFestiveZone)
-    return !date.isBefore(LocalDate.of(2027, 1, 1)) &&
-        date.isBefore(LocalDate.of(2027, 1, 8))
+    val now = Instant.now()
+    return !now.isBefore(TeddyNewYearStartsAt) && now.isBefore(TeddyNewYearExpiresAt)
 }
 
 @Composable
