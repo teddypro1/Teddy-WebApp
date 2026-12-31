@@ -8,3 +8,8 @@
 # Preserve line numbers for readable crash stack traces, then hide the original file name:
 # -keepattributes SourceFile,LineNumberTable
 # -renamesourcefileattribute SourceFile
+
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** {
+    *;
+}
