@@ -28,13 +28,32 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Set up Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.13'
+          cache-cleanup: on-success
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
           languages: java-kotlin
 
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
+      - name: Prepare Firebase config
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f app/google-services.json
+          cp app/google-services.json cloud-build/google-services.json
+
+      - name: Build Android sources
+        run: gradle --no-daemon --stacktrace -p cloud-build assembleDebug
 
       - name: Analyze
         uses: github/codeql-action/analyze@v3
