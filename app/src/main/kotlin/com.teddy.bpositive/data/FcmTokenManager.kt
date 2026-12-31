@@ -1,6 +1,8 @@
 package com.teddy.bpositive.data
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.net.Uri
 import android.util.Log
 import com.google.firebase.messaging.FirebaseMessaging
 import java.util.UUID
@@ -123,6 +125,13 @@ object FcmTokenManager {
             description = "Notifications from Teddy-WebApp"
         }
         manager.createNotificationChannel(channel)
+        val chatSoundUri = Uri.parse(
+            "android.resource://${context.packageName}/${com.teddy.bpositive.R.raw.water_drop}"
+        )
+        val chatSoundAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
         val chatChannel = android.app.NotificationChannel(
             TeddyFirebaseMessagingService.CHAT_CHANNEL_ID,
             "Chat messages",
@@ -132,6 +141,7 @@ object FcmTokenManager {
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
             enableVibration(true)
             setShowBadge(true)
+            setSound(chatSoundUri, chatSoundAttributes)
         }
         manager.createNotificationChannel(chatChannel)
     }

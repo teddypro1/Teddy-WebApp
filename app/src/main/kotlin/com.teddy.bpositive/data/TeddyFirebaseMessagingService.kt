@@ -406,8 +406,21 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            // Chat messages use the dedicated channel sound on Android 8.0+.
+            // On older Android versions, attach the bundled sound directly and
+            // retain vibration without also triggering the system default sound.
+            .setDefaults(
+                if (isChatNotification) NotificationCompat.DEFAULT_VIBRATE
+                else NotificationCompat.DEFAULT_ALL
+            )
             .setShowWhen(true)
+
+        if (isChatNotification && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            val chatSoundUri = Uri.parse(
+                "android.resource://$packageName/${R.raw.water_drop}"
+            )
+            builder.setSound(chatSoundUri)
+        }
             .setWhen(timestampMs)
 
         if (isChatNotification) {
@@ -503,7 +516,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         const val CHANNEL_ID = "teddy_webapp_general"
-        const val CHAT_CHANNEL_ID = "teddy_chat_messages_v2"
+        const val CHAT_CHANNEL_ID = "teddy_chat_messages_v3"
         private const val TAG = "TeddyFCM"
         private const val CHAT_GROUP_KEY = "com.teddy.bpositive.CHAT_MESSAGES"
         private const val CHAT_SUMMARY_ID = 0x7e00
