@@ -86,7 +86,8 @@ object SupabaseAuth {
                     }
                 }
             } catch (e: Exception) {
-                AuthResult(false, "Could not verify the email confirmation: \u0024{e.message ?: "Network error"}")
+                val detail = e.message ?: "Network error"
+                AuthResult(false, "Could not verify the email confirmation: $detail")
             }
             mainHandler.post { onResult(result) }
         }.start()
