@@ -196,6 +196,10 @@ class MainActivity : ComponentActivity() {
     /** Ask once for exact-alarm access so the offline New Year greeting can fire at midnight. */
     private fun requestNewYearExactAlarmAccess() {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
         val newYearAt = java.time.ZonedDateTime.of(
             2027, 1, 1, 0, 0, 0, 0, java.time.ZoneId.of("Asia/Dhaka")
         ).toInstant().toEpochMilli()
@@ -230,7 +234,7 @@ class MainActivity : ComponentActivity() {
                 requestFullScreenAfterNotificationPermission = false
                 requestFullScreenCallPermission()
             }
-            if (isGranted) requestNewYearExactAlarmAccess()
+            if (isGranted && !requestFullScreenAfterNotificationPermission) requestNewYearExactAlarmAccess()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -296,6 +300,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         logLifecycle("onResume")
         com.teddy.bpositive.app.updates.UpdateManager.onResume(this)
+        requestNewYearExactAlarmAccess()
         // Re-register after returning from Android's exact-alarm access settings.
         com.teddy.bpositive.data.NewYearNotificationScheduler.schedule(this, force = true)
     }
