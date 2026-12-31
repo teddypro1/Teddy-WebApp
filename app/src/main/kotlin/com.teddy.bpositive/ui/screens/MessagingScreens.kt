@@ -160,7 +160,7 @@ fun MessagingHomeScreen(
     onSearchScreenVisibilityChange: (Boolean) -> Unit = {},
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {},
     onUnreadCountChange: (Int) -> Unit = {},
-    onSuggestedAdminClick: (String) -> Unit = {},
+    onSuggestedAdminClick: (com.teddy.bpositive.data.UserSearchApi.PublicProfile) -> Unit = {},
     verifiedAdminUserId: String? = null
 ) {
     // The repository owns the only live conversation-list state. Collection stops
@@ -189,23 +189,16 @@ fun MessagingHomeScreen(
     var conversationSearchQuery by remember(session.userId) { mutableStateOf("") }
     var isSearchScreenOpen by remember(session.userId) { mutableStateOf(false) }
     var selectedSearchFilter by remember(session.userId) { mutableStateOf("All") }
-    var showSuggestedAdminContact by remember(session.userId) { mutableStateOf(false) }
-    var suggestedAdminUserId by remember(session.userId) { mutableStateOf<String?>(null) }
-
-    // Resolve the verified Admin identity and eligibility in one server RPC.
-    // The suggestion remains visible on later visits until the user dismisses or opens it.
-    androidx.compose.runtime.LaunchedEffect(session.userId) {
-        com.teddy.bpositive.data.MessagingOnboardingApi.claimAdminContactSuggestion(session) { result ->
-            if (result.success) {
-                val adminId = result.adminUserId
-                suggestedAdminUserId = adminId
-                showSuggestedAdminContact = result.shouldShowSuggestion &&
-                    !adminId.isNullOrBlank() && adminId != session.userId
-            } else {
-                android.util.Log.w("TeddyMessaging", "Admin suggestion check failed: ${result.message}")
-            }
+    var welcome by remember(session.userId) {
+        mutableStateOf(com.teddy.bpositive.data.MessagingOnboardingApi.cached(context, session.userId))
+    }
+    fun loadWelcome() {
+        com.teddy.bpositive.data.MessagingOnboardingApi.claimAdminContactSuggestion(context, session) { result ->
+            if (result.success) welcome = result
+            else android.util.Log.w("TeddyMessaging", "Admin suggestion check failed: ${result.message}")
         }
     }
+    androidx.compose.runtime.LaunchedEffect(session.userId) { loadWelcome() }
 
     androidx.compose.runtime.LaunchedEffect(conversations) {
         onUnreadCountChange(conversations.sumOf { it.unreadCount.coerceAtLeast(0) })
@@ -239,13 +232,8 @@ fun MessagingHomeScreen(
             return
         }
         MessagingHomeRepository.loadConversations(context, session) { result ->
-            if (result.success) {
-                // Repository publishes the snapshot before this callback; StateFlow
-                // collection updates the UI without a screen-local copy.
-                conversationStatus = result.message
-            } else {
-                conversationStatus = result.message
-            }
+            // The repository publishes the snapshot before this callback; only errors need text.
+            conversationStatus = if (result.success) "" else result.message
             isLoadingConversations = false
         }
     }
@@ -315,29 +303,28 @@ fun MessagingHomeScreen(
                     status = conversationStatus,
                     currentUserId = session.userId,
                     verifiedAdminUserId = verifiedAdminUserId,
-                    suggestedAdminUserId = suggestedAdminUserId,
-                    showSuggestedAdminContact = showSuggestedAdminContact &&
-                        !isLoadingConversations &&
-                        conversations.none { it.otherUserId == suggestedAdminUserId },
-                    onSuggestedAdminClick = { adminId ->
-                        showSuggestedAdminContact = false
-                        com.teddy.bpositive.data.MessagingOnboardingApi.dismissAdminContactSuggestion(session)
-                        onSuggestedAdminClick(adminId)
+                    welcome = {
+                        com.teddy.bpositive.ui.screens.messaging.chatlist.ChatWelcome(
+                            userName = welcome?.myName,
+                            admin = welcome?.admin?.takeIf { it.id != session.userId },
+                            notice = conversationStatus,
+                            onRetry = { refreshConversations(); loadWelcome() },
+                            onMessageAdmin = onSuggestedAdminClick,
+                            onFindPeople = onFindPeople
+                        )
                     },
-                    onDismissSuggestedAdmin = {
-                        showSuggestedAdminContact = false
-                        com.teddy.bpositive.data.MessagingOnboardingApi.dismissAdminContactSuggestion(session)
-                    },
-                    onStartFirstChat = onFindPeople,
                     onConversationClick = { conversation ->
                         android.util.Log.i("TeddyMessagingTiming", "chat_row_tap source=list conversation_id=${conversation.conversationId}")
                         onConversationClick(conversation)
                     }
                 )
-                ChatListFloatingActions(
-                    modifier = Modifier.fillMaxSize(),
-                    onNewChatClick = onFindPeople
-                )
+                // The welcome screen has its own primary button.
+                if (conversations.isNotEmpty()) {
+                    ChatListFloatingActions(
+                        modifier = Modifier.fillMaxSize(),
+                        onNewChatClick = onFindPeople
+                    )
+                }
             }
         }
     }
@@ -1189,6 +1176,23 @@ fun MessagingChatScreen(
             if (status.isNotBlank() && messages.isNotEmpty() && status != "No messages yet. Send the first message.") {
                 Text(status, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+
+        // Conversation starters for an empty chat. They only fill the input; the user still presses Send.
+        if (hasCompletedInitialMessageLoad && messages.isEmpty() && callHistory.isEmpty() && messageText.isBlank()) {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val starters = listOf("👋 Hello!", "😊 How are you?", "✨ Long time no see!")
+                items(starters.size) { index ->
+                    androidx.compose.material3.SuggestionChip(
+                        onClick = { messageText = starters[index] },
+                        label = { Text(starters[index]) }
+                    )
+                }
             }
         }
 

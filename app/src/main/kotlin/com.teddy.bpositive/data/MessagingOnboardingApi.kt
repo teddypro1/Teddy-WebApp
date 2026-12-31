@@ -18,10 +18,41 @@ object MessagingOnboardingApi {
         val success: Boolean,
         val adminUserId: String? = null,
         val shouldShowSuggestion: Boolean = false,
-        val message: String = ""
+        val message: String = "",
+        val admin: UserSearchApi.PublicProfile? = null,
+        val myName: String? = null
     )
 
+    private const val PREFS = "teddy_chat_welcome"
+
+    private fun parse(body: String): Result {
+        val json = JSONObject(body)
+        fun text(key: String) = json.optString(key).takeIf { it.isNotBlank() && it != "null" }
+        val adminId = text("admin_user_id")
+            ?: return Result(false, message = "The verified Admin identity is unavailable.")
+        return Result(
+            success = true,
+            adminUserId = adminId,
+            shouldShowSuggestion = json.optBoolean("should_show_suggestion", false),
+            admin = UserSearchApi.PublicProfile(
+                id = adminId,
+                fullName = text("admin_name") ?: "Teddy Admin",
+                username = text("admin_username").orEmpty(),
+                bio = "Official Teddy support account",
+                avatarUrl = text("admin_avatar_url")
+            ),
+            myName = text("my_name")
+        )
+    }
+
+    /** Last server answer, so the welcome screen appears instantly and works offline. */
+    fun cached(context: android.content.Context, userId: String?): Result? = runCatching {
+        parse(context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .getString(userId.orEmpty(), null) ?: return null)
+    }.getOrNull()
+
     fun claimAdminContactSuggestion(
+        context: android.content.Context,
         session: SupabaseSessionManager.Session,
         onResult: (Result) -> Unit
     ) {
@@ -50,18 +81,13 @@ object MessagingOnboardingApi {
                                 "Could not check the Admin suggestion. HTTP ${response.code}"
                             })
                         } else {
-                            val payload = runCatching { JSONObject(body) }.getOrNull()
-                            val adminId = payload?.optString("admin_user_id")
-                                ?.takeIf { it.isNotBlank() && it != "null" }
-                            if (adminId == null) {
-                                Result(false, message = "The verified Admin identity is unavailable.")
-                            } else {
-                                Result(
-                                    success = true,
-                                    adminUserId = adminId,
-                                    shouldShowSuggestion = payload?.optBoolean("should_show_suggestion", false) ?: false
-                                )
+                            val parsed = parse(body)
+                            if (parsed.success) {
+                                context.applicationContext
+                                    .getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                                    .edit().putString(session.userId, body).apply()
                             }
+                            parsed
                         }
                     }
                 } catch (error: Exception) {

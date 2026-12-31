@@ -1812,23 +1812,17 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                             userSearchStatus = ""
                             showUserSearch = true
                         },
-                        onSuggestedAdminClick = { adminId ->
+                        onSuggestedAdminClick = { admin ->
                             val session = activeSession
                             if (session != null && !isCreatingConversation) {
                                 isCreatingConversation = true
-                                DirectConversationApi.createOrGet(session, adminId) { result ->
+                                DirectConversationApi.createOrGet(session, admin.id) { result ->
                                     if (activeSession?.userId != session.userId) return@createOrGet
                                     isCreatingConversation = false
                                     if (result.success && !result.conversationId.isNullOrBlank()) {
                                         activeConversationId = result.conversationId
                                         activeMessageId = null
-                                        activeChatProfile = UserSearchApi.PublicProfile(
-                                            id = adminId,
-                                            fullName = "Admin Account",
-                                            username = "",
-                                            bio = "Official Teddy support account",
-                                            avatarUrl = null
-                                        )
+                                        activeChatProfile = admin
                                         showChatScreen = true
                                     } else {
                                         Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()

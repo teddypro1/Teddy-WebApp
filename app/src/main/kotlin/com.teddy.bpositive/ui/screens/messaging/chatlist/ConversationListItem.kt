@@ -262,11 +262,7 @@ fun ConversationList(
     currentUserId: String? = null,
     verifiedAdminUserId: String? = null,
     showEncryptionFooter: Boolean = true,
-    suggestedAdminUserId: String? = null,
-    showSuggestedAdminContact: Boolean = false,
-    onSuggestedAdminClick: (String) -> Unit = {},
-    onDismissSuggestedAdmin: () -> Unit = {},
-    onStartFirstChat: () -> Unit = {},
+    welcome: @Composable () -> Unit = {},
     onConversationClick: (MessagingHomeRepository.ConversationSummary) -> Unit = {}
 ) {
     LazyColumn(
@@ -275,15 +271,6 @@ fun ConversationList(
             .background(Color.White),
         contentPadding = PaddingValues(bottom = 84.dp)
     ) {
-        if (showSuggestedAdminContact && !suggestedAdminUserId.isNullOrBlank()) {
-            item(key = "suggested-admin-contact") {
-                SuggestedAdminContactCard(
-                    onClick = { onSuggestedAdminClick(suggestedAdminUserId) },
-                    onDismiss = onDismissSuggestedAdmin
-                )
-            }
-        }
-
         if (isLoading && conversations.isEmpty()) {
             item {
                 Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
@@ -291,18 +278,7 @@ fun ConversationList(
                 }
             }
         } else if (conversations.isEmpty()) {
-            item {
-                if (status.isNotBlank()) {
-                    Text(
-                        text = status,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
-                        color = ConversationSecondaryText,
-                        fontSize = 14.sp
-                    )
-                } else {
-                    FirstConversationEmptyState(onStartChat = onStartFirstChat)
-                }
-            }
+            item(key = "chat-welcome") { welcome() }
         }
 
         items(conversations, key = { it.conversationId }) { conversation ->
@@ -326,7 +302,7 @@ fun ConversationList(
             )
         }
 
-        if (showEncryptionFooter) {
+        if (showEncryptionFooter && conversations.isNotEmpty()) {
             item {
                 Box(
                     modifier = Modifier
@@ -337,129 +313,6 @@ fun ConversationList(
             }
             item {
                 EncryptionFooter(modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
-}
-
-@Composable
-private fun FirstConversationEmptyState(onStartChat: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier.size(width = 248.dp, height = 148.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(132.dp)
-                    .background(Color(0xFFF0F7F5), CircleShape)
-            )
-            Surface(
-                modifier = Modifier.align(Alignment.TopStart).offset(x = 18.dp, y = 27.dp),
-                shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 5.dp),
-                color = Color(0xFFE1F2EC),
-                shadowElevation = 2.dp
-            ) {
-                Text(
-                    text = "Hey!",
-                    modifier = Modifier.padding(horizontal = 19.dp, vertical = 12.dp),
-                    color = Color(0xFF167A68),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Surface(
-                modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-10).dp, y = (-23).dp),
-                shape = RoundedCornerShape(18.dp, 18.dp, 5.dp, 18.dp),
-                color = Color(0xFF167A68),
-                shadowElevation = 3.dp
-            ) {
-                Text(
-                    text = "Hello! 👋",
-                    modifier = Modifier.padding(horizontal = 17.dp, vertical = 11.dp),
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-            Text(
-                text = "✦",
-                modifier = Modifier.align(Alignment.TopEnd).offset(x = (-28).dp, y = 15.dp),
-                color = Color(0xFFE5B85C),
-                fontSize = 25.sp
-            )
-            Text(
-                text = "✧",
-                modifier = Modifier.align(Alignment.BottomStart).offset(x = 25.dp, y = (-13).dp),
-                color = Color(0xFF83B8AA),
-                fontSize = 22.sp
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "Every great connection starts with a hello.",
-            modifier = Modifier.fillMaxWidth(),
-            color = Color(0xFF172B27),
-            fontSize = 21.sp,
-            lineHeight = 27.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Your next great conversation is just one message away.",
-            modifier = Modifier.fillMaxWidth(),
-            color = ConversationSecondaryText,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        Button(
-            onClick = onStartChat,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF167A68)),
-            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-        ) {
-            Text(
-                text = "Start your first chat  →",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = "Find someone and say hello!",
-            color = ConversationSecondaryText,
-            fontSize = 12.sp
-        )
-        Spacer(modifier = Modifier.height(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf("👋 Say hello", "✨ Catch up", "💬 Share a moment").forEach { idea ->
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFFF2F6F5)
-                ) {
-                    Text(
-                        text = idea,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        color = Color(0xFF52645F),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
             }
         }
     }
