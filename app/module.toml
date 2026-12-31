@@ -50,7 +50,7 @@ resources = ["src/test/resources"]
 
 [dependencies]
 implementation = ["kotlin-stdlib", "androidx.lifecycle:lifecycle-runtime-compose:2.10.0", "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0", "androidx.activity:activity-compose:1.13.0", "androidx.fragment:fragment:1.9.1", "androidx.compose.ui:ui:1.11.2", "androidx.compose.foundation:foundation:1.11.2", "androidx.compose.material3:material3:1.4.0", "androidx.compose.material:material-icons-extended:1.7.8", "androidx.compose.ui:ui-tooling-preview:1.11.2", "com.squareup.okhttp3:okhttp:4.12.0", "io.coil-kt:coil-compose:2.7.0", "com.google.firebase:firebase-messaging:26.0.2", "androidx.credentials:credentials:1.6.0", "androidx.credentials:credentials-play-services-auth:1.6.0", "com.google.android.libraries.identity.googleid:googleid:1.2.1", "org.jetbrains.compose.components:components-resources:1.11.1", "io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09"]
-testImplementation = ["junit:junit:4.13.2"]
+testImplementation = ["junit:junit:4.13.2", "org.json:json:20240303"]
 
 [android]
 namespace = "com.teddy.bpositive"
@@ -58,8 +58,8 @@ compileSdk = 36
 minSdk = 26
 targetSdk = 36
 manifest = "src/main/AndroidManifest.xml"
-versionCode = 5
-versionName = "1.0.4"
+versionCode = 6
+versionName = "1.0.5"
 isApplication = true
 manifestPlaceholders = []
 buildConfigFields = []
