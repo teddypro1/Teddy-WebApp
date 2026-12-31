@@ -9,6 +9,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import com.teddy.bpositive.ui.components.VerifiedName
+import com.teddy.bpositive.ui.components.NewYearFestiveStrip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -292,6 +293,7 @@ fun MessagingHomeScreen(
                 .padding(contentPadding)
         ) {
             ChatListHeader()
+            NewYearFestiveStrip(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             ChatListSearchBar(
                 onClick = {
                     conversationSearchQuery = ""
