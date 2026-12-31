@@ -306,7 +306,7 @@ fun MessagingHomeScreen(
                     welcome = {
                         com.teddy.bpositive.ui.screens.messaging.chatlist.ChatWelcome(
                             userName = welcome?.myName,
-                            admin = welcome?.admin?.takeIf { it.id != session.userId },
+                            admin = welcome?.takeIf { it.shouldShowSuggestion }?.admin?.takeIf { it.id != session.userId },
                             notice = conversationStatus,
                             onRetry = { refreshConversations(); loadWelcome() },
                             onMessageAdmin = onSuggestedAdminClick,
