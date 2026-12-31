@@ -17,7 +17,7 @@ import org.json.JSONObject
  */
 object SupabaseAuth {
 
-    const val EMAIL_VERIFICATION_REDIRECT_URL = "com.teddy.bpositive://auth-callback"
+    const val EMAIL_VERIFICATION_REDIRECT_URL = "https://teddy-website.pages.dev/auth-callback"
 
     private val client = OkHttpClient()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
