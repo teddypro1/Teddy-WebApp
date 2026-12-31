@@ -1,6 +1,6 @@
 # Teddy-WebApp — Project Context & Progress Log
 
-সর্বশেষ হালনাগাদ: ২০২৬-১২-১০
+সর্বশেষ হালনাগাদ: ২০২৬-১২-৩১
 Repository: https://github.com/teddypro1/Teddy-WebApp  
 এই নথি AI development assistant-এর জন্য canonical project handoff। কোনো কাজ শুরুর আগে এই নথি পড়বে এবং live GitHub/Supabase state যাচাই করবে। নথির কোনো তথ্য পুরোনো হতে পারে; live state সর্বদা অগ্রাধিকার পাবে।
 
@@ -3357,3 +3357,33 @@ After the user says the Release has been published:
 
 ## 2026-12-23 — Audio-only WebRTC package-size refinement
 - Use `io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09` for the first audio-only implementation; this avoids bundling unused software video codecs. Package imports use `livekit.org.webrtc`.
+
+
+## 2026-12-31 — Google OAuth Branding verification follow-up
+
+### Completed / confirmed
+- Google Sign-In implementation remains merged into `main` and was previously tested successfully by the owner on the installed Debug APK. Do not treat the current branding review as a blocker to the already-working sign-in flow.
+- Google OAuth consent-screen publishing status was set to **In production** by the owner.
+- Google Data Access Verification Center previously stated that verification is not required because the app is not requesting sensitive or restricted scopes. The app uses the basic sign-in identity scopes (`openid`, `email`, `profile`).
+- Branding information was entered and saved by the owner: app name Teddy Web App, homepage `https://teddy-website.pages.dev/`, privacy policy `https://teddy-website.pages.dev/privacy/`, terms `https://teddy-website.pages.dev/terms/`, logo uploaded, and contact/support information supplied by the owner. Do not store personal email addresses or OAuth client secrets in this public document.
+- The first Branding verification attempt reported: the homepage URL `https://teddy-website.pages.dev/` was not registered to the owner. Google instructed the owner to verify homepage ownership and wait 24 hours before retrying.
+- To support Search Console ownership verification without requiring the owner to upload the HTML file, added `web/google34bd30eff1817a8e.html` with the exact Google-provided verification content. Commit: `943e02f593be63685d74465b3cb736e9d0d91a61` (message: `Add Google Search Console ownership verification file`).
+- The owner opened `https://teddy-website.pages.dev/google34bd30eff1817a8e.html` and confirmed Google Search Console displayed **Ownership Verified** for the URL-prefix property `https://teddy-website.pages.dev/`.
+- Google then sent a generic Search Console “Get started” email. This is an informational onboarding email confirming the site is listed in Search Console; it is **not** an approval notice for Google OAuth Branding verification.
+- After Search Console ownership was verified, the owner reports submitting another Branding re-verification request. Current Branding review outcome is **pending / not yet confirmed**.
+
+### Important limitation / risk
+- Search Console verification confirms ownership of the specific URL-prefix property `https://teddy-website.pages.dev/`; it does not establish that the owner owns Cloudflare's shared parent domain `pages.dev`.
+- Therefore Search Console ownership verification may help Google's re-check, but it does not guarantee Google OAuth Branding verification will pass. The shared-domain issue may still be raised.
+- Do not invent a success probability or percentage. No reliable approval-rate data is available for this specific setup.
+- The owner prefers to avoid buying a custom domain and wants free options prioritized. Do not pressure the owner to purchase a domain.
+- If Branding verification is rejected again for shared-domain ownership, explain the limitation clearly and evaluate free alternatives. Do not mark Branding as verified unless the Google Verification Center explicitly confirms approval.
+
+### Next-session handoff
+1. Open Google Auth Platform Verification Center: `https://console.cloud.google.com/auth/verification` and select the correct Google Cloud project (`Teddy Web App`).
+2. Check the latest **Branding verification** status and any reviewer feedback. The owner has already submitted re-verification; do not submit another request unless the current result or Google instructions justify it.
+3. If still pending, wait for Google's review and check again later. The earlier Google message instructed waiting 24 hours after Search Console ownership verification before retrying; the owner has since reported that a re-verification request was submitted. Record the actual submission/result rather than assuming timing or approval.
+4. Keep the distinction clear: Search Console Ownership Verified ≠ OAuth Branding Approved.
+5. Do not change OAuth client IDs, Supabase Google provider secrets/settings, app source, or working sign-in configuration merely to address the Branding review unless a specific verified issue requires it.
+6. Never request or record the Google OAuth Client Secret. It is already configured directly in Supabase.
+
