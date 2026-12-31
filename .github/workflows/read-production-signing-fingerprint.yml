@@ -1,0 +1,36 @@
+name: Read Production Signing Fingerprint
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fingerprint:
+    name: Read public SHA-256 certificate fingerprint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Decode and inspect production signing certificate
+        shell: bash
+        env:
+          PRODUCTION_RELEASE_KEYSTORE_BASE64: ${{ secrets.PRODUCTION_RELEASE_KEYSTORE_BASE64 }}
+          PRODUCTION_RELEASE_STORE_PASSWORD: ${{ secrets.PRODUCTION_RELEASE_STORE_PASSWORD }}
+          PRODUCTION_RELEASE_KEY_ALIAS: ${{ secrets.PRODUCTION_RELEASE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          for secret_name in PRODUCTION_RELEASE_KEYSTORE_BASE64 PRODUCTION_RELEASE_STORE_PASSWORD PRODUCTION_RELEASE_KEY_ALIAS; do
+            if [[ -z "${!secret_name:-}" ]]; then
+              echo "::error::Missing required GitHub Actions secret: ${secret_name}"
+              exit 1
+            fi
+          done
+          KEYSTORE="$RUNNER_TEMP/production-release.jks"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf '%s' "$PRODUCTION_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          keytool -list -v -keystore "$KEYSTORE" \
+            -storepass "$PRODUCTION_RELEASE_STORE_PASSWORD" \
+            -alias "$PRODUCTION_RELEASE_KEY_ALIAS" 2>/dev/null |
+            awk '/SHA256:/{print "Production signing certificate SHA-256: " $2; found=1} END {if (!found) exit 1}'
