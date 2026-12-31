@@ -8,6 +8,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
@@ -26,11 +27,14 @@ object GoogleSignInManager {
         val activity = context.findActivity()
             ?: throw IllegalStateException("Google Sign-In requires an active Android screen.")
 
-        val nonce = generateNonce()
+        val rawNonce = generateNonce()
+        val hashedNonce = MessageDigest.getInstance("SHA-256")
+            .digest(rawNonce.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
         val googleOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(false)
             .setServerClientId(webClientId)
-            .setNonce(nonce)
+            .setNonce(hashedNonce)
             .build()
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(googleOption)
@@ -50,7 +54,7 @@ object GoogleSignInManager {
         val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
         return GoogleToken(
             idToken = googleCredential.idToken,
-            nonce = nonce
+            nonce = rawNonce
         )
     }
 
