@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // [cloud-build] Validate the email callback changes in the cloud Debug APK.
     /** Opens the app from a Supabase email-confirmation redirect and validates the returned token. */
     private fun handleAuthCallbackIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
