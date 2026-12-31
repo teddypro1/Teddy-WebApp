@@ -278,11 +278,11 @@ object AdminRepository {
                 client.newCall(request).execute().use { response ->
                     val json = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
                     val imageUrl = json?.optString("image_url")?.takeIf { it.startsWith("https://") }
-                    if (response.isSuccessful && imageUrl != null) Result(true, imageUrl, "Image uploaded.")
-                    else Result(false, null, json?.optString("error")?.takeIf { it.isNotBlank() } ?: "Image upload failed.")
+                    if (response.isSuccessful && imageUrl != null) Result<String>(true, imageUrl, "Image uploaded.")
+                    else Result<String>(false, null, json?.optString("error")?.takeIf { it.isNotBlank() } ?: "Image upload failed.")
                 }
             } catch (error: Exception) {
-                Result(false, null, error.message ?: "Image upload failed.")
+                Result<String>(false, null, error.message ?: "Image upload failed.")
             }
             mainHandler.post { onResult(result) }
         }.start()
