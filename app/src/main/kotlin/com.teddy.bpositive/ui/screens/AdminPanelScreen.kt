@@ -33,14 +33,23 @@ fun AdminPanelScreen(
     onSend: (String, List<String>) -> Unit,
     onSendTopic: (String) -> Unit,
     onRefresh: () -> Unit,
-    onRefreshDirectory: () -> Unit
+    onRefreshDirectory: () -> Unit,
+    scheduledNotifications: List<AdminRepository.ScheduledNotificationRecord>,
+    isLoadingScheduledNotifications: Boolean,
+    isUploadingNotificationImage: Boolean,
+    notificationImageUrl: String?,
+    onPickNotificationImage: () -> Unit,
+    onRemoveNotificationImage: () -> Unit,
+    onSchedule: (String, String, String, List<String>, String, String?) -> Unit,
+    onRefreshScheduled: () -> Unit,
+    onCancelScheduled: (String) -> Unit
 ) {
     val showBroadcastConfirmation = remember { mutableStateOf(false) }
     val historyFilter = remember { mutableStateOf("All") }
     val historySearch = remember { mutableStateOf("") }
     val audience = remember { mutableStateOf("all_users") }
     val directorySearch = remember { mutableStateOf("") }
-    val selectedEmails = remember { mutableStateListOf<String>() }
+    val selectedEmails = remember { mutableStateListOf<String>() }\n    val scheduleDateTime = remember { mutableStateOf("") }
     val filteredDirectory = directory.filter { user ->
         directorySearch.value.isBlank() ||
             user.email.contains(directorySearch.value, ignoreCase = true) ||
