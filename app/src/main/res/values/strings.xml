@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Epp</string>
+    <string name="google_web_client_id">387238137312-bmsr9dh0nnoj3h5i27nks9u8r7jt3p21.apps.googleusercontent.com</string>
 </resources>

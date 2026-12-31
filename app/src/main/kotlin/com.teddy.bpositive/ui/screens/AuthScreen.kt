@@ -4,6 +4,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import android.widget.Toast
 import com.teddy.bpositive.data.SupabaseAuthRepository
 import com.teddy.bpositive.data.SupabaseSessionManager
+import com.teddy.bpositive.data.GoogleSignInManager
+import com.teddy.bpositive.R
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +28,7 @@ fun AuthScreen(
     onAuthenticated: (SupabaseSessionManager.Session) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var isSignUp by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
@@ -95,6 +99,67 @@ fun AuthScreen(
                     )
 
                     Spacer(Modifier.height(24.dp))
+
+                    OutlinedButton(
+                        onClick = {
+                            isLoading = true
+                            message = ""
+                            coroutineScope.launch {
+                                try {
+                                    val webClientId = context.getString(R.string.google_web_client_id)
+                                    val googleToken = GoogleSignInManager.getGoogleToken(context, webClientId)
+                                    SupabaseAuthRepository.signInWithGoogle(
+                                        context = context,
+                                        idToken = googleToken.idToken,
+                                        nonce = googleToken.nonce
+                                    ) { result ->
+                                        isLoading = false
+                                        message = result.message
+                                        if (result.success && result.session != null) {
+                                            onAuthenticated(result.session)
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    isLoading = false
+                                    message = if (e.javaClass.simpleName.contains("Cancellation", ignoreCase = true)) {
+                                        "Google sign-in cancelled."
+                                    } else {
+                                        e.message ?: "Could not sign in with Google."
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = Color(0xFF202124)
+                        )
+                    ) {
+                        Text(
+                            "G",
+                            color = Color(0xFF4285F4),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text("Continue with Google", fontWeight = FontWeight.SemiBold)
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE1E4EA))
+                        Text("  OR  ", color = Color(0xFF777777), fontSize = 12.sp)
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE1E4EA))
+                    }
+
+                    Spacer(Modifier.height(20.dp))
 
                     OutlinedTextField(
                         value = email,

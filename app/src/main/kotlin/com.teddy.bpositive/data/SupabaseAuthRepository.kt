@@ -90,6 +90,44 @@ object SupabaseAuthRepository {
     }
 
     /**
+     * Exchanges a Google ID token with Supabase and persists the returned
+     * session using the same Android Keystore-backed storage as password login.
+     */
+    fun signInWithGoogle(
+        context: Context,
+        idToken: String,
+        nonce: String,
+        onResult: (Result) -> Unit
+    ) {
+        SupabaseAuth.signInWithGoogleIdToken(idToken, nonce) { authResult ->
+            if (!authResult.success) {
+                onResult(Result(false, authResult.message))
+                return@signInWithGoogleIdToken
+            }
+
+            val accessToken = authResult.accessToken
+            val refreshToken = authResult.refreshToken
+            if (accessToken.isNullOrBlank() || refreshToken.isNullOrBlank()) {
+                onResult(Result(false, "Google sign-in did not return a complete Supabase session."))
+                return@signInWithGoogleIdToken
+            }
+
+            val session = SupabaseSessionManager.Session(
+                accessToken = accessToken,
+                refreshToken = refreshToken,
+                userId = authResult.userId,
+                email = authResult.email
+            )
+            try {
+                SupabaseSessionManager.save(context.applicationContext, session)
+                onResult(Result(true, "Signed in with Google. Session saved securely.", session))
+            } catch (e: Exception) {
+                onResult(Result(false, "Google sign-in succeeded, but secure session storage failed: ${e.message ?: "Unknown error"}"))
+            }
+        }
+    }
+
+    /**
      * Restores a saved session. If the network is unavailable or Supabase is
      * temporarily unreachable, keep the encrypted local session so the user
      * can continue working with locally cached notes. Only a refresh-token

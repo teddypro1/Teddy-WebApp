@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feature/google-sign-in
 
 permissions:
   contents: read
@@ -99,8 +100,18 @@ jobs:
             echo "::error::Could not extract Cloud Debug SHA-256 fingerprint."
             exit 1
           fi
+          SHA1_FINGERPRINT="$(keytool -list -v \
+            -keystore cloud-build/cloud-debug.jks \
+            -storepass "$CLOUD_DEBUG_STORE_PASSWORD" \
+            -alias "$CLOUD_DEBUG_KEY_ALIAS" | awk -F': ' '/SHA1:/{print $2; exit}')"
+          if [[ -z "$SHA1_FINGERPRINT" ]]; then
+            echo "::error::Could not extract Cloud Debug SHA-1 fingerprint."
+            exit 1
+          fi
           echo "Cloud Debug signing certificate SHA-256: $FINGERPRINT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Cloud Debug signing certificate SHA-1: $SHA1_FINGERPRINT" >> "$GITHUB_STEP_SUMMARY"
           echo "Cloud Debug signing certificate SHA-256: $FINGERPRINT"
+          echo "Cloud Debug signing certificate SHA-1: $SHA1_FINGERPRINT"
 
       # Keep the cloud Debug APK build reproducible for App Links verification.
       - name: Assemble Debug APK
