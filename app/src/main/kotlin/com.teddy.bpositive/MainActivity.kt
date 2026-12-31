@@ -112,13 +112,33 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "This link is not an email confirmation link.", Toast.LENGTH_LONG).show()
             return
         }
-        if (accessToken.isNullOrBlank() || refreshToken.isNullOrBlank()) {
-            val message = if (!parameter("code").isNullOrBlank()) {
-                "The confirmation link returned an unsupported PKCE response. Please contact support."
-            } else {
-                "The confirmation link did not contain a valid verification session. Please request a new email."
+        val tokenHash = parameter("token_hash")
+        if (!tokenHash.isNullOrBlank()) {
+            val verificationType = callbackType ?: "signup"
+            if (verificationType !in setOf("signup", "email")) {
+                Toast.makeText(this, "This link is not an email confirmation link.", Toast.LENGTH_LONG).show()
+                return
             }
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            SupabaseAuth.verifyEmailTokenHash(tokenHash, verificationType) { result ->
+                Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+
+        if (accessToken.isNullOrBlank() || refreshToken.isNullOrBlank()) {
+            // Some confirmation redirects complete on Supabase before the app is opened,
+            // leaving no session tokens in the final app link. Do not report this as a
+            // verification failure; let the user continue with the normal sign-in flow.
+            val parameterNames = buildSet {
+                addAll(uri.queryParameterNames)
+                addAll(Uri.parse("https://callback.invalid/?${uri.encodedFragment.orEmpty()}").queryParameterNames)
+            }
+            android.util.Log.i("TeddyAuthCallback", "Callback received without session tokens; parameterNames=$parameterNames")
+            Toast.makeText(
+                this,
+                "Email link opened. Please sign in with your email and password.",
+                Toast.LENGTH_LONG
+            ).show()
             return
         }
 
