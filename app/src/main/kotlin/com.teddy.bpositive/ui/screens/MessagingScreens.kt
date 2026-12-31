@@ -31,6 +31,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
@@ -511,7 +513,20 @@ fun MessagingChatScreen(
     }
     var hasLoggedFirstTimeline by remember(session.userId, conversationId) { mutableStateOf(false) }
     var hasLoggedInitialScroll by remember(session.userId, conversationId) { mutableStateOf(false) }
-    var messageText by remember { mutableStateOf("") }
+    // One draft per conversation: never carry text into another person's chat, keep it on rotation.
+    var messageText by androidx.compose.runtime.saveable.rememberSaveable(session.userId, conversationId) {
+        mutableStateOf("")
+    }
+    var showEmojiRow by remember(conversationId) { mutableStateOf(false) }
+    fun copyMessage(body: String) {
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+            as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Message", body))
+        // Android 13+ already shows its own "copied" confirmation.
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            android.widget.Toast.makeText(context, "Message copied", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     val cachedCallHistory = remember(session.userId, conversationId) {
         com.teddy.bpositive.data.AudioCallHistoryRepository.cached(session.userId, conversationId)
     }
@@ -779,9 +794,13 @@ fun MessagingChatScreen(
                         olderPageCursor = result.olderCursor
                     } else {
                         status = result.message
-                        hasMoreOlderMessages = false // avoid retrying at the same scroll position
                     }
-                    isLoadingOlderMessages = false
+                    if (result.success) isLoadingOlderMessages = false
+                    else coroutineScope.launch {
+                        // Pause before allowing a retry, so a failure neither loops nor ends history for good.
+                        kotlinx.coroutines.delay(8_000L)
+                        isLoadingOlderMessages = false
+                    }
                 }
             }
         }
@@ -1066,6 +1085,9 @@ fun MessagingChatScreen(
                                                     horizontalArrangement = Arrangement.End
                                                 ) {
                                                     OutgoingMessageBubble(
+                                                        modifier = Modifier.pointerInput(message.body) {
+                                                            detectTapGestures(onLongPress = { copyMessage(message.body) })
+                                                        },
                                                         message = message.body,
                                                         timestamp = currentMessageTime,
                                                         showTail = showTail,
@@ -1077,7 +1099,10 @@ fun MessagingChatScreen(
                                                     message = message.body,
                                                     timestamp = currentMessageTime,
                                                     showTail = showTail,
-                                                    modifier = if (showTail) Modifier else Modifier.offset(x = 8.dp)
+                                                    modifier = (if (showTail) Modifier else Modifier.offset(x = 8.dp))
+                                                        .pointerInput(message.body) {
+                                                            detectTapGestures(onLongPress = { copyMessage(message.body) })
+                                                        }
                                                 )
                                             }
                                         }
@@ -1136,7 +1161,7 @@ fun MessagingChatScreen(
                             val scrollFraction = (1f - visibleItems.first().index.toFloat() /
                                 maxFirstIndex).coerceIn(0f, 1f)
                             drawRoundRect(
-                                color = Color.White.copy(alpha = 0.30f),
+                                color = Color.Black.copy(alpha = 0.22f),
                                 topLeft = Offset((size.width - thumbWidth) / 2f, maxTop * scrollFraction),
                                 size = Size(thumbWidth, thumbHeight),
                                 cornerRadius = CornerRadius(thumbWidth / 2f)
@@ -1178,6 +1203,13 @@ fun MessagingChatScreen(
                     }
                 }
             }
+            // Errors are temporary notices, not a permanent red line under the chat.
+            androidx.compose.runtime.LaunchedEffect(status) {
+                if (status.isNotBlank() && messages.isNotEmpty()) {
+                    kotlinx.coroutines.delay(5_000L)
+                    status = ""
+                }
+            }
             if (status.isNotBlank() && messages.isNotEmpty() && status != "No messages yet. Send the first message.") {
                 Text(status, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
@@ -1201,14 +1233,33 @@ fun MessagingChatScreen(
             }
         }
 
+        if (showEmojiRow) {
+            androidx.compose.foundation.lazy.LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
+            ) {
+                val emojis = listOf("😊", "😂", "❤️", "👍", "🙏", "😍", "😢", "😮", "🎉", "🔥", "👋", "🤔")
+                items(emojis.size) { index ->
+                    Box(
+                        modifier = Modifier.size(48.dp).clip(CircleShape)
+                            .clickable { if (messageText.length < 9990) messageText += emojis[index] },
+                        contentAlignment = Alignment.Center
+                    ) { Text(emojis[index], fontSize = 24.sp) }
+                }
+            }
+        }
+        fun comingSoon(feature: String) {
+            android.widget.Toast.makeText(context, "$feature coming soon", android.widget.Toast.LENGTH_SHORT).show()
+        }
+
         MessagingComposeBar(
             text = messageText,
             isSending = isSending,
             onTextChange = { if (it.length <= 10000) messageText = it },
-            onInsertEmoji = { messageText = (messageText + "😊").take(10000) },
-            onAttachmentClick = { status = "File attachments are not available yet." },
-            onCameraClick = { status = "Camera sharing is not available yet." },
-            onVoiceClick = { status = "Voice messages are not available yet." },
+            onInsertEmoji = { showEmojiRow = !showEmojiRow },
+            onAttachmentClick = { comingSoon("File attachments are") },
+            onCameraClick = { comingSoon("Camera sharing is") },
+            onVoiceClick = { comingSoon("Voice messages are") },
             onSend = {
                 val body = messageText.trim()
                 if (body.isNotEmpty() && !isSending) {

@@ -274,8 +274,12 @@ private fun PremiumSearchContent(
             PremiumSearchBar(
                 query = query,
                 onQueryChange = { value ->
+                    // Names may contain spaces and combining marks (e.g. Bengali vowel signs).
                     query = value.filter { ch ->
-                        ch.isLetterOrDigit() || ch == '_' || ch == '.' || ch == '@'
+                        ch.isLetterOrDigit() || ch in "_.@-' " ||
+                            Character.getType(ch).toByte().let {
+                                it == Character.NON_SPACING_MARK || it == Character.COMBINING_SPACING_MARK
+                            } || ch == '\u200C' || ch == '\u200D'
                     }.take(31)
                 },
                 onSearch = {
@@ -338,7 +342,7 @@ private fun PremiumSearchContent(
                         item(key = "idle") {
                             PremiumMessageCard(
                                 title = "Search for someone",
-                                body = "Type at least 2 characters of their username and matches will appear here."
+                                body = "Type at least 2 characters of their name or username and matches will appear here."
                             )
                         }
                         item(key = "tip") { PremiumTipCard() }
@@ -368,7 +372,7 @@ private fun PremiumSearchContent(
                         item(key = "empty") {
                             PremiumMessageCard(
                                 title = "No matching people",
-                                body = "Nobody found for @$normalizedQuery. Check the username and try again. You can search with or without @."
+                                body = "Nobody found for \"$normalizedQuery\". Check the spelling, or try their @username."
                             )
                         }
                         item(key = "tip") { PremiumTipCard() }
@@ -446,7 +450,7 @@ private fun PremiumSearchBar(
         Spacer(Modifier.size(12.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) {
-                Text("Search by @username", color = Color(0xFF9BABA1), fontSize = 15.sp)
+                Text("Search by name or @username", color = Color(0xFF9BABA1), fontSize = 15.sp, maxLines = 1)
             }
             BasicTextField(
                 value = query,
@@ -588,7 +592,9 @@ private fun PremiumPersonCard(
                 badgeSize = 20.dp,
                 badgeSpacing = 3.dp
             )
-            Text("@${profile.username}", color = PremiumMuted, fontSize = 12.5.sp)
+            if (profile.username.isNotBlank()) {
+                Text("@${profile.username}", color = PremiumMuted, fontSize = 12.5.sp, maxLines = 1)
+            }
             if (profile.bio.isNotBlank()) {
                 Text(profile.bio, color = PremiumMuted, fontSize = 11.5.sp, maxLines = 2)
             }
@@ -766,7 +772,7 @@ private fun PremiumTipCard() {
                 withStyle(SpanStyle(color = PremiumEm900, fontWeight = FontWeight.Bold)) {
                     append("Can't find someone?")
                 }
-                append("\nUsernames are unique, so even one wrong letter changes the result.")
+                append("\nAsk for their @username. It is unique, so it finds the right person.")
             },
             color = Color(0xFF3F6552),
             fontSize = 12.sp,
