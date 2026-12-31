@@ -1,0 +1,53 @@
+name: Start New Year website theme on GitHub Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: teddy-new-year-website-window
+  cancel-in-progress: false
+
+jobs:
+  activate-temporary-theme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the production branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Write the seven-day release window
+        env:
+          RELEASE_PUBLISHED_AT: ${{ github.event.release.published_at }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime, json, os
+          published = datetime.datetime.fromisoformat(os.environ["RELEASE_PUBLISHED_AT"].replace("Z", "+00:00"))
+          expires = published + datetime.timedelta(days=7)
+          payload = {
+              "release_tag": os.environ["RELEASE_TAG"],
+              "published_at": published.astimezone(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+              "expires_at": expires.astimezone(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+          }
+          with open("web/new-year-window.json", "w", encoding="utf-8") as output:
+              json.dump(payload, output, ensure_ascii=False, indent=2)
+              output.write("\n")
+          print(json.dumps(payload, ensure_ascii=False))
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/new-year-window.json
+          if git diff --cached --quiet; then
+            echo "The New Year window already matches this release."
+            exit 0
+          fi
+          git commit -m "chore: activate seven-day New Year website theme"
+          git push origin HEAD:main
