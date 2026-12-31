@@ -45,14 +45,28 @@ jobs:
         with:
           languages: java-kotlin
 
-      - name: Prepare Firebase config
+      - name: Prepare build configuration
         shell: bash
         run: |
           set -euo pipefail
           test -f app/google-services.json
           cp app/google-services.json cloud-build/google-services.json
+          keytool -genkeypair \
+            -keystore cloud-build/cloud-debug.jks \
+            -storepass codeql-pass \
+            -keypass codeql-pass \
+            -alias codeql \
+            -dname 'CN=CodeQL' \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 1 \
+            -noprompt
 
       - name: Build Android sources
+        env:
+          CLOUD_DEBUG_STORE_PASSWORD: codeql-pass
+          CLOUD_DEBUG_KEY_ALIAS: codeql
+          CLOUD_DEBUG_KEY_PASSWORD: codeql-pass
         run: gradle --no-daemon --stacktrace -p cloud-build assembleDebug
 
       - name: Analyze
