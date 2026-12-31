@@ -1921,6 +1921,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                                 if (success) {
                                     adminTitle = ""
                                     adminMessage = ""
+                                    adminNotificationImageUrl = null
                                     isLoadingAdminHistory = true
                                     AdminRepository.loadHistory(session) { historyResult ->
                                         if (activeSession?.userId != session.userId) return@loadHistory
@@ -1932,7 +1933,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                             }
                         }
                     },
-                    onSend = { audience, recipientEmails ->
+                    onSend = { audience, recipientEmails, imageUrl ->
                         val session = activeSession ?: return@AdminPanelScreen
                         val titleToSend = adminTitle.trim()
                         val bodyToSend = adminMessage.trim()
@@ -1940,7 +1941,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                             isSendingAdminNotification = true
                             adminStatusMessage = "Sending notification..."
                             AdminRepository.sendNotification(
-                                session, titleToSend, bodyToSend, audience, recipientEmails
+                                session, titleToSend, bodyToSend, audience, recipientEmails, imageUrl
                             ) { result ->
                                 if (activeSession?.userId != session.userId) return@sendNotification
                                 isSendingAdminNotification = false
