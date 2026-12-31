@@ -33,6 +33,12 @@ fun MessagingNavigationEffects(
     onClearPendingNotification: (ChatNotificationRoute) -> Unit
 ) {
     val latestUserId = androidx.compose.runtime.rememberUpdatedState(currentUserId)
+
+    // Invalidate queued preloads immediately when the authenticated account changes.
+    DisposableEffect(session?.userId) {
+        com.teddy.bpositive.data.ConversationMessagePreloader.setSession(session?.userId)
+        onDispose { }
+    }
     val latestUnreadCountChange = androidx.compose.runtime.rememberUpdatedState(onUnreadCountChange)
     val latestConversationListRefresh = androidx.compose.runtime.rememberUpdatedState(onConversationListRefresh)
 
