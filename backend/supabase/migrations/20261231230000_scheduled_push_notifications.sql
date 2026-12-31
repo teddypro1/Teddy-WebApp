@@ -71,3 +71,24 @@ end;
 $$;
 revoke all on function public.cancel_scheduled_push_notification(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.cancel_scheduled_push_notification(uuid, uuid) to service_role;
+
+-- Requires scheduled_push_worker_secret to be provisioned in Vault before applying this migration.
+select cron.schedule(
+  'scheduled-admin-push-dispatch',
+  '30 seconds',
+  $$
+  select net.http_post(
+    url := 'https://axklmzuepqcbxsbxvtdn.supabase.co/functions/v1/scheduled-push-admin',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-scheduler-secret', (
+        select decrypted_secret
+        from vault.decrypted_secrets
+        where name = 'scheduled_push_worker_secret'
+      )
+    ),
+    body := jsonb_build_object('trigger', 'cron'),
+    timeout_milliseconds := 10000
+  );
+  $$
+);
