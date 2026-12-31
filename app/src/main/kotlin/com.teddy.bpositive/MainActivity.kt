@@ -193,6 +193,31 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    /** Ask once for exact-alarm access so the offline New Year greeting can fire at midnight. */
+    private fun requestNewYearExactAlarmAccess() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return
+        val alarmManager = getSystemService(android.app.AlarmManager::class.java)
+        if (alarmManager.canScheduleExactAlarms()) return
+        val prefs = getSharedPreferences("teddy_new_year_notification", MODE_PRIVATE)
+        if (prefs.getBoolean("exact_alarm_prompted", false)) return
+        prefs.edit().putBoolean("exact_alarm_prompted", true).apply()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Schedule the New Year greeting")
+            .setMessage("Allow Alarms & reminders so Teddy can show your New Year greeting at midnight, even without internet. If you skip this, Android may delay the notification.")
+            .setPositiveButton("Allow") { _, _ ->
+                runCatching {
+                    startActivity(
+                        Intent(
+                            android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            android.net.Uri.parse("package:$packageName")
+                        )
+                    )
+                }
+            }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
             if (!isGranted) {
@@ -201,6 +226,7 @@ class MainActivity : ComponentActivity() {
                 requestFullScreenAfterNotificationPermission = false
                 requestFullScreenCallPermission()
             }
+            if (isGranted) requestNewYearExactAlarmAccess()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -239,6 +265,8 @@ class MainActivity : ComponentActivity() {
                 android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            requestNewYearExactAlarmAccess()
         }
 
         val previousOrientation = savedInstanceState?.getInt(KEY_LAST_ORIENTATION)
@@ -264,6 +292,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         logLifecycle("onResume")
         com.teddy.bpositive.app.updates.UpdateManager.onResume(this)
+        // Re-register after returning from Android's exact-alarm access settings.
+        com.teddy.bpositive.data.NewYearNotificationScheduler.schedule(this, force = true)
     }
 
     override fun onPause() {
