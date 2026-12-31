@@ -170,15 +170,8 @@ fun MessagingHomeScreen(
     val sharedConversationState by MessagingHomeRepository
         .conversationSummariesFlow(session.userId)
         .collectAsStateWithLifecycle()
-    var diskCachedConversations by remember(session.userId) {
-        mutableStateOf<List<MessagingHomeRepository.ConversationSummary>?>(null)
-    }
-    var hasCompletedCacheHydration by remember(session.userId) {
-        mutableStateOf(sharedConversationState != null)
-    }
-    val effectiveConversationState = sharedConversationState ?: diskCachedConversations
     // A chat that was only opened (no message or call yet) is not listed, as in WhatsApp.
-    val conversations = effectiveConversationState.orEmpty()
+    val conversations = sharedConversationState.orEmpty()
         .filter { !it.lastMessageBody.isNullOrBlank() || it.unreadCount > 0 }
         .let { cached ->
             if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
@@ -218,7 +211,6 @@ fun MessagingHomeScreen(
 
     androidx.compose.runtime.LaunchedEffect(sharedConversationState) {
         if (sharedConversationState != null) {
-            hasCompletedCacheHydration = true
             isLoadingConversations = false
             conversationStatus = ""
         }
@@ -235,7 +227,7 @@ fun MessagingHomeScreen(
 
     fun refreshConversations() {
         if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
-            val cached = effectiveConversationState
+            val cached = sharedConversationState
             conversationStatus = if (cached.isNullOrEmpty()) {
                 "Offline. No saved conversations are available on this device."
             } else {
@@ -253,16 +245,9 @@ fun MessagingHomeScreen(
 
     androidx.compose.runtime.LaunchedEffect(session.userId) {
         MessagingHomeRepository.loadCachedConversationsAsync(context, session.userId) { cached ->
-            val currentMemorySnapshot = MessagingHomeRepository.inMemoryCachedConversations(session.userId)
-            if (currentMemorySnapshot == null) diskCachedConversations = cached
-            hasCompletedCacheHydration = true
             if (!com.teddy.bpositive.utils.hasValidatedInternet(context)) {
-                val available = currentMemorySnapshot ?: cached
-                conversationStatus = if (available.isNullOrEmpty()) {
-                    "Offline. No saved conversations are available on this device."
-                } else {
-                    "Offline — showing saved conversations."
-                }
+                conversationStatus = if (cached.isNullOrEmpty()) "Offline. No saved conversations are available on this device."
+                    else "Offline — showing saved conversations."
             }
             isLoadingConversations = false
         }
@@ -289,7 +274,7 @@ fun MessagingHomeScreen(
             query = conversationSearchQuery,
             onQueryChange = { conversationSearchQuery = it },
             conversations = conversations,
-            isLoading = isLoadingConversations || !hasCompletedCacheHydration,
+            isLoading = isLoadingConversations,
             currentUserId = session.userId,
             verifiedAdminUserId = verifiedAdminUserId,
             selectedFilter = selectedSearchFilter,
@@ -319,7 +304,7 @@ fun MessagingHomeScreen(
                 ConversationList(
                     modifier = Modifier.fillMaxSize(),
                     conversations = conversations,
-                    isLoading = isLoadingConversations || !hasCompletedCacheHydration,
+                    isLoading = isLoadingConversations,
                     status = conversationStatus,
                     currentUserId = session.userId,
                     verifiedAdminUserId = verifiedAdminUserId,
@@ -551,10 +536,12 @@ fun MessagingChatScreen(
     var hasCompletedInitialMessageLoad by remember(session.userId, conversationId) {
         mutableStateOf(false)
     }
-    var hasCompletedInitialCacheLoad by remember(session.userId, conversationId) {
-        mutableStateOf(initialMemoryMessages != null)
-    }
     var hasCompletedInitialCallHistoryLoad by remember(session.userId, conversationId) {
+        mutableStateOf(false)
+    }
+    // True only after the server has answered. An empty local cache (offline or a
+    // failed request) does not prove that this is a new conversation.
+    var hasServerHistory by remember(session.userId, conversationId) {
         mutableStateOf(false)
     }
     // The call itself lives in CallManager; this screen only observes its own conversation's call.
@@ -733,10 +720,13 @@ fun MessagingChatScreen(
                     }
                     messages = updatedMessages
                 }
-                com.teddy.bpositive.data.MessagingRepository.cacheMessages(
-                    context, session.userId, conversationId, updatedMessages
-                )
+                if (result.historyPageLoaded || updatedMessages.isNotEmpty()) {
+                    com.teddy.bpositive.data.MessagingRepository.cacheMessages(
+                        context, session.userId, conversationId, updatedMessages
+                    )
+                }
                 if (result.historyPageLoaded) {
+                    hasServerHistory = true
                     hasMoreOlderMessages = result.hasMoreMessages
                     olderPageCursor = result.olderCursor
                 }
@@ -759,22 +749,15 @@ fun MessagingChatScreen(
     }
 
     androidx.compose.runtime.LaunchedEffect(conversationId, targetMessageId) {
-        if (initialMemoryMessages != null) {
-            hasCompletedInitialCacheLoad = true
-            refreshMessages()
-        } else {
-            com.teddy.bpositive.data.MessagingRepository.loadCachedMessagesAsync(
-                context, session.userId, conversationId
-            ) { cached ->
-                if (messages.isEmpty() && cached != null) {
-                    messages = cached
-                    isLoading = false
-                }
-                hasCompletedInitialCacheLoad = true
-                // Wait for encrypted SQLite hydration before allowing an empty-chat screen.
-                refreshMessages()
+        com.teddy.bpositive.data.MessagingRepository.loadCachedMessagesAsync(
+            context, session.userId, conversationId
+        ) { cached ->
+            if (messages.isEmpty() && cached != null) {
+                messages = cached
+                isLoading = false
             }
         }
+        refreshMessages()
         if (!targetMessageId.isNullOrBlank()) {
             com.teddy.bpositive.data.MessagingRepository.loadMessageById(
                 context, session, conversationId, targetMessageId
@@ -784,6 +767,17 @@ fun MessagingChatScreen(
                         .distinctBy { it.clientMessageId ?: it.id }
                         .sortedWith(compareBy<com.teddy.bpositive.data.MessagingRepository.Message> { it.createdAt }.thenBy { it.id })
                 }
+            }
+        }
+    }
+
+    // If history could not be loaded at all, retry once the connection returns.
+    androidx.compose.runtime.LaunchedEffect(conversationId, isScreenResumed, hasServerHistory) {
+        if (!isScreenResumed || hasServerHistory) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(3_000L)
+            if (messages.isEmpty() && com.teddy.bpositive.utils.hasValidatedInternet(context)) {
+                refreshMessages()
             }
         }
     }
@@ -1035,11 +1029,22 @@ fun MessagingChatScreen(
             // first available local/network rows immediately; wait only when the
             // timeline is empty and both initial sources are still unresolved.
             val isInitialLoadPending = timelineEntries.isEmpty() &&
-                (!hasCompletedInitialCacheLoad || !hasCompletedInitialMessageLoad ||
-                    !hasCompletedInitialCallHistoryLoad)
+                (!hasCompletedInitialMessageLoad || !hasCompletedInitialCallHistoryLoad)
             if (isInitialLoadPending) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
+                }
+            } else if (messages.isEmpty() && callHistory.isEmpty() && !hasServerHistory) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "Couldn't load messages. They will appear when you're back online.",
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF54656F)
+                    )
                 }
             } else if (messages.isEmpty() && callHistory.isEmpty()) {
                 com.teddy.bpositive.ui.screens.messaging.chat.ChatIntro(
@@ -1243,7 +1248,7 @@ fun MessagingChatScreen(
         }
 
         // Conversation starters for an empty chat. They only fill the input; the user still presses Send.
-        if (hasCompletedInitialMessageLoad && messages.isEmpty() && callHistory.isEmpty() && messageText.isBlank()) {
+        if (hasServerHistory && messages.isEmpty() && callHistory.isEmpty() && messageText.isBlank()) {
             androidx.compose.foundation.lazy.LazyRow(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
