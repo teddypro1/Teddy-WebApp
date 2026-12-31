@@ -544,6 +544,19 @@ fun MessagingChatScreen(
     var hasServerHistory by remember(session.userId, conversationId) {
         mutableStateOf(false)
     }
+    // The saved chat list also works offline: a row with no last message was never started.
+    fun hasNoLastMessage(rows: List<MessagingHomeRepository.ConversationSummary>?): Boolean {
+        val row = rows?.firstOrNull { it.conversationId == conversationId } ?: return false
+        return row.lastMessageAt == null && row.lastMessageBody == null
+    }
+    var isUnstartedChat by remember(session.userId, conversationId) {
+        mutableStateOf(hasNoLastMessage(MessagingHomeRepository.inMemoryCachedConversations(session.userId)))
+    }
+    androidx.compose.runtime.LaunchedEffect(session.userId, conversationId) {
+        MessagingHomeRepository.loadCachedConversationsAsync(context, session.userId) { rows ->
+            isUnstartedChat = hasNoLastMessage(rows)
+        }
+    }
     // The call itself lives in CallManager; this screen only observes its own conversation's call.
     val callUiState = if (com.teddy.bpositive.messaging.call.CallManager.peer?.conversationId == conversationId) {
         com.teddy.bpositive.messaging.call.CallManager.state
@@ -1034,7 +1047,7 @@ fun MessagingChatScreen(
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-            } else if (messages.isEmpty() && callHistory.isEmpty() && !hasServerHistory) {
+            } else if (messages.isEmpty() && callHistory.isEmpty() && !hasServerHistory && !isUnstartedChat) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp),
                     contentAlignment = Alignment.Center
@@ -1053,7 +1066,7 @@ fun MessagingChatScreen(
                     avatarUrl = avatarUrl,
                     verified = otherUserId == verifiedAdminUserId,
                     // The repository's own "no messages" status is replaced by the friendlier default.
-                    notice = if (status.startsWith("No messages yet")) "" else status,
+                    notice = if (status.startsWith("No messages yet") || (isUnstartedChat && !hasServerHistory)) "" else status,
                     modifier = Modifier.weight(1f)
                 )
             } else {
@@ -1248,7 +1261,7 @@ fun MessagingChatScreen(
         }
 
         // Conversation starters for an empty chat. They only fill the input; the user still presses Send.
-        if (hasServerHistory && messages.isEmpty() && callHistory.isEmpty() && messageText.isBlank()) {
+        if ((hasServerHistory || isUnstartedChat) && messages.isEmpty() && callHistory.isEmpty() && messageText.isBlank()) {
             androidx.compose.foundation.lazy.LazyRow(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
