@@ -33,7 +33,7 @@ object TopicRepository {
     .addHeader("Content-Type","application/json").post(payload.toString().toRequestBody(media)).build()
    val result=try{client.newCall(req).execute().use{res->val raw=res.body?.string().orEmpty();val data=runCatching{JSONObject(raw)}.getOrNull()
     Triple(res.isSuccessful&&data?.optBoolean("success",true)!=false,data,data?.optString("error")?.takeIf{it.isNotBlank()}?:"HTTP ${res.code}")}}
-    catch(e:Exception){Triple(false,null,"Network error: ${e.message?: "Unknown"}")}
+    catch(e:Exception){Triple(false,null,"Connection unavailable. Check your internet connection and try again.")}
    handler.post{done(result.first,result.second,result.third)}
   }.start()
  }
