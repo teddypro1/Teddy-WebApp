@@ -196,6 +196,10 @@ class MainActivity : ComponentActivity() {
     /** Ask once for exact-alarm access so the offline New Year greeting can fire at midnight. */
     private fun requestNewYearExactAlarmAccess() {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return
+        val newYearAt = java.time.ZonedDateTime.of(
+            2027, 1, 1, 0, 0, 0, 0, java.time.ZoneId.of("Asia/Dhaka")
+        ).toInstant().toEpochMilli()
+        if (System.currentTimeMillis() >= newYearAt) return
         val alarmManager = getSystemService(android.app.AlarmManager::class.java)
         if (alarmManager.canScheduleExactAlarms()) return
         val prefs = getSharedPreferences("teddy_new_year_notification", MODE_PRIVATE)
