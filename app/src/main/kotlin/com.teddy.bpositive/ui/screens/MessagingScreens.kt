@@ -168,10 +168,13 @@ fun MessagingHomeScreen(
     val sharedConversationState by MessagingHomeRepository
         .conversationSummariesFlow(session.userId)
         .collectAsStateWithLifecycle()
-    val conversations = sharedConversationState.orEmpty().let { cached ->
-        if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
-        else cached.map { it.copy(isOnline = false) }
-    }
+    // A chat that was only opened (no message or call yet) is not listed, as in WhatsApp.
+    val conversations = sharedConversationState.orEmpty()
+        .filter { !it.lastMessageBody.isNullOrBlank() || it.unreadCount > 0 }
+        .let { cached ->
+            if (com.teddy.bpositive.utils.hasValidatedInternet(context)) cached
+            else cached.map { it.copy(isOnline = false) }
+        }
 
     // Warm the newest chat histories while the user is still on the Chat List.
     // The preloader deduplicates work and keeps network concurrency bounded.
@@ -306,7 +309,7 @@ fun MessagingHomeScreen(
                     welcome = {
                         com.teddy.bpositive.ui.screens.messaging.chatlist.ChatWelcome(
                             userName = welcome?.myName,
-                            admin = welcome?.takeIf { it.shouldShowSuggestion }?.admin?.takeIf { it.id != session.userId },
+                            admin = welcome?.admin?.takeIf { it.id != session.userId },
                             notice = conversationStatus,
                             onRetry = { refreshConversations(); loadWelcome() },
                             onMessageAdmin = onSuggestedAdminClick,
@@ -994,13 +997,15 @@ fun MessagingChatScreen(
                     CircularProgressIndicator()
                 }
             } else if (messages.isEmpty() && callHistory.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (status.isNotBlank()) status else "No messages yet. Say hello!",
-                        color = Color(0xFF667781),
-                        textAlign = TextAlign.Center
-                    )
-                }
+                com.teddy.bpositive.ui.screens.messaging.chat.ChatIntro(
+                    name = displayName,
+                    username = username,
+                    avatarUrl = avatarUrl,
+                    verified = otherUserId == verifiedAdminUserId,
+                    // The repository's own "no messages" status is replaced by the friendlier default.
+                    notice = if (status.startsWith("No messages yet")) "" else status,
+                    modifier = Modifier.weight(1f)
+                )
             } else {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
