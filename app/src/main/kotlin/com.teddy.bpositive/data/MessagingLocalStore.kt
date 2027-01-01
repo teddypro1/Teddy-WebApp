@@ -521,6 +521,16 @@ object MessagingLocalStore {
     private fun JSONObject.nullableString(key: String): String? =
         optString(key).takeIf { it.isNotBlank() && it != "null" }
 
+    /**
+     * Keystore encryption is slow, and every save rewrites the whole list. Remember the
+     * ciphertext of unchanged records so a send or tick update only encrypts what changed;
+     * otherwise a new message waits behind dozens of re-encryptions.
+     */
+    private val cipherCache = object : LinkedHashMap<String, Pair<String, String>>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, String>>?): Boolean =
+            size > 1_000
+    }
+
     @Synchronized
     private fun encrypt(
         userId: String,
@@ -528,6 +538,10 @@ object MessagingLocalStore {
         recordId: String,
         plaintext: String
     ): String {
+        val cacheKey = "$userId|$scope|$recordId"
+        cipherCache[cacheKey]?.let { (cachedPlain, cachedEncrypted) ->
+            if (cachedPlain == plaintext) return cachedEncrypted
+        }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         cipher.updateAAD("$userId|$scope|$recordId".toByteArray(StandardCharsets.UTF_8))
@@ -538,6 +552,7 @@ object MessagingLocalStore {
         System.arraycopy(iv, 0, combined, 1, iv.size)
         System.arraycopy(encrypted, 0, combined, 1 + iv.size, encrypted.size)
         return Base64.encodeToString(combined, Base64.NO_WRAP)
+            .also { cipherCache[cacheKey] = plaintext to it }
     }
 
     @Synchronized
@@ -559,6 +574,7 @@ object MessagingLocalStore {
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
         cipher.updateAAD("$userId|$scope|$recordId".toByteArray(StandardCharsets.UTF_8))
         return String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
+            .also { cipherCache["$userId|$scope|$recordId"] = it to encoded }
     }
 
     @Synchronized

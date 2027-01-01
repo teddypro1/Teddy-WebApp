@@ -435,22 +435,9 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            // Chat messages use the dedicated channel sound on Android 8.0+.
-            // On older Android versions, attach the bundled sound directly and
-            // retain vibration without also triggering the system default sound.
-            .setDefaults(
-                if (isChatNotification) NotificationCompat.DEFAULT_VIBRATE
-                else NotificationCompat.DEFAULT_ALL
-            )
+            // Sound and vibration come from the notification channel (minSdk 26).
             .setShowWhen(true)
             .setWhen(timestampMs)
-
-        if (isChatNotification && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            val chatSoundUri = Uri.parse(
-                "android.resource://$packageName/raw/water_drop"
-            )
-            builder.setSound(chatSoundUri)
-        }
 
         val imageBitmap = imageUrl?.let(::downloadNotificationImage)
         if (imageBitmap != null && !isChatNotification) {
