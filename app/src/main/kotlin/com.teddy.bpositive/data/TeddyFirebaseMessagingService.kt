@@ -447,7 +447,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
 
         if (isChatNotification && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             val chatSoundUri = Uri.parse(
-                "android.resource://$packageName/${R.raw.water_drop}"
+                "android.resource://$packageName/raw/water_drop"
             )
             builder.setSound(chatSoundUri)
         }
@@ -554,7 +554,7 @@ class TeddyFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         const val CHANNEL_ID = "teddy_webapp_general"
-        const val CHAT_CHANNEL_ID = "teddy_chat_messages_v3"
+        const val CHAT_CHANNEL_ID = "teddy_chat_messages_v4"
         private const val TAG = "TeddyFCM"
         private const val CHAT_GROUP_KEY = "com.teddy.bpositive.CHAT_MESSAGES"
         private const val CHAT_SUMMARY_ID = 0x7e00

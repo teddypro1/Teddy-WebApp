@@ -126,7 +126,7 @@ object FcmTokenManager {
         }
         manager.createNotificationChannel(channel)
         val chatSoundUri = Uri.parse(
-            "android.resource://${context.packageName}/${com.teddy.bpositive.R.raw.water_drop}"
+            "android.resource://${context.packageName}/raw/water_drop"
         )
         val chatSoundAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
@@ -140,9 +140,14 @@ object FcmTokenManager {
             description = "New chat messages with previews and inline replies"
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
             enableVibration(true)
+            // The first value is a wait: the sound player needs a moment to start, so the
+            // vibration begins slightly later to land together with it.
+            vibrationPattern = longArrayOf(100, 180, 90, 180)
             setShowBadge(true)
             setSound(chatSoundUri, chatSoundAttributes)
         }
         manager.createNotificationChannel(chatChannel)
+        // Channel sound and vibration can't be changed in place; remove the replaced channel.
+        manager.deleteNotificationChannel("teddy_chat_messages_v3")
     }
 }
