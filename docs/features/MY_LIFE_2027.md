@@ -40,3 +40,5 @@
 - Yearly/monthly analytics include completed-day consistency, completed-prayer counts, monthly mood averages, and yearly mood averages in addition to expense, vocabulary and study trends.
 
 - Save-time calculations derive overnight sleep duration from previous-night bedtime and today's wake time, nap duration from nap start/end, vocabulary count from non-empty word-list lines when count is blank, and expense total from line-leading amounts when the total is blank. Explicitly entered totals/counts are preserved.
+
+- The My Life screen is organized into three top-level tabs: Overview (year summary, calendar heatmap and trends), Daily log (date selection, opt-in screen-time import and entry form), and History (month filter and CSV export). It opens on Daily log for quick entry; selecting a date from the calendar/history opens that day's form.
