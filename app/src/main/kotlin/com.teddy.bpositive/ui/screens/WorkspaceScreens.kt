@@ -92,9 +92,16 @@ fun SettingsScreen(
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("My Life 2027", fontWeight = FontWeight.SemiBold)
-                Text("Track your daily routine, meals, prayers, learning, mood, expenses and yearly progress in a private diary.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Button(onClick = onOpenMyLife, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    if (accountEmail.isBlank()) "Sign in to create and access your private daily life diary."
+                    else "Track your daily routine, meals, prayers, learning, mood, expenses and yearly progress in a private diary.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
+                )
+                Button(
+                    onClick = onOpenMyLife,
+                    enabled = accountEmail.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text("Open My Life 2027")
                 }
             }
