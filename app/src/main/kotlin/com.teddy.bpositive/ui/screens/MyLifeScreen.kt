@@ -273,6 +273,16 @@ fun MyLifeScreen(
         Text("Yearly calendar", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text("যে দিনগুলোর রেকর্ড আছে, সেগুলো রঙ দিয়ে চিহ্নিত। দিন নির্বাচন করে রেকর্ড খুলতে পারো।",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LegendItem(MaterialTheme.colorScheme.primary, "Completed")
+            LegendItem(MaterialTheme.colorScheme.tertiary, "In progress")
+            LegendItem(MaterialTheme.colorScheme.secondaryContainer, "Draft")
+            LegendItem(MaterialTheme.colorScheme.surfaceVariant, "No entry")
+        }
         yearMonths.forEach { month ->
             val monthDate = LocalDate.parse("$month-01")
             val monthRows = yearEntries.filter { it.date.startsWith(month) }.associateBy { it.date }
@@ -684,3 +694,11 @@ private fun TrendBar(label: String, value: Double, maxValue: Double, valueLabel:
 private fun monthName(month: Int): String = listOf(
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
 ).getOrElse(month - 1) { "Jan" }
+
+@Composable
+private fun LegendItem(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(color))
+        Text(label, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
