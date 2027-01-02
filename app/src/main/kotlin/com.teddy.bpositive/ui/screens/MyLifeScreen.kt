@@ -42,9 +42,11 @@ private val lifeSections = listOf(
         LifeField("morning_exercise", "সকালের ব্যায়াম", "কী করেছ এবং কতক্ষণ"),
         LifeField("afternoon_walk", "বিকেলের হাঁটা", "কতক্ষণ / কত দূর"),
         LifeField("sports", "খেলাধুলা", "খেলার ধরন ও সময়"),
-        LifeField("day_nap", "দুপুরের ঘুম", "শুরু–শেষ সময় অথবা মোট মিনিট"),
-        LifeField("night_sleep", "রাতে ঘুমানোর সময়", "যেমন 11:00 PM"),
-        LifeField("sleep_duration", "রাতের ঘুমের মোট সময়", "যেমন 7 ঘণ্টা 30 মিনিট")
+        LifeField("nap_start", "দুপুরের ঘুম — শুরু", "যেমন 01:15 PM"),
+        LifeField("nap_end", "দুপুরের ঘুম — শেষ", "যেমন 02:00 PM"),
+        LifeField("day_nap", "দুপুরের ঘুমের মোট সময়", "সময় থেকে স্বয়ংক্রিয় হিসাব হবে; নইলে নিজে লিখো"),
+        LifeField("night_sleep", "গত রাতে ঘুমাতে যাওয়ার সময়", "যেমন 11:00 PM"),
+        LifeField("sleep_duration", "রাতের ঘুমের মোট সময়", "ঘুমাতে যাওয়া ও ওঠার সময় দিলে স্বয়ংক্রিয় হিসাব হবে")
     )),
     LifeSection("Meals & hydration", "খাবারের বিবরণ ও পানি পান।", listOf(
         LifeField("breakfast", "সকালের নাশতা", "কী খেয়েছ এবং কয়টায়", true),
@@ -112,6 +114,38 @@ private fun parseDurationMinutes(value: String): Int {
     return hours * 60 + minutes
 }
 
+
+
+private fun parseClockMinutes(value: String): Int? {
+    val text = value.trim().uppercase(Locale.ROOT)
+    val formatters = listOf(
+        DateTimeFormatter.ofPattern("h:mm a", Locale.US),
+        DateTimeFormatter.ofPattern("hh:mm a", Locale.US),
+        DateTimeFormatter.ofPattern("H:mm", Locale.US),
+        DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    )
+    return formatters.firstNotNullOfOrNull { formatter ->
+        runCatching { java.time.LocalTime.parse(text, formatter) }.getOrNull()?.let {
+            it.hour * 60 + it.minute
+        }
+    }
+}
+
+private fun durationBetween(start: String, end: String): String? {
+    val startMinutes = parseClockMinutes(start) ?: return null
+    val endMinutes = parseClockMinutes(end) ?: return null
+    val duration = (endMinutes - startMinutes + 1440) % 1440
+    if (duration <= 0) return null
+    return "${duration / 60}h ${duration % 60}m"
+}
+
+private fun countVocabularyLines(value: String): Int =
+    value.lineSequence().count { it.trim().isNotEmpty() }
+
+private fun sumExpenseLines(value: String): Double =
+    value.lineSequence().mapNotNull { line ->
+        Regex("^\\s*(\\d+(?:\\.\\d+)?)").find(line)?.groupValues?.get(1)?.toDoubleOrNull()
+    }.sum()
 
 private fun longestCompletedStreak(entries: List<MyLifeRepository.Entry>): Int {
     val dates = entries.filter { it.stage == "completed" }
@@ -587,6 +621,26 @@ fun MyLifeScreen(
                     status = "Saving your private record..."
                     val payload = JSONObject()
                     values.forEach { (key, value) -> payload.put(key, value) }
+                    durationBetween(values["night_sleep"].orEmpty(), values["wake_time"].orEmpty())?.let { calculated ->
+                        payload.put("sleep_duration", calculated)
+                        values["sleep_duration"] = calculated
+                    }
+                    durationBetween(values["nap_start"].orEmpty(), values["nap_end"].orEmpty())?.let { calculated ->
+                        payload.put("day_nap", calculated)
+                        values["day_nap"] = calculated
+                    }
+                    if (values["english_word_count"].isNullOrBlank() && !values["english_words"].isNullOrBlank()) {
+                        val count = countVocabularyLines(values["english_words"].orEmpty())
+                        payload.put("english_word_count", count.toString())
+                        values["english_word_count"] = count.toString()
+                    }
+                    if (values["money_spent"].isNullOrBlank() && !values["expense_reasons"].isNullOrBlank()) {
+                        val total = sumExpenseLines(values["expense_reasons"].orEmpty())
+                        if (total > 0) {
+                            payload.put("money_spent", total.toString())
+                            values["money_spent"] = total.toString()
+                        }
+                    }
                     MyLifeRepository.save(session, selectedDate, stage, payload) { result ->
                         saving = false
                         if (result.success && result.data != null) {
