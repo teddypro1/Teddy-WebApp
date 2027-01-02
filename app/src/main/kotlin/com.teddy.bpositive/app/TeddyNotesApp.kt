@@ -90,6 +90,7 @@ import com.teddy.bpositive.ui.screens.NotificationInboxScreen
 import com.teddy.bpositive.ui.screens.ProfilePage
 import com.teddy.bpositive.ui.screens.SecureVaultScreen
 import com.teddy.bpositive.ui.screens.SettingsScreen
+import com.teddy.bpositive.ui.screens.MyLifeScreen
 import com.teddy.bpositive.ui.screens.TrashScreen
 import com.teddy.bpositive.ui.screens.messaging.chatlist.ChatListBottomNavigation
 import com.teddy.bpositive.ui.system.AppSystemBarEffect
@@ -949,6 +950,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
     }
     // Secure Vault is intentionally never restored automatically after backgrounding.
     var showVaultScreen by rememberSaveable(userId) { mutableStateOf(false) }
+    var showMyLifeScreen by rememberSaveable(userId) { mutableStateOf(false) }
     var pendingVaultNoteAction by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
     LaunchedEffect(hasVerifiedAdminAccess) {
         if (!hasVerifiedAdminAccess && selectedTab == "Admin") selectedTab = "Settings"
@@ -2082,6 +2084,14 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         }
                     }
                 )
+            } else if (selectedTab == "Settings" && showMyLifeScreen) {
+                activeSession?.let { lifeSession ->
+                    MyLifeScreen(
+                        session = lifeSession,
+                        contentPadding = padding,
+                        onBack = { showMyLifeScreen = false }
+                    )
+                } ?: Text("Please sign in again to open My Life.")
             } else if (selectedTab == "Settings" && showVaultScreen) {
                 activeSession?.let { vaultSession ->
                     SecureVaultScreen(
@@ -2107,6 +2117,7 @@ fun TeddyNotesApp(suppressInitialSyncSuccessToast: Boolean = false) {
                         selectedTab = "Admin"
                     },
                     onOpenVault = { showVaultScreen = true },
+                    onOpenMyLife = { showMyLifeScreen = true },
                     contentPadding = padding,
                     onDarkModeChange = { enabled ->
                         darkMode = enabled
