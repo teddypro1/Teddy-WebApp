@@ -8,8 +8,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 
 /**
@@ -40,7 +38,7 @@ object MyLifeRepository {
             callback(Result(false, message = "Please sign in again."))
             return
         }
-        requestAsync(session, "GET", "/rest/v1/daily_life_entries?user_id=eq.$userId&entry_date=gte.${month}-01&entry_date=lt.${nextMonth(month)}&select=entry_date,stage,payload,updated_at&order=entry_date.desc", null) { response ->
+        requestAsync(session, "GET", "/rest/v1/daily_life_entries?user_id=eq.$userId&entry_date=gte.${month}-01&entry_date=lt.${nextMonth(month)}-01&select=entry_date,stage,payload,updated_at&order=entry_date.desc", null) { response ->
             if (response.first) {
                 try {
                     val array = JSONArray(response.second)
