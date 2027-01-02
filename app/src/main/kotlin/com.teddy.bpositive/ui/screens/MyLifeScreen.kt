@@ -457,11 +457,6 @@ fun MyLifeScreen(
         }
 
         if (activeView == 1) {
-            Text("Daily record", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-    
-        }
-
-        if (activeView == 2) {
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -680,64 +675,68 @@ fun MyLifeScreen(
             }
             if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     
+    
+        }
+
+        if (activeView == 2) {
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Monthly history", fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "Hide" else "Show") }
-                    }
-                    var monthMenu by remember { mutableStateOf(false) }
-                    Box {
-                        OutlinedButton(onClick = { monthMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text(monthName(selectedMonth.takeLast(2).toIntOrNull() ?: 1) + " 2027")
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Monthly history", fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "Hide" else "Show") }
                         }
-                        DropdownMenu(expanded = monthMenu, onDismissRequest = { monthMenu = false }) {
-                            yearMonths.forEach { month ->
-                                DropdownMenuItem(
-                                    text = { Text(monthName(month.takeLast(2).toInt()) + " 2027") },
-                                    onClick = { selectedMonth = month; monthMenu = false }
-                                )
+                        var monthMenu by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { monthMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(monthName(selectedMonth.takeLast(2).toIntOrNull() ?: 1) + " 2027")
                             }
-                        }
-                    }
-                    Text("রেকর্ড: ${monthEntries.size} দিন • Completed: ${monthEntries.count { it.stage == "completed" }} • খরচ: ৳${String.format(Locale.US, "%.0f", monthSpend)} • শব্দ: $monthWords",
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (showHistory) {
-                        if (monthEntries.isEmpty()) Text("এই মাসে এখনো কোনো রেকর্ড নেই।", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        monthEntries.sortedByDescending { it.date }.forEach { entry ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable { selectedDate = entry.date; dateInput = entry.date; activeView = 1 }.padding(vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(entry.date, fontWeight = FontWeight.Medium)
-                                    Text(
-                                        when (entry.stage) {
-                                            "completed" -> "Completed"
-                                            "in_progress" -> "In progress"
-                                            else -> "Draft"
-                                        },
-                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            DropdownMenu(expanded = monthMenu, onDismissRequest = { monthMenu = false }) {
+                                yearMonths.forEach { month ->
+                                    DropdownMenuItem(
+                                        text = { Text(monthName(month.takeLast(2).toInt()) + " 2027") },
+                                        onClick = { selectedMonth = month; monthMenu = false }
                                     )
                                 }
-                                Text("Open ›", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
                             }
-                            HorizontalDivider()
+                        }
+                        Text("রেকর্ড: ${monthEntries.size} দিন • Completed: ${monthEntries.count { it.stage == "completed" }} • খরচ: ৳${String.format(Locale.US, "%.0f", monthSpend)} • শব্দ: $monthWords",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (showHistory) {
+                            if (monthEntries.isEmpty()) Text("এই মাসে এখনো কোনো রেকর্ড নেই।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            monthEntries.sortedByDescending { it.date }.forEach { entry ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { selectedDate = entry.date; dateInput = entry.date; activeView = 1 }.padding(vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(entry.date, fontWeight = FontWeight.Medium)
+                                        Text(
+                                            when (entry.stage) {
+                                                "completed" -> "Completed"
+                                                "in_progress" -> "In progress"
+                                                else -> "Draft"
+                                            },
+                                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text("Open ›", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                                }
+                                HorizontalDivider()
+                            }
                         }
                     }
                 }
-            }
-    
-            OutlinedButton(
-                onClick = { exportLauncher.launch("MyLife-2027.csv") },
-                enabled = yearEntries.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Export all 2027 records as CSV") }
-            Text(
-                "Privacy: রেকর্ড শুধু তোমার সাইন-ইন করা অ্যাকাউন্টের জন্য। Screen Time কেবল তোমার অনুমতিতে, import বাটনে চাপলে পড়া হয়। CSV export নিজে নির্বাচন করে সংরক্ষণ করবে।",
-                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        
+                OutlinedButton(
+                    onClick = { exportLauncher.launch("MyLife-2027.csv") },
+                    enabled = yearEntries.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Export all 2027 records as CSV") }
+                Text(
+                    "Privacy: রেকর্ড শুধু তোমার সাইন-ইন করা অ্যাকাউন্টের জন্য। Screen Time কেবল তোমার অনুমতিতে, import বাটনে চাপলে পড়া হয়। CSV export নিজে নির্বাচন করে সংরক্ষণ করবে।",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
         }
     }
 
