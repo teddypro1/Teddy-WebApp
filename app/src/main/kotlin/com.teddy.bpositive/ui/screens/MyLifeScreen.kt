@@ -409,7 +409,7 @@ fun MyLifeScreen(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { loadYear() }, enabled = !loading) { Text("Reload") }
+                    TextButton(onClick = { loadYear() }, enabled = !loading) { Text("Refresh history") }
                 }
             }
         }
@@ -537,9 +537,11 @@ fun MyLifeScreen(
                 val moodValid = listOf("mood_happy", "mood_sad", "mood_angry").all { key ->
                     values[key].isNullOrBlank() || (values[key]?.toIntOrNull()?.let { it in 0..100 } == true)
                 }
-                val numericValid = listOf("money_spent", "english_word_count", "duolingo_lessons").all { key ->
-                    values[key].isNullOrBlank() || (values[key]?.toDoubleOrNull()?.let { it >= 0 } == true)
-                }
+                val numericValid =
+                    (values["money_spent"].isNullOrBlank() || (values["money_spent"]?.toDoubleOrNull()?.let { it >= 0 } == true)) &&
+                    listOf("english_word_count", "duolingo_lessons").all { key ->
+                        values[key].isNullOrBlank() || (values[key]?.toIntOrNull()?.let { it >= 0 } == true)
+                    }
                 if (!validDate) {
                     status = "সঠিক ২০২৭ সালের তারিখ লিখো (YYYY-MM-DD)।"
                 } else if (!moodValid) {
