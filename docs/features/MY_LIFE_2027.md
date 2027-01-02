@@ -36,3 +36,5 @@
 - Calendar status legend is shown inline for Completed, In Progress, Draft and No entry states.
 
 - Validation accepts non-negative integer values for vocabulary and Duolingo lesson counts, and non-negative decimal values for expense totals.
+
+- Yearly/monthly analytics include completed-day consistency, completed-prayer counts, monthly mood averages, and yearly mood averages in addition to expense, vocabulary and study trends.
