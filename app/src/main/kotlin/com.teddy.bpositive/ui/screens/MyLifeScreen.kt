@@ -183,6 +183,7 @@ fun MyLifeScreen(
     var dateInput by remember(session.userId) { mutableStateOf(if (today.startsWith("2027")) today else "2027-01-02") }
     var yearLoaded by remember(session.userId) { mutableStateOf(false) }
     var selectedMonth by remember(session.userId) { mutableStateOf(selectedDate.take(7)) }
+    var activeView by remember(session.userId) { mutableStateOf(1) }
     val values = remember(session.userId) { mutableStateMapOf<String, String>() }
     var stage by remember(session.userId) { mutableStateOf("draft") }
     var yearEntries by remember(session.userId) { mutableStateOf<List<MyLifeRepository.Entry>>(emptyList()) }
@@ -285,439 +286,459 @@ fun MyLifeScreen(
         Text("My Life 2027", fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Text("প্রতিদিনের জীবন, অভ্যাস ও অগ্রগতির ব্যক্তিগত ডায়েরি।", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("2027 at a glance", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricTile("Records", yearEntries.size.toString(), Modifier.weight(1f))
-                    MetricTile("Completed", completedDays.toString(), Modifier.weight(1f))
-                    MetricTile("In progress", inProgressDays.toString(), Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricTile("Expenses", "৳${String.format(Locale.US, "%.0f", totalSpend)}", Modifier.weight(1f))
-                    MetricTile("New words", totalWords.toString(), Modifier.weight(1f))
-                    MetricTile("Best streak", "$longestStreak days", Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricTile("Prayers", "$totalPrayersCompleted / ${yearEntries.size * 5}", Modifier.weight(1f))
-                    MetricTile("Mood entries", yearEntries.count { it.payload.has("mood_happy") || it.payload.has("mood_sad") || it.payload.has("mood_angry") }.toString(), Modifier.weight(1f))
-                }
-                Text(
-                    "Study: ${totalStudyMinutes / 60}h ${totalStudyMinutes % 60}m  •  Sleep recorded: ${totalSleepMinutes / 60}h ${totalSleepMinutes % 60}m",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+        TabRow(selectedTabIndex = activeView) {
+            listOf("Overview", "Daily log", "History").forEachIndexed { index, label ->
+                Tab(
+                    selected = activeView == index,
+                    onClick = { activeView = index },
+                    text = { Text(label) }
                 )
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = { loadYear() }, enabled = !loading) { Text("Refresh yearly data") }
             }
         }
 
-        Text("Yearly calendar", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text("যে দিনগুলোর রেকর্ড আছে, সেগুলো রঙ দিয়ে চিহ্নিত। দিন নির্বাচন করে রেকর্ড খুলতে পারো।",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LegendItem(MaterialTheme.colorScheme.primary, "Completed")
-            LegendItem(MaterialTheme.colorScheme.tertiary, "In progress")
-            LegendItem(MaterialTheme.colorScheme.secondaryContainer, "Draft")
-            LegendItem(MaterialTheme.colorScheme.surfaceVariant, "No entry")
-        }
-        yearMonths.forEach { month ->
-            val monthDate = LocalDate.parse("$month-01")
-            val monthRows = yearEntries.filter { it.date.startsWith(month) }.associateBy { it.date }
-            val firstOffset = monthDate.dayOfWeek.value % 7
-            val days = monthDate.lengthOfMonth()
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(monthDate.format(DateTimeFormatter.ofPattern("MMMM")), fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        Text("${monthRows.size} recorded", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (activeView == 0) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("2027 at a glance", fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricTile("Records", yearEntries.size.toString(), Modifier.weight(1f))
+                        MetricTile("Completed", completedDays.toString(), Modifier.weight(1f))
+                        MetricTile("In progress", inProgressDays.toString(), Modifier.weight(1f))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        listOf("S", "M", "T", "W", "T", "F", "S").forEach { day ->
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                Text(day, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricTile("Expenses", "৳${String.format(Locale.US, "%.0f", totalSpend)}", Modifier.weight(1f))
+                        MetricTile("New words", totalWords.toString(), Modifier.weight(1f))
+                        MetricTile("Best streak", "$longestStreak days", Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricTile("Prayers", "$totalPrayersCompleted / ${yearEntries.size * 5}", Modifier.weight(1f))
+                        MetricTile("Mood entries", yearEntries.count { it.payload.has("mood_happy") || it.payload.has("mood_sad") || it.payload.has("mood_angry") }.toString(), Modifier.weight(1f))
+                    }
+                    Text(
+                        "Study: ${totalStudyMinutes / 60}h ${totalStudyMinutes % 60}m  •  Sleep recorded: ${totalSleepMinutes / 60}h ${totalSleepMinutes % 60}m",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    TextButton(onClick = { loadYear() }, enabled = !loading) { Text("Refresh yearly data") }
+                }
+            }
+    
+            Text("Yearly calendar", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("যে দিনগুলোর রেকর্ড আছে, সেগুলো রঙ দিয়ে চিহ্নিত। দিন নির্বাচন করে রেকর্ড খুলতে পারো।",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LegendItem(MaterialTheme.colorScheme.primary, "Completed")
+                LegendItem(MaterialTheme.colorScheme.tertiary, "In progress")
+                LegendItem(MaterialTheme.colorScheme.secondaryContainer, "Draft")
+                LegendItem(MaterialTheme.colorScheme.surfaceVariant, "No entry")
+            }
+            yearMonths.forEach { month ->
+                val monthDate = LocalDate.parse("$month-01")
+                val monthRows = yearEntries.filter { it.date.startsWith(month) }.associateBy { it.date }
+                val firstOffset = monthDate.dayOfWeek.value % 7
+                val days = monthDate.lengthOfMonth()
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(monthDate.format(DateTimeFormatter.ofPattern("MMMM")), fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            Text("${monthRows.size} recorded", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    }
-                    val cells = List(firstOffset) { null } + (1..days).map { it }
-                    cells.chunked(7).forEach { week ->
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            week.forEach { day ->
-                                if (day == null) {
-                                    Spacer(Modifier.weight(1f).height(27.dp))
-                                } else {
-                                    val date = "$month-${day.toString().padStart(2, '0')}"
-                                    val entry = monthRows[date]
-                                    val fill = when (entry?.stage) {
-                                        "completed" -> MaterialTheme.colorScheme.primary
-                                        "in_progress" -> MaterialTheme.colorScheme.tertiary
-                                        "draft" -> MaterialTheme.colorScheme.secondaryContainer
-                                        else -> MaterialTheme.colorScheme.surfaceVariant
-                                    }
-                                    Box(
-                                        Modifier.weight(1f).height(27.dp).clip(RoundedCornerShape(7.dp))
-                                            .background(fill)
-                                            .clickable { selectedDate = date; dateInput = date },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(day.toString(), fontSize = 11.sp,
-                                            color = if (entry?.stage == "completed" || entry?.stage == "in_progress")
-                                                MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontWeight = if (date == selectedDate) FontWeight.Bold else FontWeight.Normal)
-                                    }
+                            listOf("S", "M", "T", "W", "T", "F", "S").forEach { day ->
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    Text(day, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            repeat(7 - week.size) { Spacer(Modifier.weight(1f).height(27.dp)) }
                         }
-                    }
-                }
-            }
-        }
-
-        Text("Monthly trends", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("Expenses (BDT)", fontWeight = FontWeight.SemiBold)
-                (1..12).forEach { month ->
-                    val key = "2027-${month.toString().padStart(2, '0')}"
-                    val amount = yearEntries.filter { it.date.startsWith(key) }
-                        .sumOf { it.payload.optString("money_spent").toDoubleOrNull() ?: 0.0 }
-                    TrendBar(monthName(month), amount, maxMonthlySpend, "৳${String.format(Locale.US, "%.0f", amount)}")
-                }
-                HorizontalDivider()
-                Text("New English words", fontWeight = FontWeight.SemiBold)
-                (1..12).forEach { month ->
-                    val key = "2027-${month.toString().padStart(2, '0')}"
-                    val count = yearEntries.filter { it.date.startsWith(key) }
-                        .sumOf { it.payload.optString("english_word_count").toIntOrNull() ?: 0 }
-                    TrendBar(monthName(month), count.toDouble(), maxMonthlyWords.toDouble(), count.toString())
-                }
-                HorizontalDivider()
-                Text("Study time (hours)", fontWeight = FontWeight.SemiBold)
-                val monthlyStudy = (1..12).map { month ->
-                    val key = "2027-${month.toString().padStart(2, '0')}"
-                    yearEntries.filter { it.date.startsWith(key) }
-                        .sumOf { parseDurationMinutes(it.payload.optString("study_duration")) } / 60.0
-                }
-                val maxStudy = monthlyStudy.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
-                monthlyStudy.forEachIndexed { index, hours ->
-                    TrendBar(monthName(index + 1), hours, maxStudy, String.format(Locale.US, "%.1fh", hours))
-                }
-                HorizontalDivider()
-                Text("Completed days", fontWeight = FontWeight.SemiBold)
-                (1..12).forEach { month ->
-                    val key = "2027-${month.toString().padStart(2, '0')}"
-                    val count = yearEntries.count { it.date.startsWith(key) && it.stage == "completed" }
-                    TrendBar(monthName(month), count.toDouble(), 31.0, count.toString())
-                }
-                HorizontalDivider()
-                Text("Prayers completed", fontWeight = FontWeight.SemiBold)
-                (1..12).forEach { month ->
-                    val key = "2027-${month.toString().padStart(2, '0')}"
-                    val count = yearEntries.filter { it.date.startsWith(key) }.sumOf { entry ->
-                        prayerStatusKeys.count { entry.payload.optString(it) == "পড়েছি" }
-                    }
-                    TrendBar(monthName(month), count.toDouble(), 155.0, count.toString())
-                }
-                HorizontalDivider()
-                Text("Mood by month (average %)", fontWeight = FontWeight.SemiBold)
-                (1..12).forEach { month ->
-                    val key = "2027-${month.toString().padStart(2, '0')}"
-                    val monthData = yearEntries.filter { it.date.startsWith(key) }
-                    val happy = averageField(monthData, "mood_happy")?.let { "$it" } ?: "—"
-                    val sad = averageField(monthData, "mood_sad")?.let { "$it" } ?: "—"
-                    val angry = averageField(monthData, "mood_angry")?.let { "$it" } ?: "—"
-                    Text("${monthName(month)}  •  Happy $happy%  •  Sad $sad%  •  Angry $angry%",
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                HorizontalDivider()
-                Text("Yearly average recorded mood", fontWeight = FontWeight.SemiBold)
-                Text("Happy: ${happyAverage?.let { "$it%" } ?: "—"}   Sad: ${sadAverage?.let { "$it%" } ?: "—"}   Angry: ${angryAverage?.let { "$it%" } ?: "—"}",
-                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
-        Text("Daily record", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Selected date", fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { showDatePicker = true }) { Text("Choose date") }
-                }
-                OutlinedTextField(
-                    value = dateInput,
-                    onValueChange = { candidate -> if (candidate.length <= 10) dateInput = candidate },
-                    label = { Text("Date (YYYY-MM-DD)") },
-                    supportingText = { Text("২০২৭ সালের তারিখ ব্যবহার করো।") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = {
-                        if (parseDateOrNull(dateInput) != null) {
-                            selectedDate = dateInput
-                        } else {
-                            status = "সঠিক ২০২৭ সালের তারিখ লিখে Open চাপো।"
-                        }
-                    }) { Text("Open date") }
-                    var menu by remember { mutableStateOf(false) }
-                    Box {
-                        OutlinedButton(onClick = { menu = true }) {
-                            Text(when (stage) { "completed" -> "Completed"; "in_progress" -> "In progress"; else -> "Draft" })
-                        }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            listOf("draft" to "Draft", "in_progress" to "In progress", "completed" to "Completed").forEach { (key, label) ->
-                                DropdownMenuItem(text = { Text(label) }, onClick = { stage = key; menu = false })
-                            }
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { loadYear() }, enabled = !loading) { Text("Refresh history") }
-                }
-            }
-        }
-
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Automatic screen-time import", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Android Usage Access অনুমতি দিলে নির্বাচিত দিনের মোট foreground usage এবং Top 5 apps পড়তে পারবে। তথ্য শুধু এই বাটনে চাপলে পড়া হবে; ব্যাকগ্রাউন্ডে নজরদারি হবে না।",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (usageAccessGranted) "Usage Access granted" else "Usage Access not granted",
-                        color = if (usageAccessGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { usageAccessGranted = MyLifeUsageStats.hasUsageAccess(context) }) { Text("Refresh") }
-                }
-                if (!usageAccessGranted) {
-                    OutlinedButton(
-                        onClick = { context.startActivity(MyLifeUsageStats.usageAccessSettingsIntent()) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Grant Usage Access in Android Settings") }
-                }
-                Button(
-                    onClick = {
-                        usageAccessGranted = MyLifeUsageStats.hasUsageAccess(context)
-                        if (!usageAccessGranted) {
-                            status = "প্রথমে Android Settings থেকে Usage Access অনুমতি দাও।"
-                            context.startActivity(MyLifeUsageStats.usageAccessSettingsIntent())
-                        } else {
-                            val date = parseDateOrNull(selectedDate)
-                            if (date == null || date.isAfter(LocalDate.now())) {
-                                status = "ভবিষ্যতের দিনের screen time এখনো পাওয়া যাবে না।"
-                            } else {
-                                usageImporting = true
-                                status = "Android থেকে usage data পড়া হচ্ছে..."
-                                Thread {
-                                    val snapshot = runCatching { MyLifeUsageStats.readDay(context, date) }.getOrNull()
-                                    Handler(Looper.getMainLooper()).post {
-                                        usageImporting = false
-                                        if (snapshot == null) {
-                                            status = "Usage data পাওয়া যায়নি। Android-এর Usage Access অনুমতি আবার পরীক্ষা করো।"
-                                        } else {
-                                            values["phone_total"] = MyLifeUsageStats.formatDuration(snapshot.totalForegroundMs)
-                                            values["top_apps"] = MyLifeUsageStats.formatTopApps(snapshot.topApps)
-                                            values["screen_time_source"] = "Android Usage Access"
-                                            values["screen_time_sampled_date"] = snapshot.sampledDate
-                                            status = "Screen time ও Top 5 Apps ফর্মে এসেছে। Save daily record চাপলে সংরক্ষিত হবে।"
+                        val cells = List(firstOffset) { null } + (1..days).map { it }
+                        cells.chunked(7).forEach { week ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                week.forEach { day ->
+                                    if (day == null) {
+                                        Spacer(Modifier.weight(1f).height(27.dp))
+                                    } else {
+                                        val date = "$month-${day.toString().padStart(2, '0')}"
+                                        val entry = monthRows[date]
+                                        val fill = when (entry?.stage) {
+                                            "completed" -> MaterialTheme.colorScheme.primary
+                                            "in_progress" -> MaterialTheme.colorScheme.tertiary
+                                            "draft" -> MaterialTheme.colorScheme.secondaryContainer
+                                            else -> MaterialTheme.colorScheme.surfaceVariant
+                                        }
+                                        Box(
+                                            Modifier.weight(1f).height(27.dp).clip(RoundedCornerShape(7.dp))
+                                                .background(fill)
+                                                .clickable { selectedDate = date; dateInput = date; activeView = 1 },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(day.toString(), fontSize = 11.sp,
+                                                color = if (entry?.stage == "completed" || entry?.stage == "in_progress")
+                                                    MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = if (date == selectedDate) FontWeight.Bold else FontWeight.Normal)
                                         }
                                     }
-                                }.start()
+                                }
+                                repeat(7 - week.size) { Spacer(Modifier.weight(1f).height(27.dp)) }
                             }
                         }
-                    },
-                    enabled = !usageImporting,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (usageImporting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    else Text("Import selected day's usage")
+                    }
                 }
-                Text("Android/OEM-এর UsageStats সীমাবদ্ধতার কারণে পুরোনো দিনের ডেটা সবসময় পাওয়া নাও যেতে পারে।",
-                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-
-        Text("Daily routine & review", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text("ফাঁকা মানে Not entered; কাজ না করলে স্পষ্টভাবে Not done লিখে রাখো। যেকোনো অংশ Draft হিসেবে সেভ করা যাবে।",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        lifeSections.forEach { section ->
+    
+            Text("Monthly trends", fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            expandedSection = if (expandedSection == section.title) null else section.title
-                        },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(section.title, fontWeight = FontWeight.SemiBold)
-                            Text(section.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Text(if (expandedSection == section.title) "−" else "+", fontSize = 22.sp,
-                            color = MaterialTheme.colorScheme.primary)
+                    Text("Expenses (BDT)", fontWeight = FontWeight.SemiBold)
+                    (1..12).forEach { month ->
+                        val key = "2027-${month.toString().padStart(2, '0')}"
+                        val amount = yearEntries.filter { it.date.startsWith(key) }
+                            .sumOf { it.payload.optString("money_spent").toDoubleOrNull() ?: 0.0 }
+                        TrendBar(monthName(month), amount, maxMonthlySpend, "৳${String.format(Locale.US, "%.0f", amount)}")
                     }
-                    if (expandedSection == section.title) {
-                        section.fields.forEach { field ->
-                            if (field.options.isNotEmpty()) {
-                                var expanded by remember(field.key) { mutableStateOf(false) }
-                                Box(Modifier.fillMaxWidth()) {
-                                    OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("${field.label}: ${values[field.key].takeUnless { it.isNullOrBlank() } ?: "Select"}")
-                                    }
-                                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                        field.options.forEach { option ->
-                                            DropdownMenuItem(
-                                                text = { Text(option) },
-                                                onClick = { values[field.key] = option; expanded = false }
-                                            )
-                                        }
-                                    }
-                                }
+                    HorizontalDivider()
+                    Text("New English words", fontWeight = FontWeight.SemiBold)
+                    (1..12).forEach { month ->
+                        val key = "2027-${month.toString().padStart(2, '0')}"
+                        val count = yearEntries.filter { it.date.startsWith(key) }
+                            .sumOf { it.payload.optString("english_word_count").toIntOrNull() ?: 0 }
+                        TrendBar(monthName(month), count.toDouble(), maxMonthlyWords.toDouble(), count.toString())
+                    }
+                    HorizontalDivider()
+                    Text("Study time (hours)", fontWeight = FontWeight.SemiBold)
+                    val monthlyStudy = (1..12).map { month ->
+                        val key = "2027-${month.toString().padStart(2, '0')}"
+                        yearEntries.filter { it.date.startsWith(key) }
+                            .sumOf { parseDurationMinutes(it.payload.optString("study_duration")) } / 60.0
+                    }
+                    val maxStudy = monthlyStudy.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+                    monthlyStudy.forEachIndexed { index, hours ->
+                        TrendBar(monthName(index + 1), hours, maxStudy, String.format(Locale.US, "%.1fh", hours))
+                    }
+                    HorizontalDivider()
+                    Text("Completed days", fontWeight = FontWeight.SemiBold)
+                    (1..12).forEach { month ->
+                        val key = "2027-${month.toString().padStart(2, '0')}"
+                        val count = yearEntries.count { it.date.startsWith(key) && it.stage == "completed" }
+                        TrendBar(monthName(month), count.toDouble(), 31.0, count.toString())
+                    }
+                    HorizontalDivider()
+                    Text("Prayers completed", fontWeight = FontWeight.SemiBold)
+                    (1..12).forEach { month ->
+                        val key = "2027-${month.toString().padStart(2, '0')}"
+                        val count = yearEntries.filter { it.date.startsWith(key) }.sumOf { entry ->
+                            prayerStatusKeys.count { entry.payload.optString(it) == "পড়েছি" }
+                        }
+                        TrendBar(monthName(month), count.toDouble(), 155.0, count.toString())
+                    }
+                    HorizontalDivider()
+                    Text("Mood by month (average %)", fontWeight = FontWeight.SemiBold)
+                    (1..12).forEach { month ->
+                        val key = "2027-${month.toString().padStart(2, '0')}"
+                        val monthData = yearEntries.filter { it.date.startsWith(key) }
+                        val happy = averageField(monthData, "mood_happy")?.let { "$it" } ?: "—"
+                        val sad = averageField(monthData, "mood_sad")?.let { "$it" } ?: "—"
+                        val angry = averageField(monthData, "mood_angry")?.let { "$it" } ?: "—"
+                        Text("${monthName(month)}  •  Happy $happy%  •  Sad $sad%  •  Angry $angry%",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    HorizontalDivider()
+                    Text("Yearly average recorded mood", fontWeight = FontWeight.SemiBold)
+                    Text("Happy: ${happyAverage?.let { "$it%" } ?: "—"}   Sad: ${sadAverage?.let { "$it%" } ?: "—"}   Angry: ${angryAverage?.let { "$it%" } ?: "—"}",
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+    
+    
+        }
+
+        if (activeView == 1) {
+            Text("Daily record", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    
+        }
+
+        if (activeView == 2) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Selected date", fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { showDatePicker = true }) { Text("Choose date") }
+                    }
+                    OutlinedTextField(
+                        value = dateInput,
+                        onValueChange = { candidate -> if (candidate.length <= 10) dateInput = candidate },
+                        label = { Text("Date (YYYY-MM-DD)") },
+                        supportingText = { Text("২০২৭ সালের তারিখ ব্যবহার করো।") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = {
+                            if (parseDateOrNull(dateInput) != null) {
+                                selectedDate = dateInput
                             } else {
-                                val numericField = field.key in setOf("mood_happy", "mood_sad", "mood_angry", "english_word_count", "duolingo_lessons", "money_spent")
-                                OutlinedTextField(
-                                    value = values[field.key].orEmpty(),
-                                    onValueChange = { values[field.key] = it },
-                                    label = { Text(field.label) },
-                                    placeholder = { if (field.hint.isNotBlank()) Text(field.hint) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    minLines = if (field.multiline) 3 else 1,
-                                    maxLines = if (field.multiline) 6 else 1,
-                                    keyboardOptions = if (numericField) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default
-                                )
+                                status = "সঠিক ২০২৭ সালের তারিখ লিখে Open চাপো।"
+                            }
+                        }) { Text("Open date") }
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { menu = true }) {
+                                Text(when (stage) { "completed" -> "Completed"; "in_progress" -> "In progress"; else -> "Draft" })
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                listOf("draft" to "Draft", "in_progress" to "In progress", "completed" to "Completed").forEach { (key, label) ->
+                                    DropdownMenuItem(text = { Text(label) }, onClick = { stage = key; menu = false })
+                                }
                             }
                         }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { loadYear() }, enabled = !loading) { Text("Refresh history") }
                     }
                 }
             }
-        }
-
-        Button(
-            onClick = {
-                val validDate = parseDateOrNull(selectedDate) != null
-                val moodValid = listOf("mood_happy", "mood_sad", "mood_angry").all { key ->
-                    values[key].isNullOrBlank() || (values[key]?.toIntOrNull()?.let { it in 0..100 } == true)
+    
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Automatic screen-time import", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Android Usage Access অনুমতি দিলে নির্বাচিত দিনের মোট foreground usage এবং Top 5 apps পড়তে পারবে। তথ্য শুধু এই বাটনে চাপলে পড়া হবে; ব্যাকগ্রাউন্ডে নজরদারি হবে না।",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (usageAccessGranted) "Usage Access granted" else "Usage Access not granted",
+                            color = if (usageAccessGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { usageAccessGranted = MyLifeUsageStats.hasUsageAccess(context) }) { Text("Refresh") }
+                    }
+                    if (!usageAccessGranted) {
+                        OutlinedButton(
+                            onClick = { context.startActivity(MyLifeUsageStats.usageAccessSettingsIntent()) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Grant Usage Access in Android Settings") }
+                    }
+                    Button(
+                        onClick = {
+                            usageAccessGranted = MyLifeUsageStats.hasUsageAccess(context)
+                            if (!usageAccessGranted) {
+                                status = "প্রথমে Android Settings থেকে Usage Access অনুমতি দাও।"
+                                context.startActivity(MyLifeUsageStats.usageAccessSettingsIntent())
+                            } else {
+                                val date = parseDateOrNull(selectedDate)
+                                if (date == null || date.isAfter(LocalDate.now())) {
+                                    status = "ভবিষ্যতের দিনের screen time এখনো পাওয়া যাবে না।"
+                                } else {
+                                    usageImporting = true
+                                    status = "Android থেকে usage data পড়া হচ্ছে..."
+                                    Thread {
+                                        val snapshot = runCatching { MyLifeUsageStats.readDay(context, date) }.getOrNull()
+                                        Handler(Looper.getMainLooper()).post {
+                                            usageImporting = false
+                                            if (snapshot == null) {
+                                                status = "Usage data পাওয়া যায়নি। Android-এর Usage Access অনুমতি আবার পরীক্ষা করো।"
+                                            } else {
+                                                values["phone_total"] = MyLifeUsageStats.formatDuration(snapshot.totalForegroundMs)
+                                                values["top_apps"] = MyLifeUsageStats.formatTopApps(snapshot.topApps)
+                                                values["screen_time_source"] = "Android Usage Access"
+                                                values["screen_time_sampled_date"] = snapshot.sampledDate
+                                                status = "Screen time ও Top 5 Apps ফর্মে এসেছে। Save daily record চাপলে সংরক্ষিত হবে।"
+                                            }
+                                        }
+                                    }.start()
+                                }
+                            }
+                        },
+                        enabled = !usageImporting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (usageImporting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text("Import selected day's usage")
+                    }
+                    Text("Android/OEM-এর UsageStats সীমাবদ্ধতার কারণে পুরোনো দিনের ডেটা সবসময় পাওয়া নাও যেতে পারে।",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                val numericValid =
-                    (values["money_spent"].isNullOrBlank() || (values["money_spent"]?.toDoubleOrNull()?.let { it >= 0 } == true)) &&
-                    listOf("english_word_count", "duolingo_lessons").all { key ->
-                        values[key].isNullOrBlank() || (values[key]?.toIntOrNull()?.let { it >= 0 } == true)
-                    }
-                if (!validDate) {
-                    status = "সঠিক ২০২৭ সালের তারিখ লিখো (YYYY-MM-DD)।"
-                } else if (!moodValid) {
-                    status = "Mood-এর প্রতিটি শতাংশ ০ থেকে ১০০-এর মধ্যে হতে হবে।"
-                } else if (!numericValid) {
-                    status = "খরচ, শব্দের সংখ্যা ও lesson সংখ্যা শূন্য বা তার বেশি সংখ্যা হতে হবে।"
-                } else {
-                    saving = true
-                    status = "Saving your private record..."
-                    val payload = JSONObject()
-                    values.forEach { (key, value) -> payload.put(key, value) }
-                    durationBetween(values["night_sleep"].orEmpty(), values["wake_time"].orEmpty())?.let { calculated ->
-                        payload.put("sleep_duration", calculated)
-                        values["sleep_duration"] = calculated
-                    }
-                    durationBetween(values["nap_start"].orEmpty(), values["nap_end"].orEmpty())?.let { calculated ->
-                        payload.put("day_nap", calculated)
-                        values["day_nap"] = calculated
-                    }
-                    if (values["english_word_count"].isNullOrBlank() && !values["english_words"].isNullOrBlank()) {
-                        val count = countVocabularyLines(values["english_words"].orEmpty())
-                        payload.put("english_word_count", count.toString())
-                        values["english_word_count"] = count.toString()
-                    }
-                    if (values["money_spent"].isNullOrBlank() && !values["expense_reasons"].isNullOrBlank()) {
-                        val total = sumExpenseLines(values["expense_reasons"].orEmpty())
-                        if (total > 0) {
-                            payload.put("money_spent", total.toString())
-                            values["money_spent"] = total.toString()
-                        }
-                    }
-                    MyLifeRepository.save(session, selectedDate, stage, payload) { result ->
-                        saving = false
-                        if (result.success && result.data != null) {
-                            yearEntries = (yearEntries.filterNot { it.date == result.data.date } + result.data).sortedByDescending { it.date }
-                            status = "রেকর্ড সফলভাবে সংরক্ষিত হয়েছে।"
-                        } else {
-                            status = result.message
-                        }
-                    }
-                }
-            },
-            enabled = !saving,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            else Text("Save daily record")
-        }
-        if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Monthly history", fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "Hide" else "Show") }
-                }
-                var monthMenu by remember { mutableStateOf(false) }
-                Box {
-                    OutlinedButton(onClick = { monthMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(monthName(selectedMonth.takeLast(2).toIntOrNull() ?: 1) + " 2027")
-                    }
-                    DropdownMenu(expanded = monthMenu, onDismissRequest = { monthMenu = false }) {
-                        yearMonths.forEach { month ->
-                            DropdownMenuItem(
-                                text = { Text(monthName(month.takeLast(2).toInt()) + " 2027") },
-                                onClick = { selectedMonth = month; monthMenu = false }
-                            )
-                        }
-                    }
-                }
-                Text("রেকর্ড: ${monthEntries.size} দিন • Completed: ${monthEntries.count { it.stage == "completed" }} • খরচ: ৳${String.format(Locale.US, "%.0f", monthSpend)} • শব্দ: $monthWords",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (showHistory) {
-                    if (monthEntries.isEmpty()) Text("এই মাসে এখনো কোনো রেকর্ড নেই।", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    monthEntries.sortedByDescending { it.date }.forEach { entry ->
+            }
+    
+            Text("Daily routine & review", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("ফাঁকা মানে Not entered; কাজ না করলে স্পষ্টভাবে Not done লিখে রাখো। যেকোনো অংশ Draft হিসেবে সেভ করা যাবে।",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            lifeSections.forEach { section ->
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Row(
-                            Modifier.fillMaxWidth().clickable { selectedDate = entry.date; dateInput = entry.date }.padding(vertical = 7.dp),
+                            Modifier.fillMaxWidth().clickable {
+                                expandedSection = if (expandedSection == section.title) null else section.title
+                            },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(entry.date, fontWeight = FontWeight.Medium)
-                                Text(
-                                    when (entry.stage) {
-                                        "completed" -> "Completed"
-                                        "in_progress" -> "In progress"
-                                        else -> "Draft"
-                                    },
-                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Text(section.title, fontWeight = FontWeight.SemiBold)
+                                Text(section.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text("Open ›", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                            Text(if (expandedSection == section.title) "−" else "+", fontSize = 22.sp,
+                                color = MaterialTheme.colorScheme.primary)
                         }
-                        HorizontalDivider()
+                        if (expandedSection == section.title) {
+                            section.fields.forEach { field ->
+                                if (field.options.isNotEmpty()) {
+                                    var expanded by remember(field.key) { mutableStateOf(false) }
+                                    Box(Modifier.fillMaxWidth()) {
+                                        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                            Text("${field.label}: ${values[field.key].takeUnless { it.isNullOrBlank() } ?: "Select"}")
+                                        }
+                                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                            field.options.forEach { option ->
+                                                DropdownMenuItem(
+                                                    text = { Text(option) },
+                                                    onClick = { values[field.key] = option; expanded = false }
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    val numericField = field.key in setOf("mood_happy", "mood_sad", "mood_angry", "english_word_count", "duolingo_lessons", "money_spent")
+                                    OutlinedTextField(
+                                        value = values[field.key].orEmpty(),
+                                        onValueChange = { values[field.key] = it },
+                                        label = { Text(field.label) },
+                                        placeholder = { if (field.hint.isNotBlank()) Text(field.hint) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        minLines = if (field.multiline) 3 else 1,
+                                        maxLines = if (field.multiline) 6 else 1,
+                                        keyboardOptions = if (numericField) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
+    
+            Button(
+                onClick = {
+                    val validDate = parseDateOrNull(selectedDate) != null
+                    val moodValid = listOf("mood_happy", "mood_sad", "mood_angry").all { key ->
+                        values[key].isNullOrBlank() || (values[key]?.toIntOrNull()?.let { it in 0..100 } == true)
+                    }
+                    val numericValid =
+                        (values["money_spent"].isNullOrBlank() || (values["money_spent"]?.toDoubleOrNull()?.let { it >= 0 } == true)) &&
+                        listOf("english_word_count", "duolingo_lessons").all { key ->
+                            values[key].isNullOrBlank() || (values[key]?.toIntOrNull()?.let { it >= 0 } == true)
+                        }
+                    if (!validDate) {
+                        status = "সঠিক ২০২৭ সালের তারিখ লিখো (YYYY-MM-DD)।"
+                    } else if (!moodValid) {
+                        status = "Mood-এর প্রতিটি শতাংশ ০ থেকে ১০০-এর মধ্যে হতে হবে।"
+                    } else if (!numericValid) {
+                        status = "খরচ, শব্দের সংখ্যা ও lesson সংখ্যা শূন্য বা তার বেশি সংখ্যা হতে হবে।"
+                    } else {
+                        saving = true
+                        status = "Saving your private record..."
+                        val payload = JSONObject()
+                        values.forEach { (key, value) -> payload.put(key, value) }
+                        durationBetween(values["night_sleep"].orEmpty(), values["wake_time"].orEmpty())?.let { calculated ->
+                            payload.put("sleep_duration", calculated)
+                            values["sleep_duration"] = calculated
+                        }
+                        durationBetween(values["nap_start"].orEmpty(), values["nap_end"].orEmpty())?.let { calculated ->
+                            payload.put("day_nap", calculated)
+                            values["day_nap"] = calculated
+                        }
+                        if (values["english_word_count"].isNullOrBlank() && !values["english_words"].isNullOrBlank()) {
+                            val count = countVocabularyLines(values["english_words"].orEmpty())
+                            payload.put("english_word_count", count.toString())
+                            values["english_word_count"] = count.toString()
+                        }
+                        if (values["money_spent"].isNullOrBlank() && !values["expense_reasons"].isNullOrBlank()) {
+                            val total = sumExpenseLines(values["expense_reasons"].orEmpty())
+                            if (total > 0) {
+                                payload.put("money_spent", total.toString())
+                                values["money_spent"] = total.toString()
+                            }
+                        }
+                        MyLifeRepository.save(session, selectedDate, stage, payload) { result ->
+                            saving = false
+                            if (result.success && result.data != null) {
+                                yearEntries = (yearEntries.filterNot { it.date == result.data.date } + result.data).sortedByDescending { it.date }
+                                status = "রেকর্ড সফলভাবে সংরক্ষিত হয়েছে।"
+                            } else {
+                                status = result.message
+                            }
+                        }
+                    }
+                },
+                enabled = !saving,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text("Save daily record")
+            }
+            if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+    
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Monthly history", fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "Hide" else "Show") }
+                    }
+                    var monthMenu by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { monthMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(monthName(selectedMonth.takeLast(2).toIntOrNull() ?: 1) + " 2027")
+                        }
+                        DropdownMenu(expanded = monthMenu, onDismissRequest = { monthMenu = false }) {
+                            yearMonths.forEach { month ->
+                                DropdownMenuItem(
+                                    text = { Text(monthName(month.takeLast(2).toInt()) + " 2027") },
+                                    onClick = { selectedMonth = month; monthMenu = false }
+                                )
+                            }
+                        }
+                    }
+                    Text("রেকর্ড: ${monthEntries.size} দিন • Completed: ${monthEntries.count { it.stage == "completed" }} • খরচ: ৳${String.format(Locale.US, "%.0f", monthSpend)} • শব্দ: $monthWords",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (showHistory) {
+                        if (monthEntries.isEmpty()) Text("এই মাসে এখনো কোনো রেকর্ড নেই।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        monthEntries.sortedByDescending { it.date }.forEach { entry ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { selectedDate = entry.date; dateInput = entry.date; activeView = 1 }.padding(vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(entry.date, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        when (entry.stage) {
+                                            "completed" -> "Completed"
+                                            "in_progress" -> "In progress"
+                                            else -> "Draft"
+                                        },
+                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text("Open ›", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+    
+            OutlinedButton(
+                onClick = { exportLauncher.launch("MyLife-2027.csv") },
+                enabled = yearEntries.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Export all 2027 records as CSV") }
+            Text(
+                "Privacy: রেকর্ড শুধু তোমার সাইন-ইন করা অ্যাকাউন্টের জন্য। Screen Time কেবল তোমার অনুমতিতে, import বাটনে চাপলে পড়া হয়। CSV export নিজে নির্বাচন করে সংরক্ষণ করবে।",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-
-        OutlinedButton(
-            onClick = { exportLauncher.launch("MyLife-2027.csv") },
-            enabled = yearEntries.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Export all 2027 records as CSV") }
-        Text(
-            "Privacy: রেকর্ড শুধু তোমার সাইন-ইন করা অ্যাকাউন্টের জন্য। Screen Time কেবল তোমার অনুমতিতে, import বাটনে চাপলে পড়া হয়। CSV export নিজে নির্বাচন করে সংরক্ষণ করবে।",
-            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 
     if (showDatePicker) {
