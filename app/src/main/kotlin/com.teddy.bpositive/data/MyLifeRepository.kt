@@ -33,19 +33,43 @@ object MyLifeRepository {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     fun loadMonth(session: SupabaseSessionManager.Session, month: String, callback: (Result<List<Entry>>) -> Unit) {
+        if (!month.matches(Regex("2027-(0[1-9]|1[0-2])"))) {
+            callback(Result(false, message = "Choose a month in 2027."))
+            return
+        }
+        val start = "${month}-01"
+        val end = "${nextMonth(month)}-01"
+        loadRange(session, start, end, callback)
+    }
+
+    fun loadYear(session: SupabaseSessionManager.Session, callback: (Result<List<Entry>>) -> Unit) {
+        loadRange(session, "2027-01-01", "2028-01-01", callback)
+    }
+
+    private fun loadRange(
+        session: SupabaseSessionManager.Session,
+        startDate: String,
+        endDateExclusive: String,
+        callback: (Result<List<Entry>>) -> Unit
+    ) {
         val userId = session.userId
         if (userId.isNullOrBlank()) {
             callback(Result(false, message = "Please sign in again."))
             return
         }
-        requestAsync(session, "GET", "/rest/v1/daily_life_entries?user_id=eq.$userId&entry_date=gte.${month}-01&entry_date=lt.${nextMonth(month)}-01&select=entry_date,stage,payload,updated_at&order=entry_date.desc", null) { response ->
+        val path = "/rest/v1/daily_life_entries?user_id=eq.$userId&entry_date=gte.$startDate&entry_date=lt.$endDateExclusive&select=entry_date,stage,payload,updated_at&order=entry_date.desc"
+        requestAsync(session, "GET", path, null) { response ->
             if (response.first) {
                 try {
                     val array = JSONArray(response.second)
                     val entries = (0 until array.length()).map { index ->
                         val item = array.getJSONObject(index)
-                        Entry(item.getString("entry_date"), item.optString("stage", "draft"),
-                            item.optJSONObject("payload") ?: JSONObject(), item.optString("updated_at").takeIf { it.isNotBlank() })
+                        Entry(
+                            item.getString("entry_date"),
+                            item.optString("stage", "draft"),
+                            item.optJSONObject("payload") ?: JSONObject(),
+                            item.optString("updated_at").takeIf { it.isNotBlank() }
+                        )
                     }
                     callback(Result(true, entries, "Loaded"))
                 } catch (_: Exception) {
