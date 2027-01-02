@@ -32,3 +32,5 @@
 - The yearly calendar heatmap marks Draft/In Progress/Completed days and lets the user open a date. Monthly trend bars show recorded expenses, new English words and study time; mood averages and longest completed streak are also calculated from saved entries. The user can export all saved 2027 entries to CSV using Android's document picker.
 - No backfilled Jan 1, 2027 record is created automatically; the user may add it manually.
 - Network requests use the signed-in Supabase access token and retry once after the existing encrypted session manager refreshes an expired token. Diary payloads are never logged.
+
+- Calendar status legend is shown inline for Completed, In Progress, Draft and No entry states.
