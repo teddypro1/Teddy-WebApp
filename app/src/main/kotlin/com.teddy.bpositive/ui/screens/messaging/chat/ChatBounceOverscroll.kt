@@ -4,29 +4,48 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.OverscrollEffect
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.DelegatableNode
-import androidx.compose.ui.node.LayoutModifierNode
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
+import kotlin.math.roundToInt
 
 /**
- * Spring overscroll for the chat list. The oldest end moves the list; the newest
- * end stretches it from the bottom edge so no gap appears below it.
+ * Elastic overscroll for the reversed chat list. Nothing is scaled, so text stays
+ * sharp: only the spacing between items opens up. The item at the edge being
+ * pulled stays in place, so no gap appears at either end.
  */
 class ChatBounceOverscroll : OverscrollEffect {
+    // Positive: pulling down at the oldest end. Negative: pushing up at the newest end.
     private var offsetY by mutableFloatStateOf(0f)
     private var generation = 0
+
+    /** Apply to each list item; [index] is its index in the LazyColumn. */
+    fun itemModifier(listState: LazyListState, index: Int): Modifier = Modifier.graphicsLayer {
+        val offset = offsetY
+        translationY = if (offset == 0f) 0f else {
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+            val height = info.viewportSize.height
+            if (item == null || height <= 0) 0f else {
+                // Distance of this item from the edge that stays fixed.
+                val distance = if (offset < 0f) {
+                    item.offset
+                } else {
+                    info.viewportEndOffset - info.afterContentPadding - item.offset - item.size
+                }
+                val fraction = (distance.toFloat() / height).coerceIn(0f, 1f)
+                // Whole pixels keep the glyphs from shimmering.
+                (offset * STRETCH_FACTOR * fraction).roundToInt().toFloat()
+            }
+        }
+    }
 
     override fun applyToScroll(
         delta: Offset,
@@ -81,38 +100,13 @@ class ChatBounceOverscroll : OverscrollEffect {
     override val isInProgress: Boolean
         get() = offsetY != 0f
 
-    override val node: DelegatableNode = object : Modifier.Node(), LayoutModifierNode {
-        override fun MeasureScope.measure(
-            measurable: Measurable,
-            constraints: Constraints
-        ): MeasureResult {
-            val placeable = measurable.measure(constraints)
-            return layout(placeable.width, placeable.height) {
-                placeable.placeWithLayer(0, 0) {
-                    val offset = offsetY
-                    val stretching = offset < 0f && placeable.height > 0
-                    // Stretch one rendered image of the list; redrawing glyphs at each scale makes text shimmer.
-                    compositingStrategy =
-                        if (stretching) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-                    if (stretching) {
-                        // Newest end: keep the bottom edge fixed and stretch upwards, so no gap opens.
-                        transformOrigin = TransformOrigin(0.5f, 1f)
-                        scaleY = 1f - offset / placeable.height * STRETCH_FACTOR
-                        translationY = 0f
-                    } else {
-                        transformOrigin = TransformOrigin.Center
-                        scaleY = 1f
-                        translationY = offset
-                    }
-                }
-            }
-        }
-    }
+    // The effect is drawn by itemModifier, so the list itself is left untouched.
+    override val node: DelegatableNode = object : Modifier.Node() {}
 
     private companion object {
         const val DRAG_RESISTANCE = 0.35f
         const val FLING_RESISTANCE = 0.15f
-        const val STRETCH_FACTOR = 0.2f // raise for a stronger stretch at the newest end
-        const val MAX_OFFSET_PX = 80f * 3f // capped visual displacement; 80dp at common density
+        const val MAX_OFFSET_PX = 240f
+        const val STRETCH_FACTOR = 0.2f // raise for a stronger stretch
     }
 }
