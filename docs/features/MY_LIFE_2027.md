@@ -20,13 +20,13 @@
 - Table: `public.daily_life_entries`.
 - One row per `(user_id, entry_date)`; JSONB payload stores the evolving daily form fields.
 - Row Level Security is enabled. SELECT/INSERT/UPDATE/DELETE policies require `auth.uid() = user_id`.
-- Table privileges are revoked and explicitly granted only to `authenticated`; `anon` has no table access.
+- Table privileges are revoked and explicitly granted only to `authenticated`; `anon` has no table access. The timestamp trigger function's direct EXECUTE privileges are also revoked from PUBLIC/anon/authenticated.
 - No admin-panel feature or service-role function is provided for reading these records.
 - The current app Admin Panel and other signed-in users cannot read another account's rows. Supabase project owners/operators with direct database privileges remain privileged infrastructure administrators; this is not end-to-end encryption.
 - Do not log payloads or include diary contents in analytics/crash reports.
 
 ## Current implementation boundary
-- Android UI supports draft / in-progress / completed status, manual date selection, month history, and save/reload of a record.
+- Android UI supports draft / in-progress / completed status, manual date selection, month history, save/reload of a record, and monthly recorded/completed-day, expense and vocabulary-count totals.
 - Screen-time and top-five app usage are manual entry in this first implementation. Automatic Usage Access collection requires a separate opt-in permission flow and is not enabled.
 - Daily schedule/task outcomes, meal and prayer times, sleep/nap duration, study and mood values are user-entered; no background tracking or health inference is performed.
 - Month history currently reports saved/completed record counts. Rich yearly charts, calendar heatmap, computed rollups, CSV export and automated UsageStats integration remain follow-up enhancements.
