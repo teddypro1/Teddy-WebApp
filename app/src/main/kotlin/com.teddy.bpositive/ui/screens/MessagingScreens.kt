@@ -10,6 +10,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import com.teddy.bpositive.ui.components.VerifiedName
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
@@ -1079,7 +1080,8 @@ fun MessagingChatScreen(
             } else {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        // Clip so the stretched list never draws over the chat header.
+                        modifier = Modifier.fillMaxSize().clipToBounds(),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         state = listState,
                         reverseLayout = true,
