@@ -457,6 +457,7 @@ fun MyLifeScreen(
         }
 
         if (activeView == 1) {
+            Text("Daily record", fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
