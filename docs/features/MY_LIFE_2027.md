@@ -38,3 +38,5 @@
 - Validation accepts non-negative integer values for vocabulary and Duolingo lesson counts, and non-negative decimal values for expense totals.
 
 - Yearly/monthly analytics include completed-day consistency, completed-prayer counts, monthly mood averages, and yearly mood averages in addition to expense, vocabulary and study trends.
+
+- Save-time calculations derive overnight sleep duration from previous-night bedtime and today's wake time, nap duration from nap start/end, vocabulary count from non-empty word-list lines when count is blank, and expense total from line-leading amounts when the total is blank. Explicitly entered totals/counts are preserved.
