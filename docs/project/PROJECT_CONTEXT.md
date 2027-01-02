@@ -3467,3 +3467,7 @@ After the user says the Release has been published:
 - Added one-time access-token refresh and retry for My Life REST calls through the existing encrypted Supabase session manager. Requests and payloads are never logged.
 - Updated `docs/features/MY_LIFE_2027.md` with the completed scope and limitations.
 - Build verification is pending for this expanded implementation. Device-level Usage Access, CSV export and real-account data round-trip tests remain pending; do not claim these user journeys are fully verified until tested on device.
+
+
+- Settings entry point now requires a signed-in account; signed-out users see an explanation instead of opening a dead-end tracker.
+- Cloud Debug verification requested for this full expanded feature set. No Release workflow has been dispatched.
