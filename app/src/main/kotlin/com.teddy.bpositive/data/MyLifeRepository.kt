@@ -120,6 +120,7 @@ object MyLifeRepository {
         path: String,
         payload: JSONObject?,
         extraPrefer: String? = null,
+        allowSessionRefresh: Boolean = true,
         callback: (Pair<Boolean, String>) -> Unit
     ) {
         Thread {
@@ -140,7 +141,7 @@ object MyLifeRepository {
                     val body = response.body?.string().orEmpty()
                     if (response.isSuccessful) true to body
                     else false to when (response.code) {
-                        401 -> "Your session expired. Please sign in again."
+                        401 -> "SESSION_EXPIRED"
                         403 -> "Access denied. Your personal record was not changed."
                         else -> "Could not sync your record (HTTP ${response.code}). Please try again."
                     }
@@ -148,7 +149,21 @@ object MyLifeRepository {
             } catch (_: Exception) {
                 false to "Network error. Your changes are not confirmed as saved; please retry."
             }
-            main.post { callback(result) }
+            if (!result.first && result.second == "SESSION_EXPIRED" && allowSessionRefresh) {
+                SupabaseSessionManager.refreshAfterUnauthorized(session) { refreshed ->
+                    val latest = refreshed.session
+                    if (refreshed.success && latest != null && latest.userId == session.userId) {
+                        requestAsync(latest, method, path, payload, extraPrefer, false, callback)
+                    } else {
+                        callback(false to "Your session expired. Please sign in again.")
+                    }
+                }
+            } else {
+                val safeResult = if (result.second == "SESSION_EXPIRED") {
+                    false to "Your session expired. Please sign in again."
+                } else result
+                main.post { callback(safeResult) }
+            }
         }.start()
     }
 
