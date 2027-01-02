@@ -144,6 +144,8 @@ fun MyLifeScreen(
     var selectedDate by remember(session.userId) {
         mutableStateOf(if (today.startsWith("2027")) today else "2027-01-02")
     }
+    var dateInput by remember(session.userId) { mutableStateOf(if (today.startsWith("2027")) today else "2027-01-02") }
+    var yearLoaded by remember(session.userId) { mutableStateOf(false) }
     var selectedMonth by remember(session.userId) { mutableStateOf(selectedDate.take(7)) }
     val values = remember(session.userId) { mutableStateMapOf<String, String>() }
     var stage by remember(session.userId) { mutableStateOf("draft") }
@@ -182,6 +184,7 @@ fun MyLifeScreen(
         MyLifeRepository.loadYear(session) { result ->
             if (result.success) {
                 yearEntries = result.data.orEmpty()
+                yearLoaded = true
                 status = ""
             } else status = result.message
             loading = false
@@ -193,14 +196,17 @@ fun MyLifeScreen(
         loadYear()
     }
 
-    LaunchedEffect(selectedDate, yearEntries) {
-        val entry = yearEntries.firstOrNull { it.date == selectedDate }
-        values.clear()
-        if (entry != null) {
-            entry.payload.keys().forEach { key -> values[key] = entry.payload.optString(key) }
-            stage = entry.stage
-        } else {
-            stage = "draft"
+    LaunchedEffect(selectedDate, yearLoaded) {
+        dateInput = selectedDate
+        if (yearLoaded) {
+            val entry = yearEntries.firstOrNull { it.date == selectedDate }
+            values.clear()
+            if (entry != null) {
+                entry.payload.keys().forEach { key -> values[key] = entry.payload.optString(key) }
+                stage = entry.stage
+            } else {
+                stage = "draft"
+            }
         }
         selectedMonth = selectedDate.take(7)
     }
@@ -304,7 +310,7 @@ fun MyLifeScreen(
                                     Box(
                                         Modifier.weight(1f).height(27.dp).clip(RoundedCornerShape(7.dp))
                                             .background(fill)
-                                            .clickable { selectedDate = date },
+                                            .clickable { selectedDate = date; dateInput = date },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(day.toString(), fontSize = 11.sp,
@@ -366,19 +372,21 @@ fun MyLifeScreen(
                     TextButton(onClick = { showDatePicker = true }) { Text("Choose date") }
                 }
                 OutlinedTextField(
-                    value = selectedDate,
-                    onValueChange = { candidate ->
-                        if (candidate.length <= 10) {
-                            selectedDate = candidate
-                            if (candidate.length == 10 && parseDateOrNull(candidate) != null) selectedMonth = candidate.take(7)
-                        }
-                    },
+                    value = dateInput,
+                    onValueChange = { candidate -> if (candidate.length <= 10) dateInput = candidate },
                     label = { Text("Date (YYYY-MM-DD)") },
                     supportingText = { Text("২০২৭ সালের তারিখ ব্যবহার করো।") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = {
+                        if (parseDateOrNull(dateInput) != null) {
+                            selectedDate = dateInput
+                        } else {
+                            status = "সঠিক ২০২৭ সালের তারিখ লিখে Open চাপো।"
+                        }
+                    }) { Text("Open date") }
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         OutlinedButton(onClick = { menu = true }) {
@@ -579,7 +587,7 @@ fun MyLifeScreen(
                     if (monthEntries.isEmpty()) Text("এই মাসে এখনো কোনো রেকর্ড নেই।", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     monthEntries.sortedByDescending { it.date }.forEach { entry ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { selectedDate = entry.date }.padding(vertical = 7.dp),
+                            Modifier.fillMaxWidth().clickable { selectedDate = entry.date; dateInput = entry.date }.padding(vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -631,6 +639,7 @@ fun MyLifeScreen(
                     pickerState.selectedDateMillis?.let { millis ->
                         val chosen = java.time.Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
                         selectedDate = chosen.format(DateTimeFormatter.ISO_LOCAL_DATE)
+                        dateInput = selectedDate
                     }
                     showDatePicker = false
                 }) { Text("Select") }
