@@ -96,6 +96,8 @@ private val lifeSections = listOf(
     ))
 )
 
+private val prayerStatusKeys = listOf("fajr_status", "dhuhr_status", "asr_status", "maghrib_status", "isha_status")
+
 private val yearMonths = (1..12).map { month ->
     LocalDate.of(2027, month, 1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
 }
@@ -215,6 +217,7 @@ fun MyLifeScreen(
         yearEntries.filter { it.date.startsWith(selectedMonth) }
     }
     val completedDays = yearEntries.count { it.stage == "completed" }
+    val totalPrayersCompleted = yearEntries.sumOf { entry -> prayerStatusKeys.count { entry.payload.optString(it) == "পড়েছি" } }
     val longestStreak = longestCompletedStreak(yearEntries)
     val happyAverage = averageField(yearEntries, "mood_happy")
     val sadAverage = averageField(yearEntries, "mood_sad")
@@ -260,6 +263,10 @@ fun MyLifeScreen(
                     MetricTile("Expenses", "৳${String.format(Locale.US, "%.0f", totalSpend)}", Modifier.weight(1f))
                     MetricTile("New words", totalWords.toString(), Modifier.weight(1f))
                     MetricTile("Best streak", "$longestStreak days", Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricTile("Prayers", "$totalPrayersCompleted / ${yearEntries.size * 5}", Modifier.weight(1f))
+                    MetricTile("Mood entries", yearEntries.count { it.payload.has("mood_happy") || it.payload.has("mood_sad") || it.payload.has("mood_angry") }.toString(), Modifier.weight(1f))
                 }
                 Text(
                     "Study: ${totalStudyMinutes / 60}h ${totalStudyMinutes % 60}m  •  Sleep recorded: ${totalSleepMinutes / 60}h ${totalSleepMinutes % 60}m",
@@ -367,7 +374,34 @@ fun MyLifeScreen(
                     TrendBar(monthName(index + 1), hours, maxStudy, String.format(Locale.US, "%.1fh", hours))
                 }
                 HorizontalDivider()
-                Text("Average recorded mood", fontWeight = FontWeight.SemiBold)
+                Text("Completed days", fontWeight = FontWeight.SemiBold)
+                (1..12).forEach { month ->
+                    val key = "2027-${month.toString().padStart(2, '0')}"
+                    val count = yearEntries.count { it.date.startsWith(key) && it.stage == "completed" }
+                    TrendBar(monthName(month), count.toDouble(), 31.0, count.toString())
+                }
+                HorizontalDivider()
+                Text("Prayers completed", fontWeight = FontWeight.SemiBold)
+                (1..12).forEach { month ->
+                    val key = "2027-${month.toString().padStart(2, '0')}"
+                    val count = yearEntries.filter { it.date.startsWith(key) }.sumOf { entry ->
+                        prayerStatusKeys.count { entry.payload.optString(it) == "পড়েছি" }
+                    }
+                    TrendBar(monthName(month), count.toDouble(), 155.0, count.toString())
+                }
+                HorizontalDivider()
+                Text("Mood by month (average %)", fontWeight = FontWeight.SemiBold)
+                (1..12).forEach { month ->
+                    val key = "2027-${month.toString().padStart(2, '0')}"
+                    val monthData = yearEntries.filter { it.date.startsWith(key) }
+                    val happy = averageField(monthData, "mood_happy")?.let { "$it" } ?: "—"
+                    val sad = averageField(monthData, "mood_sad")?.let { "$it" } ?: "—"
+                    val angry = averageField(monthData, "mood_angry")?.let { "$it" } ?: "—"
+                    Text("${monthName(month)}  •  Happy $happy%  •  Sad $sad%  •  Angry $angry%",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider()
+                Text("Yearly average recorded mood", fontWeight = FontWeight.SemiBold)
                 Text("Happy: ${happyAverage?.let { "$it%" } ?: "—"}   Sad: ${sadAverage?.let { "$it%" } ?: "—"}   Angry: ${angryAverage?.let { "$it%" } ?: "—"}",
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
