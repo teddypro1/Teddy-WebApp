@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.Measurable
@@ -89,7 +90,11 @@ class ChatBounceOverscroll : OverscrollEffect {
             return layout(placeable.width, placeable.height) {
                 placeable.placeWithLayer(0, 0) {
                     val offset = offsetY
-                    if (offset < 0f && placeable.height > 0) {
+                    val stretching = offset < 0f && placeable.height > 0
+                    // Stretch one rendered image of the list; redrawing glyphs at each scale makes text shimmer.
+                    compositingStrategy =
+                        if (stretching) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    if (stretching) {
                         // Newest end: keep the bottom edge fixed and stretch upwards, so no gap opens.
                         transformOrigin = TransformOrigin(0.5f, 1f)
                         scaleY = 1f - offset / placeable.height * STRETCH_FACTOR
@@ -107,7 +112,7 @@ class ChatBounceOverscroll : OverscrollEffect {
     private companion object {
         const val DRAG_RESISTANCE = 0.35f
         const val FLING_RESISTANCE = 0.15f
-        const val STRETCH_FACTOR = 0.5f // raise for a stronger stretch at the newest end
+        const val STRETCH_FACTOR = 0.2f // raise for a stronger stretch at the newest end
         const val MAX_OFFSET_PX = 80f * 3f // capped visual displacement; 80dp at common density
     }
 }
