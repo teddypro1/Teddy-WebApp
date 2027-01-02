@@ -117,7 +117,7 @@ class ChatBounceOverscroll : OverscrollEffect {
     private companion object {
         const val DRAG_RESISTANCE = 0.35f
         const val FLING_RESISTANCE = 0.15f
-        const val STRETCH_FACTOR = 0.2f // raise for a stronger stretch at the newest end
+        const val STRETCH_FACTOR = 0.2f // shared stretch strength for both ends
         const val MAX_OFFSET_PX = 80f * 3f // capped visual displacement; 80dp at common density
     }
 }
