@@ -3453,9 +3453,9 @@ After the user says the Release has been published:
 - RLS enabled; four owner-only CRUD policies use `(select auth.uid()) = user_id`. Table privileges revoked then explicitly granted to authenticated; anon SELECT privilege verified false.
 - Temporary transaction-based RLS probe returned one visible row for the simulated owner and confirmed owner-only filtering; transaction rolled back. No real daily-life records were inserted. The two migration filenames were aligned with the exact versions recorded by Supabase's migration ledger.
 - Critical Supabase security issue scan after schema creation returned no critical findings.
-- UI currently includes all agreed daily form categories, save/reload, month history and basic saved/completed counts. Phone screen-time and Top 5 apps are manual entry; Usage Access automation, rich yearly charts/calendar heatmap, export and automatic rollups are not yet implemented.
+- Initial UI included the daily form and month history; it was subsequently expanded with Usage Access import, yearly calendar, trends, CSV export and derived calculations as documented in the expanded implementation section below.
 - Privacy boundary: app Admin Panel and other signed-in accounts cannot read another user's entries. This is RLS isolation, not end-to-end encryption; Supabase project owners/operators with direct database privileges remain privileged infrastructure administrators. Diary payloads must never be logged.
-- Build and device testing are pending. Do not claim this feature is fully verified until the Cloud Debug build passes and the user tests save/load/history on device.
+- Cloud Debug compilation and packaging later passed (see final verification below); device-level save/load/history and permission-flow validation remains pending.
 - Feature details and remaining scope: `docs/features/MY_LIFE_2027.md`.
 
 
@@ -3466,8 +3466,16 @@ After the user says the Release has been published:
 - Refined form controls: separate prayer status and time for all five prayers; explicit choice fields for Duolingo and special-day status; numeric keyboard and range/non-negative validation for mood, counts and expenses; proper date-picker restricted to 2027.
 - Added one-time access-token refresh and retry for My Life REST calls through the existing encrypted Supabase session manager. Requests and payloads are never logged.
 - Updated `docs/features/MY_LIFE_2027.md` with the completed scope and limitations.
-- Build verification is pending for this expanded implementation. Device-level Usage Access, CSV export and real-account data round-trip tests remain pending; do not claim these user journeys are fully verified until tested on device.
+- Cloud Debug build verification later passed (see final verification below). Device-level Usage Access, CSV export and real-account data round-trip tests remain pending; do not claim these user journeys are fully verified until tested on device.
 
 
 - Settings entry point now requires a signed-in account; signed-out users see an explanation instead of opening a dead-end tracker.
 - Cloud Debug verification requested for this full expanded feature set. No Release workflow has been dispatched.
+
+
+- Final screen structure: three tabs — Overview, Daily log, History. The app opens on Daily log; calendar/history date selection routes into that date's form.
+- Save-time calculations: overnight sleep duration from previous-night bedtime to today's wake time; nap duration from start/end; English word count from non-empty vocabulary lines when the count is blank; expense total from line-leading amounts when the total is blank. Explicit values take precedence.
+- Added monthly completed-day consistency, completed-prayer counts, monthly mood averages, annual mood averages, study-time trends, expenses and vocabulary trends.
+- Final Cloud Debug workflow run `53278517431` completed successfully on commit `10b2f5757f39aa7b087f2fca5bf2371783bd6897`; messaging unit tests, Debug APK assembly and artifact upload all passed.
+- Artifact: `teddy-webapp-debug-10b2f5757f39aa7b087f2fca5bf2371783bd6897`, 37,903,349 bytes, expires 2027-01-09. Workflow page: https://github.com/teddypro1/Teddy-WebApp/actions/runs/53278517431
+- No Release workflow was started. User/device validation of Supabase save/load, Usage Access permission/import, calendar navigation and CSV export remains outstanding.
