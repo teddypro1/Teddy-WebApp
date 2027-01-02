@@ -636,7 +636,6 @@ fun MessagingChatScreen(
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
-    val chatOverscroll = remember { com.teddy.bpositive.ui.screens.messaging.chat.ChatBounceOverscroll() }
     // Once the user has dragged the cached list, the first network load must not move it.
     var hasUserDragged by remember(listState, conversationId) { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(listState, conversationId) {
@@ -1085,7 +1084,6 @@ fun MessagingChatScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         state = listState,
                         reverseLayout = true,
-                        overscrollEffect = chatOverscroll,
                         verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         itemsIndexed(
