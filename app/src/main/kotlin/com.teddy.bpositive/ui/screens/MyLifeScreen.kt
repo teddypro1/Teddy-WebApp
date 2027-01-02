@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teddy.bpositive.data.MyLifeRepository
@@ -30,7 +32,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private data class LifeField(val key: String, val label: String, val hint: String = "", val multiline: Boolean = false)
+private data class LifeField(val key: String, val label: String, val hint: String = "", val multiline: Boolean = false, val options: List<String> = emptyList())
 private data class LifeSection(val title: String, val description: String, val fields: List<LifeField>)
 
 private val lifeSections = listOf(
@@ -50,19 +52,24 @@ private val lifeSections = listOf(
         LifeField("dinner", "রাতের খাবার", "কী খেয়েছ এবং কয়টায়", true),
         LifeField("water", "পানি পান", "গ্লাস / লিটার")
     )),
-    LifeSection("Prayer log", "প্রতিটি ওয়াক্তের অবস্থা ও সময়।", listOf(
-        LifeField("fajr", "ফজর", "পড়েছ কি না এবং সময়"),
-        LifeField("dhuhr", "যোহর", "পড়েছ কি না এবং সময়"),
-        LifeField("asr", "আসর", "পড়েছ কি না এবং সময়"),
-        LifeField("maghrib", "মাগরিব", "পড়েছ কি না এবং সময়"),
-        LifeField("isha", "এশা", "পড়েছ কি না এবং সময়")
+    LifeSection("Prayer log", "প্রতিটি ওয়াক্তের অবস্থা ও পড়ার সময় আলাদাভাবে রাখো।", listOf(
+        LifeField("fajr_status", "ফজর — অবস্থা", options = listOf("পড়েছি", "পড়িনি", "কাজা", "Not entered")),
+        LifeField("fajr_time", "ফজর — সময়", "যেমন 05:10 AM"),
+        LifeField("dhuhr_status", "যোহর — অবস্থা", options = listOf("পড়েছি", "পড়িনি", "কাজা", "Not entered")),
+        LifeField("dhuhr_time", "যোহর — সময়", "যেমন 01:15 PM"),
+        LifeField("asr_status", "আসর — অবস্থা", options = listOf("পড়েছি", "পড়িনি", "কাজা", "Not entered")),
+        LifeField("asr_time", "আসর — সময়", "যেমন 04:30 PM"),
+        LifeField("maghrib_status", "মাগরিব — অবস্থা", options = listOf("পড়েছি", "পড়িনি", "কাজা", "Not entered")),
+        LifeField("maghrib_time", "মাগরিব — সময়", "যেমন 06:10 PM"),
+        LifeField("isha_status", "এশা — অবস্থা", options = listOf("পড়েছি", "পড়িনি", "কাজা", "Not entered")),
+        LifeField("isha_time", "এশা — সময়", "যেমন 08:00 PM")
     )),
     LifeSection("Study, English & learning", "পড়াশোনা, নতুন শব্দ এবং Duolingo।", listOf(
         LifeField("study_duration", "মোট পড়াশোনার সময়", "যেমন 2 ঘণ্টা 15 মিনিট"),
         LifeField("study_details", "কী পড়েছ", "বিষয় ও অগ্রগতি", true),
         LifeField("english_word_count", "নতুন English শব্দের সংখ্যা", "যেমন 8"),
         LifeField("english_words", "আজ শেখা English শব্দের তালিকা", "শব্দ — অর্থ", true),
-        LifeField("duolingo_done", "Duolingo সম্পন্ন?", "Yes / No"),
+        LifeField("duolingo_done", "Duolingo সম্পন্ন?", options = listOf("হ্যাঁ", "না", "Not entered")),
         LifeField("duolingo_lessons", "Duolingo lesson সংখ্যা", "যেমন 2")
     )),
     LifeSection("Phone usage", "Screen Time স্বয়ংক্রিয়ভাবে আনতে চাইলে নিচের Usage Access অপশন ব্যবহার করো; চাইলে হাতে লিখতেও পারো।", listOf(
@@ -83,7 +90,7 @@ private val lifeSections = listOf(
         LifeField("repo_work", "আজকের Repository কাজ", "কী implement / fix / test / commit করেছ", true)
     )),
     LifeSection("Special day & notes", "দিনটি বিশেষ হলে কারণ লিখে রাখো।", listOf(
-        LifeField("special_day", "আজ কি বিশেষ কোনো দিন?", "Yes / No"),
+        LifeField("special_day", "আজ কি বিশেষ কোনো দিন?", options = listOf("হ্যাঁ", "না", "Not entered")),
         LifeField("special_reason", "বিশেষ হওয়ার কারণ", "", true),
         LifeField("other_notes", "অতিরিক্ত নোট", "", true)
     ))
@@ -432,15 +439,34 @@ fun MyLifeScreen(
                     }
                     if (expandedSection == section.title) {
                         section.fields.forEach { field ->
-                            OutlinedTextField(
-                                value = values[field.key].orEmpty(),
-                                onValueChange = { values[field.key] = it },
-                                label = { Text(field.label) },
-                                placeholder = { if (field.hint.isNotBlank()) Text(field.hint) },
-                                modifier = Modifier.fillMaxWidth(),
-                                minLines = if (field.multiline) 3 else 1,
-                                maxLines = if (field.multiline) 6 else 1
-                            )
+                            if (field.options.isNotEmpty()) {
+                                var expanded by remember(field.key) { mutableStateOf(false) }
+                                Box(Modifier.fillMaxWidth()) {
+                                    OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("${field.label}: ${values[field.key].takeUnless { it.isNullOrBlank() } ?: "Select"}")
+                                    }
+                                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                        field.options.forEach { option ->
+                                            DropdownMenuItem(
+                                                text = { Text(option) },
+                                                onClick = { values[field.key] = option; expanded = false }
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                val numericField = field.key in setOf("mood_happy", "mood_sad", "mood_angry", "english_word_count", "duolingo_lessons", "money_spent")
+                                OutlinedTextField(
+                                    value = values[field.key].orEmpty(),
+                                    onValueChange = { values[field.key] = it },
+                                    label = { Text(field.label) },
+                                    placeholder = { if (field.hint.isNotBlank()) Text(field.hint) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    minLines = if (field.multiline) 3 else 1,
+                                    maxLines = if (field.multiline) 6 else 1,
+                                    keyboardOptions = if (numericField) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default
+                                )
+                            }
                         }
                     }
                 }
@@ -451,9 +477,8 @@ fun MyLifeScreen(
             onClick = {
                 val validDate = parseDateOrNull(selectedDate) != null
                 val moodValid = listOf("mood_happy", "mood_sad", "mood_angry").all { key ->
-                    values[key].isNullOrBlank() || (values[key]?.toIntOrNull() in 0..100)
+                    values[key].isNullOrBlank() || (values[key]?.toIntOrNull()?.let { it in 0..100 } == true)
                 }
-                val money = values["money_spent"].orEmpty()
                 val numericValid = listOf("money_spent", "english_word_count", "duolingo_lessons").all { key ->
                     values[key].isNullOrBlank() || (values[key]?.toDoubleOrNull()?.let { it >= 0 } == true)
                 }
