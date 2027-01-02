@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 
 /**
- * Spring overscroll for the chat list. The oldest end moves the list; the newest
- * end stretches it from the bottom edge so no gap appears below it.
+ * Spring overscroll for the chat list. Both ends use the same anchored stretch:
+ * the oldest end stretches down from the top, and the newest end stretches up from the bottom.
  */
 class ChatBounceOverscroll : OverscrollEffect {
     private var offsetY by mutableFloatStateOf(0f)
@@ -90,19 +90,24 @@ class ChatBounceOverscroll : OverscrollEffect {
             return layout(placeable.width, placeable.height) {
                 placeable.placeWithLayer(0, 0) {
                     val offset = offsetY
-                    val stretching = offset < 0f && placeable.height > 0
-                    // Stretch one rendered image of the list; redrawing glyphs at each scale makes text shimmer.
+                    val stretching = offset != 0f && placeable.height > 0
+                    // Use the same offscreen-rendered stretch at both ends to avoid text shimmer.
                     compositingStrategy =
                         if (stretching) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-                    if (stretching) {
-                        // Newest end: keep the bottom edge fixed and stretch upwards, so no gap opens.
+                    if (stretching && offset < 0f) {
+                        // Newest end: keep the bottom edge fixed and stretch upwards.
                         transformOrigin = TransformOrigin(0.5f, 1f)
                         scaleY = 1f - offset / placeable.height * STRETCH_FACTOR
+                        translationY = 0f
+                    } else if (stretching) {
+                        // Oldest end: keep the top edge fixed and stretch downwards.
+                        transformOrigin = TransformOrigin(0.5f, 0f)
+                        scaleY = 1f + offset / placeable.height * STRETCH_FACTOR
                         translationY = 0f
                     } else {
                         transformOrigin = TransformOrigin.Center
                         scaleY = 1f
-                        translationY = offset
+                        translationY = 0f
                     }
                 }
             }
