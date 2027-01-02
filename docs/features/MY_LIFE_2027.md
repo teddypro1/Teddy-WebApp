@@ -34,3 +34,5 @@
 - Network requests use the signed-in Supabase access token and retry once after the existing encrypted session manager refreshes an expired token. Diary payloads are never logged.
 
 - Calendar status legend is shown inline for Completed, In Progress, Draft and No entry states.
+
+- Validation accepts non-negative integer values for vocabulary and Duolingo lesson counts, and non-negative decimal values for expense totals.
