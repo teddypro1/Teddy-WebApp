@@ -18,6 +18,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.time.LocalDate
 
 private data class LifeField(val key: String, val label: String, val hint: String = "", val multiline: Boolean = false)
 private data class LifeSection(val title: String, val description: String, val fields: List<LifeField>)
@@ -98,6 +99,10 @@ fun MyLifeScreen(
     var showHistory by remember { mutableStateOf(true) }
 
     fun loadMonth() {
+        if (!selectedMonth.matches(Regex("2027-(0[1-9]|1[0-2])"))) {
+            status = "মাসটি YYYY-MM ফরম্যাটে লিখো (২০২৭ সালের মধ্যে)।"
+            return
+        }
         loading = true
         MyLifeRepository.loadMonth(session, selectedMonth) { result ->
             if (result.success) {
@@ -180,7 +185,10 @@ fun MyLifeScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("2027 progress snapshot", fontWeight = FontWeight.SemiBold)
                 val completed = entries.count { it.stage == "completed" }
+                val monthlySpend = entries.sumOf { it.payload.optString("money_spent").toDoubleOrNull() ?: 0.0 }
+                val monthlyWords = entries.sumOf { it.payload.optString("english_word_count").toIntOrNull() ?: 0 }
                 Text("এই মাসে রেকর্ড: ${entries.size} দিন  •  Completed: $completed দিন")
+                Text("নথিভুক্ত খরচ: ৳${String.format(Locale.US, "%.2f", monthlySpend)}  •  নতুন শব্দ: $monthlyWords")
                 Text("প্রতিদিনের তথ্য পূরণ না করলেও পরে ফিরে এসে যোগ করতে পারবে।", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -222,7 +230,8 @@ fun MyLifeScreen(
 
         Button(
             onClick = {
-                if (!selectedDate.matches(Regex("2027-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])"))) {
+                val validDate = runCatching { LocalDate.parse(selectedDate).year == 2027 }.getOrDefault(false)
+                if (!validDate) {
                     status = "সঠিক ২০২৭ সালের তারিখ লিখো (YYYY-MM-DD)।"
                 } else {
                     saving = true
