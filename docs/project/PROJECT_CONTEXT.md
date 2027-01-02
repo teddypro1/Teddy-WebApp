@@ -3457,3 +3457,13 @@ After the user says the Release has been published:
 - Privacy boundary: app Admin Panel and other signed-in accounts cannot read another user's entries. This is RLS isolation, not end-to-end encryption; Supabase project owners/operators with direct database privileges remain privileged infrastructure administrators. Diary payloads must never be logged.
 - Build and device testing are pending. Do not claim this feature is fully verified until the Cloud Debug build passes and the user tests save/load/history on device.
 - Feature details and remaining scope: `docs/features/MY_LIFE_2027.md`.
+
+
+## 2027-01-02 — My Life 2027 expanded implementation
+
+- Added a dedicated opt-in Android UsageStats importer in `MyLifeUsageStats.kt`; declared `PACKAGE_USAGE_STATS` in the manifest. The app only reads the selected date after the user grants Android Usage Access and taps Import; it does not collect continuously or in the background. The imported total and Top 5 app labels/durations remain in the form until the user saves the diary record.
+- Added full-year 2027 history loading (at most 366 daily rows), a 12-month calendar heatmap with selectable dates, yearly and monthly summary metrics, completed-day streak, average recorded mood, monthly expense/vocabulary/study trend bars, and user-initiated CSV export through Android's document picker.
+- Refined form controls: separate prayer status and time for all five prayers; explicit choice fields for Duolingo and special-day status; numeric keyboard and range/non-negative validation for mood, counts and expenses; proper date-picker restricted to 2027.
+- Added one-time access-token refresh and retry for My Life REST calls through the existing encrypted Supabase session manager. Requests and payloads are never logged.
+- Updated `docs/features/MY_LIFE_2027.md` with the completed scope and limitations.
+- Build verification is pending for this expanded implementation. Device-level Usage Access, CSV export and real-account data round-trip tests remain pending; do not claim these user journeys are fully verified until tested on device.
