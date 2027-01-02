@@ -26,8 +26,9 @@
 - Do not log payloads or include diary contents in analytics/crash reports.
 
 ## Current implementation boundary
-- Android UI supports draft / in-progress / completed status, manual date selection, month history, save/reload of a record, and monthly recorded/completed-day, expense and vocabulary-count totals.
-- Screen-time and top-five app usage are manual entry in this first implementation. Automatic Usage Access collection requires a separate opt-in permission flow and is not enabled.
-- Daily schedule/task outcomes, meal and prayer times, sleep/nap duration, study and mood values are user-entered; no background tracking or health inference is performed.
-- Month history currently reports saved/completed record counts. Rich yearly charts, calendar heatmap, computed rollups, CSV export and automated UsageStats integration remain follow-up enhancements.
+- Android UI supports draft / in-progress / completed status, date-picker plus manual date selection, month history, save/reload of a record, and a 2027 overview with completed-day counts, longest completed streak, recorded expenses, vocabulary, study/sleep totals, mood averages, and monthly expense/vocabulary/study trend bars.
+- Screen-time and top-five app usage can be entered manually or imported on demand for a selected date after the user explicitly grants Android Usage Access. The importer runs only after the user taps Import, reads local UsageStats, and places the result in the form; it does not run in the background. Android/OEM retention may limit historical dates.
+- Daily schedule/task outcomes, meal and prayer times, sleep/nap duration, study and mood values are user-entered; no background health tracking or inference is performed. Prayer status, Duolingo completion and special-day flag use explicit choice controls; mood/count/expense fields have basic numeric validation.
+- The yearly calendar heatmap marks Draft/In Progress/Completed days and lets the user open a date. Monthly trend bars show recorded expenses, new English words and study time; mood averages and longest completed streak are also calculated from saved entries. The user can export all saved 2027 entries to CSV using Android's document picker.
 - No backfilled Jan 1, 2027 record is created automatically; the user may add it manually.
+- Network requests use the signed-in Supabase access token and retry once after the existing encrypted session manager refreshes an expired token. Diary payloads are never logged.
