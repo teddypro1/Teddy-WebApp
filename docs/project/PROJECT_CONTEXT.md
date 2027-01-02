@@ -3448,10 +3448,10 @@ After the user says the Release has been published:
 - User approved 2027 as the first tracked year and selected Settings as the app entry point.
 - Settings now contains a My Life 2027 card and opens the dedicated daily tracker screen.
 - Added `app/src/main/kotlin/com.teddy.bpositive/data/MyLifeRepository.kt` and `ui/screens/MyLifeScreen.kt`.
-- Added canonical migration `supabase/migrations/20270102091500_my_life_2027_personal_tracker.sql`; applied to Supabase project `axklmzuepqcbxsbxvtdn`.
+- Added canonical migration `supabase/migrations/20270102091421_my_life_2027_personal_tracker.sql`; applied to Supabase project `axklmzuepqcbxsbxvtdn`.
 - Added `public.daily_life_entries`, unique per user/date, with JSONB payload, draft/in-progress/completed status, timestamp trigger and index.
 - RLS enabled; four owner-only CRUD policies use `(select auth.uid()) = user_id`. Table privileges revoked then explicitly granted to authenticated; anon SELECT privilege verified false.
-- Temporary transaction-based RLS probe returned one visible row for the simulated owner and confirmed owner-only filtering; transaction rolled back. No real daily-life records were inserted.
+- Temporary transaction-based RLS probe returned one visible row for the simulated owner and confirmed owner-only filtering; transaction rolled back. No real daily-life records were inserted. The two migration filenames were aligned with the exact versions recorded by Supabase's migration ledger.
 - Critical Supabase security issue scan after schema creation returned no critical findings.
 - UI currently includes all agreed daily form categories, save/reload, month history and basic saved/completed counts. Phone screen-time and Top 5 apps are manual entry; Usage Access automation, rich yearly charts/calendar heatmap, export and automatic rollups are not yet implemented.
 - Privacy boundary: app Admin Panel and other signed-in accounts cannot read another user's entries. This is RLS isolation, not end-to-end encryption; Supabase project owners/operators with direct database privileges remain privileged infrastructure administrators. Diary payloads must never be logged.
