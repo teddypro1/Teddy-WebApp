@@ -52,7 +52,8 @@ class ChatBounceOverscroll : OverscrollEffect {
         val scrolled = performScroll(remaining)
         val leftover = remaining.y - scrolled.y
         if (leftover > 0.5f || leftover < -0.5f) {
-            offsetY = (offsetY + leftover * DRAG_RESISTANCE).coerceIn(-MAX_OFFSET_PX, MAX_OFFSET_PX)
+            // Never below zero: moving the list up would open a gap under the newest message.
+            offsetY = (offsetY + leftover * DRAG_RESISTANCE).coerceIn(0f, MAX_OFFSET_PX)
         }
         return Offset(scrolled.x, used + scrolled.y + leftover)
     }
@@ -72,7 +73,8 @@ class ChatBounceOverscroll : OverscrollEffect {
                 stiffness = Spring.StiffnessMediumLow
             )
         ) { value, _ ->
-            if (run == generation) offsetY = value
+            // A fling into the newest end must not push the list up either.
+            if (run == generation) offsetY = value.coerceAtLeast(0f)
         }
     }
 
