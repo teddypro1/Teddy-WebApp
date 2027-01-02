@@ -110,6 +110,26 @@ private fun parseDurationMinutes(value: String): Int {
     return hours * 60 + minutes
 }
 
+
+private fun longestCompletedStreak(entries: List<MyLifeRepository.Entry>): Int {
+    val dates = entries.filter { it.stage == "completed" }
+        .mapNotNull { parseDateOrNull(it.date) }.distinct().sorted()
+    var best = 0
+    var current = 0
+    var previous: LocalDate? = null
+    dates.forEach { date ->
+        current = if (previous?.plusDays(1) == date) current + 1 else 1
+        if (current > best) best = current
+        previous = date
+    }
+    return best
+}
+
+private fun averageField(entries: List<MyLifeRepository.Entry>, key: String): Int? {
+    val values = entries.mapNotNull { it.payload.optString(key).toIntOrNull()?.takeIf { number -> number in 0..100 } }
+    return values.takeIf { it.isNotEmpty() }?.average()?.toInt()
+}
+
 private fun csvCell(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -189,6 +209,10 @@ fun MyLifeScreen(
         yearEntries.filter { it.date.startsWith(selectedMonth) }
     }
     val completedDays = yearEntries.count { it.stage == "completed" }
+    val longestStreak = longestCompletedStreak(yearEntries)
+    val happyAverage = averageField(yearEntries, "mood_happy")
+    val sadAverage = averageField(yearEntries, "mood_sad")
+    val angryAverage = averageField(yearEntries, "mood_angry")
     val inProgressDays = yearEntries.count { it.stage == "in_progress" }
     val totalSpend = yearEntries.sumOf { it.payload.optString("money_spent").toDoubleOrNull() ?: 0.0 }
     val totalWords = yearEntries.sumOf { it.payload.optString("english_word_count").toIntOrNull() ?: 0 }
@@ -229,6 +253,7 @@ fun MyLifeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricTile("Expenses", "৳${String.format(Locale.US, "%.0f", totalSpend)}", Modifier.weight(1f))
                     MetricTile("New words", totalWords.toString(), Modifier.weight(1f))
+                    MetricTile("Best streak", "$longestStreak days", Modifier.weight(1f))
                 }
                 Text(
                     "Study: ${totalStudyMinutes / 60}h ${totalStudyMinutes % 60}m  •  Sleep recorded: ${totalSleepMinutes / 60}h ${totalSleepMinutes % 60}m",
@@ -314,6 +339,21 @@ fun MyLifeScreen(
                         .sumOf { it.payload.optString("english_word_count").toIntOrNull() ?: 0 }
                     TrendBar(monthName(month), count.toDouble(), maxMonthlyWords.toDouble(), count.toString())
                 }
+                HorizontalDivider()
+                Text("Study time (hours)", fontWeight = FontWeight.SemiBold)
+                val monthlyStudy = (1..12).map { month ->
+                    val key = "2027-${month.toString().padStart(2, '0')}"
+                    yearEntries.filter { it.date.startsWith(key) }
+                        .sumOf { parseDurationMinutes(it.payload.optString("study_duration")) } / 60.0
+                }
+                val maxStudy = monthlyStudy.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+                monthlyStudy.forEachIndexed { index, hours ->
+                    TrendBar(monthName(index + 1), hours, maxStudy, String.format(Locale.US, "%.1fh", hours))
+                }
+                HorizontalDivider()
+                Text("Average recorded mood", fontWeight = FontWeight.SemiBold)
+                Text("Happy: ${happyAverage?.let { "$it%" } ?: "—"}   Sad: ${sadAverage?.let { "$it%" } ?: "—"}   Angry: ${angryAverage?.let { "$it%" } ?: "—"}",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
